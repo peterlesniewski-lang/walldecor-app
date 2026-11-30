@@ -413,6 +413,7 @@ export function KsefInboxView({
     reportingVatAmount: string
     currencyConversionNote: string
   } | null>(null)
+  const [netForm, setNetForm] = useState<{ invoiceId: string; netAmount: string; vatAmount: string } | null>(null)
   const [invoiceForm, setInvoiceForm] = useState({
     supplierName: '',
     supplierNip: '',
@@ -862,6 +863,34 @@ export function KsefInboxView({
       await refreshInvoices()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Nie udało się zapisać przeliczenia PLN')
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  async function fillNet(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!netForm) return
+    const netAmount = Number(netForm.netAmount.trim().replace(/\s/g, '').replace(',', '.'))
+    const vatText = netForm.vatAmount.trim().replace(/\s/g, '').replace(',', '.')
+    if (!netForm.netAmount.trim() || !Number.isFinite(netAmount) || netAmount < 0 || (vatText && !Number.isFinite(Number(vatText)))) {
+      setError('Wpisz kwotę netto (i opcjonalnie VAT) nie mniejszą niż zero.')
+      return
+    }
+
+    setError(null)
+    setSyncMessage(null)
+    setSaving(`net-${netForm.invoiceId}`)
+    try {
+      await readJson(await fetch(`/api/finance/ksef/invoices/${netForm.invoiceId}/net`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ netAmount, vatAmount: vatText ? Number(vatText) : null }),
+      }))
+      setNetForm(null)
+      await refreshInvoices()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Nie udało się zapisać kwoty netto')
     } finally {
       setSaving(null)
     }
@@ -1369,6 +1398,7 @@ export function KsefInboxView({
                 const paymentStatus = invoice.paymentStatus ?? (imported ? 'UNKNOWN' : 'UNPAID')
                 const reportingAmount = invoice.reportingGrossAmount ?? null
                 const needsCurrencyConversion = invoice.currency !== 'PLN' && reportingAmount == null
+                const needsNet = invoice.currency === 'PLN' && invoice.netAmount == null && invoice.documentStatus !== 'CANCELLED'
                 const urgency = dueUrgency(invoice.dueDate, today, paymentStatus)
                 const urgencyStyle = urgency.level === 0 ? null : DUE_URGENCY_STYLES[urgency.level]
                 const selected = selectedIds.has(invoice.id)
@@ -1516,11 +1546,51 @@ export function KsefInboxView({
                             Przelicz PLN
                           </button>
                         )}
+                        {needsNet && (
+                          <button
+                            type="button"
+                            onClick={() => setNetForm({ invoiceId: invoice.id, netAmount: '', vatAmount: '' })}
+                            className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs font-semibold"
+                          >
+                            Uzupełnij netto
+                          </button>
+                        )}
                         <button type="button" disabled={approved || saving === `ignore-${invoice.id}`} onClick={() => ignoreInvoice(invoice.id)} className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs font-semibold disabled:opacity-40">
                           Ignoruj
                         </button>
                         </>}
                       </div>
+                      {!imported && netForm?.invoiceId === invoice.id && (
+                        <form onSubmit={fillNet} aria-label={`Uzupełnij netto — ${invoice.invoiceNumber}`} className="mt-2 grid min-w-[220px] gap-2 rounded border border-[var(--wd-border)] bg-gray-50 p-2">
+                          <p className="text-[11px]" style={{ color: 'var(--wd-text-muted)' }}>Brutto {money(invoice.grossAmount, invoice.currency)}. Bez VAT (np. dostawca zwolniony) netto = brutto.{approved ? ' Koszt w wyniku też dostanie to netto.' : ''}</p>
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs"
+                              inputMode="decimal"
+                              aria-label="Netto PLN"
+                              placeholder="Netto PLN"
+                              value={netForm.netAmount}
+                              onChange={(event) => setNetForm((current) => current ? { ...current, netAmount: event.target.value } : current)}
+                            />
+                            <input
+                              className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs"
+                              inputMode="decimal"
+                              aria-label="VAT PLN"
+                              placeholder="VAT (brutto − netto)"
+                              value={netForm.vatAmount}
+                              onChange={(event) => setNetForm((current) => current ? { ...current, vatAmount: event.target.value } : current)}
+                            />
+                          </div>
+                          <div className="flex gap-2">
+                            <button type="submit" disabled={saving === `net-${invoice.id}`} className="rounded bg-[var(--wd-dark)] px-2 py-1 text-xs font-semibold text-white disabled:opacity-40">
+                              Zapisz netto
+                            </button>
+                            <button type="button" onClick={() => setNetForm(null)} className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs font-semibold">
+                              Anuluj
+                            </button>
+                          </div>
+                        </form>
+                      )}
                       {!imported && conversionForm?.invoiceId === invoice.id && (
                         <form onSubmit={convertCurrency} className="mt-2 grid min-w-[220px] gap-2 rounded border border-[var(--wd-border)] bg-gray-50 p-2">
                           <input
