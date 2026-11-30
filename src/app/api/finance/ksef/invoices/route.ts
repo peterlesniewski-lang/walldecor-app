@@ -4,6 +4,7 @@ import { calculatePaymentAgingBucket, type PaymentAgingBucket } from '@/lib/fina
 import { normalizeSupplierNip, resolveSupplierRuleMatch, roundMoney } from '@/lib/finance/ksef-inbox'
 import { summarizeInvoicePayments } from '@/lib/finance/invoice-money'
 import { isActiveInvoiceMoneyRow } from '@/lib/finance/invoice-money-scope'
+import { ksefPaymentFilterWhere } from '@/lib/finance/supplier-liabilities'
 import { requireFinanceAdmin } from '@/lib/finance/finance-access'
 import { withAiQueueMutation } from '@/lib/ai/queue'
 import { findExistingInvoiceDuplicate, invoiceDuplicateBody } from '@/lib/invoice-import/duplicate-lookup'
@@ -76,7 +77,7 @@ export async function GET(req: NextRequest) {
 
   const filters: Prisma.KsefInvoiceWhereInput[] = []
   if (parsed.data.status) filters.push({ status: parsed.data.status })
-  if (parsed.data.paymentStatus) filters.push({ paymentStatus: parsed.data.paymentStatus })
+  if (parsed.data.paymentStatus) filters.push(ksefPaymentFilterWhere(parsed.data.paymentStatus))
   if (parsed.data.documentStatus) filters.push({ documentStatus: parsed.data.documentStatus })
   if (parsed.data.ruleMatchStatus) filters.push({ ruleMatchStatus: parsed.data.ruleMatchStatus })
   if (parsed.data.issueDateFrom || parsed.data.issueDateTo) {

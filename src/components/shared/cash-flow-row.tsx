@@ -4,7 +4,7 @@ import { useState, useRef } from 'react'
 import Link from 'next/link'
 import styles from './dashboard-theme.module.css'
 import { InvoiceMoneyUnconverted, invoiceDocumentLabel } from './invoice-payment-money-summary'
-import { cashAfterSupplierLiabilities, type SupplierLiabilities } from '@/lib/finance/supplier-liabilities'
+import { SUPPLIER_LIABILITIES_INBOX_HREF, cashAfterSupplierLiabilities, type SupplierLiabilities } from '@/lib/finance/supplier-liabilities'
 import {
   Landmark,
   Banknote,
@@ -53,9 +53,6 @@ export interface CashFlowRowProps {
   eurRateDate: string | null
   isAdmin: boolean
 }
-
-/** Where every supplier payment is settled. The inbox has no URL filter, so this opens the full list. */
-const SUPPLIER_LIABILITIES_HREF = '/finance/ksef'
 
 const formatPln = (value: number) => value.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const formatInvoiceMoney = (value: number, currency = 'PLN') => `${formatPln(value)} ${currency}`
@@ -507,7 +504,7 @@ export function CashFlowRow({
           </div>
 
           <Link
-            href={SUPPLIER_LIABILITIES_HREF}
+            href={SUPPLIER_LIABILITIES_INBOX_HREF}
             className={`mt-4 self-start flex flex-wrap items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium transition-all duration-200 hover:opacity-80 ${styles.cashHeroAction}`}
           >
             <FileText size={12} className="shrink-0" />

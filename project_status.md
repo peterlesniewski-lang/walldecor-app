@@ -11,16 +11,18 @@ Jest: zobowiązania = niezapłacone faktury dostawców ze skrzynki KSeF, dokład
 ```
 [x] `src/lib/finance/supplier-liabilities.ts` — `summarizeSupplierLiabilities` (na `summarizeInvoicePayments` + `isActiveInvoiceMoneyRow`), `cashAfterSupplierLiabilities`, `loadSupplierLiabilities`; liczba po terminie (`overdue`, data biznesowa Europe/Warsaw)
 [x] `actual-dashboard-data.ts` zwraca `supplierLiabilities` zamiast `latestLiability` (tabela `CashLiabilitySnapshot` i jej dane bez zmian, nieczytane)
-[x] `cash-flow-row.tsx`: usunięty przycisk i modal „Aktualizuj zobowiązania”; link „Faktury do zapłaty: N · kwota” → `/finance/ksef` (skrzynka nie ma filtra w URL); „X PLN po fakturach do zapłaty”, progi i etykiety statusu bez zmian; dopiski: po terminie, waluty bez przeliczenia, częściowo zapłacone/nieustalone
+[x] `cash-flow-row.tsx`: usunięty przycisk i modal „Aktualizuj zobowiązania”; link „Faktury do zapłaty: N · kwota” → `/finance/ksef?paymentStatus=OUTSTANDING`; „X PLN po fakturach do zapłaty”, progi i etykiety statusu bez zmian; dopiski: po terminie, waluty bez przeliczenia, częściowo zapłacone/nieustalone
 [x] Ustawienia → opis progów: „saldo rachunków − niezapłacone faktury dostawców z KSeF”
-[x] Testy: `__tests__/unit/finance/supplier-liabilities.test.ts` (27), `__tests__/integration/finance/supplier-liabilities.test.ts` (5, SQLite, zgodność z `GET /api/finance/ksef/invoices`), `dashboard-cash-snapshot.test.tsx` (8 nowych, 2 testy modalu usunięte)
+[x] Filtr skrzynki KSeF „Wszystkie niezapłacone” (`paymentStatus=OUTSTANDING`): nowa wartość `VALID_PAYMENT_FILTERS` w `KsefInvoiceQuerySchema` (`VALID_PAYMENT_STATUSES` dla zapisu płatności bez zmian); `ksefPaymentFilterWhere` → `SUPPLIER_LIABILITY_WHERE` (nie PAID, nie CANCELLED, bez szkicu importu lub szkic APPROVED), więc lista i jej suma = kwota zobowiązań z dashboardu; UNPAID/PAID nadal dokładny status
+[x] `/finance/ksef` czyta `?paymentStatus=` (`parseKsefPaymentFilter`; zła wartość = bez filtra, bez błędu) — pierwsza strona z serwera i pole „Płatność” startują z tym filtrem; zmiana/wyczyszczenie filtra aktualizuje adres (`history.replaceState`)
+[x] Testy: `__tests__/unit/finance/supplier-liabilities.test.ts` (27), `__tests__/integration/finance/supplier-liabilities.test.ts` (11, SQLite: zgodność z `GET /api/finance/ksef/invoices`, filtr OUTSTANDING = zobowiązania, zła wartość → 400 w API i lista bez filtra na stronie), `dashboard-cash-snapshot.test.tsx` (8 nowych, 2 testy modalu usunięte), `ksef-inbox.test.ts` (schemat i `parseKsefPaymentFilter`), `ksef-inbox-view.test.tsx` (4: filtr z adresu, synchronizacja adresu)
 ```
 
 Bez zmian: schemat bazy, `/api/cash/liabilities` (nieużywane przez UI), należności `ReceivableEntry` („zaległości” w karcie salda), kontekst AI (nie zawiera zobowiązań).
 
-Otwarte decyzje właściciela: czy faktury IGNORED mają się liczyć do zobowiązań; czy odejmować tylko pozostałą część przy płatności częściowej (wymaga zapisu zapłaconej kwoty — zmiana schematu); czy status „Dobry/…” pokazywać, gdy są faktury walutowe bez przeliczenia; filtr „Do zapłaty” w URL skrzynki KSeF.
+Decyzje właściciela (30.11.2026): faktury IGNORED i NEW liczą się do zobowiązań; płatność częściowa — pełna kwota dokumentu, bez zmiany schematu; link z dashboardu otwiera skrzynkę z filtrem niezapłaconych; `CashLiabilitySnapshot`, `/api/cash/liabilities` i `ReceivableEntry` zostają (ewentualne usunięcie osobnym, potwierdzonym krokiem). Otwarte: czy status „Dobry/…” pokazywać, gdy są faktury walutowe bez przeliczenia (teraz z ostrzeżeniem).
 
-**Następna sesja:** decyzje powyżej; po akceptacji — PR i wdrożenie (bez migracji).
+**Następna sesja:** PR i wdrożenie (bez migracji) po akceptacji właściciela.
 
 ## Dashboard „Finanse firmy” — netto z Subiekta, Ecommerce, zamykanie okresu — 30.11.2026 (gałąź `naprawa-dashboard-finanse-dfb29f06`)
 

@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@/generated/prisma'
+import type { KsefPaymentFilter } from '@/lib/validations/ksef-inbox'
 import { summarizeInvoicePayments, type InvoiceMoneySummary, type InvoicePaymentInput } from './invoice-money'
 import { isActiveInvoiceMoneyRow, type InvoiceMoneyScopeInput } from './invoice-money-scope'
 
@@ -24,8 +25,27 @@ export interface SupplierLiabilities extends InvoiceMoneySummary {
   overdue: InvoiceMoneySummary & { count: number }
 }
 
-/** Only unpaid rows are needed; `summarizeSupplierLiabilities` applies the same filter again. */
-export const SUPPLIER_LIABILITY_WHERE = { paymentStatus: { not: 'PAID' } } satisfies Prisma.KsefInvoiceWhereInput
+/**
+ * Database form of the liability definition: not PAID plus `isActiveInvoiceMoneyRow`
+ * (not CANCELLED; no import draft or an APPROVED one). `summarizeSupplierLiabilities`
+ * applies the same rules again, so both stay in step.
+ */
+export const SUPPLIER_LIABILITY_WHERE = {
+  paymentStatus: { not: 'PAID' },
+  documentStatus: { not: 'CANCELLED' },
+  OR: [{ invoiceImportDraft: { is: null } }, { invoiceImportDraft: { is: { state: 'APPROVED' } } }],
+} satisfies Prisma.KsefInvoiceWhereInput
+
+/** The inbox payment filter whose list is exactly the supplier liabilities. */
+export const SUPPLIER_LIABILITY_PAYMENT_FILTER = 'OUTSTANDING' satisfies KsefPaymentFilter
+
+/** KSeF inbox opened with the supplier liabilities filter switched on. */
+export const SUPPLIER_LIABILITIES_INBOX_HREF = `/finance/ksef?paymentStatus=${SUPPLIER_LIABILITY_PAYMENT_FILTER}`
+
+/** Prisma condition for an inbox payment filter (list API and server-rendered first page). */
+export function ksefPaymentFilterWhere(filter: KsefPaymentFilter): Prisma.KsefInvoiceWhereInput {
+  return filter === SUPPLIER_LIABILITY_PAYMENT_FILTER ? SUPPLIER_LIABILITY_WHERE : { paymentStatus: filter }
+}
 
 export const SUPPLIER_LIABILITY_SELECT = {
   currency: true,

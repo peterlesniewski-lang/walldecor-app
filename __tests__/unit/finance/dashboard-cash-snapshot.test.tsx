@@ -119,7 +119,7 @@ describe('dashboard liabilities from the KSeF inbox', () => {
     const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 70_000 }), unpaid({ grossAmount: 944.71 })], NOW)
     render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
     const link = screen.getByRole('link', { name: amount('Faktury do zapłaty: 2 · 70 944,71 PLN') })
-    expect(link.getAttribute('href')).toBe('/finance/ksef')
+    expect(link.getAttribute('href')).toBe('/finance/ksef?paymentStatus=OUTSTANDING')
   })
 
   it('subtracts the KSeF liabilities from the account balance and keeps the threshold status', () => {
@@ -132,7 +132,7 @@ describe('dashboard liabilities from the KSeF inbox', () => {
 
   it('rates the full balance when nothing is owed', () => {
     render(<CashFlowRow {...fixture} initialAccounts={plnOnly} />)
-    expect(screen.getByRole('link', { name: 'Brak faktur do zapłaty' }).getAttribute('href')).toBe('/finance/ksef')
+    expect(screen.getByRole('link', { name: 'Brak faktur do zapłaty' }).getAttribute('href')).toBe('/finance/ksef?paymentStatus=OUTSTANDING')
     expect(screen.getByText('Bardzo dobry')).toBeTruthy()
   })
 

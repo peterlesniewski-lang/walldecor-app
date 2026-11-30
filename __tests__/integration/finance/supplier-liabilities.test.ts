@@ -9,10 +9,13 @@ import { PrismaClient } from '@/generated/prisma'
 import { loadSupplierLiabilities } from '@/lib/finance/supplier-liabilities'
 import { loadActualDashboardData } from '@/lib/finance/actual-dashboard-data'
 import { GET as invoicesGET } from '@/app/api/finance/ksef/invoices/route'
+import KsefInboxPage from '@/app/(dashboard)/finance/ksef/page'
 
 const state = vi.hoisted(() => ({ db: null as unknown as PrismaClient }))
 vi.mock('@/lib/prisma', () => ({ get prisma() { return state.db } }))
 vi.mock('@/lib/finance/finance-access', () => ({ requireFinanceAdmin: async () => ({ session: { user: { id: 'admin', role: 'ADMIN' } } }) }))
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'admin', role: 'ADMIN' } }) }))
+vi.mock('@/lib/auth', () => ({ authOptions: {} }))
 
 const directory = mkdtempSync(join(tmpdir(), 'supplier-liabilities-'))
 const databaseUrl = `file:${join(directory, 'test.db')}`
@@ -97,6 +100,41 @@ describe('supplier liabilities on SQLite', () => {
   it('should keep the legacy hand-entered liability rows untouched', async () => {
     await loadActualDashboardData({ year: 2026, month: 11 }, 'liabilities-admin', NOW)
     expect(await state.db.cashLiabilitySnapshot.findMany({ select: { amount: true, notes: true } })).toEqual([{ amount: 999_999, notes: 'Wpis ręczny z Subiekta' }])
+  })
+
+  it('should list exactly the liability invoices with the OUTSTANDING inbox filter', async () => {
+    const response = await invoicesGET(new NextRequest('http://localhost/api/finance/ksef/invoices?paymentStatus=OUTSTANDING&pageSize=200'))
+    const body = await response.json() as { total: number; invoices: Array<{ invoiceNumber: string }>; unpaidCount: number; unpaidAmountSummary: { plnAmount: number } }
+    const liabilities = await loadSupplierLiabilities(state.db, NOW)
+    expect(body.invoices.map((invoice) => invoice.invoiceNumber).sort()).toEqual([
+      'CORRECTION', 'EUR-CONVERTED', 'EUR-UNCONVERTED', 'IGNORED', 'IMPORT-APPROVED', 'PARTIAL', 'SUBIEKT-FOREIGN', 'UNPAID-OVERDUE',
+    ])
+    expect({ total: body.total, unpaidCount: body.unpaidCount, amount: body.unpaidAmountSummary.plnAmount })
+      .toEqual({ total: liabilities.count, unpaidCount: liabilities.count, amount: liabilities.plnAmount })
+  })
+
+  it('should keep the UNPAID inbox filter as the exact stored status', async () => {
+    const response = await invoicesGET(new NextRequest('http://localhost/api/finance/ksef/invoices?paymentStatus=UNPAID&pageSize=200'))
+    const numbers = (await response.json() as { invoices: Array<{ invoiceNumber: string }> }).invoices.map((invoice) => invoice.invoiceNumber)
+    expect({ partial: numbers.includes('PARTIAL'), cancelled: numbers.includes('CANCELLED') }).toEqual({ partial: false, cancelled: true })
+  })
+
+  it('should reject an unknown payment filter in the list API', async () => {
+    const response = await invoicesGET(new NextRequest('http://localhost/api/finance/ksef/invoices?paymentStatus=PARTIAL'))
+    expect(response.status).toBe(400)
+  })
+
+  it('should render the inbox page already filtered when the URL asks for outstanding invoices', async () => {
+    const page = await KsefInboxPage({ searchParams: Promise.resolve({ paymentStatus: 'OUTSTANDING' }) })
+    expect(page.props).toMatchObject({
+      initialPaymentStatus: 'OUTSTANDING', initialTotal: 8, initialUnpaidCount: 8,
+      initialUnpaidAmountSummary: { plnAmount: 2830.5, unconvertedByCurrency: [{ currency: 'EUR', amount: 200, count: 1 }] },
+    })
+  })
+
+  it.each([['BOGUS'], [['OUTSTANDING', 'PAID']]])('should render the unfiltered inbox for the invalid URL value %j', async (paymentStatus) => {
+    const page = await KsefInboxPage({ searchParams: Promise.resolve({ paymentStatus }) })
+    expect(page.props).toMatchObject({ initialPaymentStatus: 'ALL', initialTotal: 12 })
   })
 
   it('should drop an invoice from the liabilities once it is marked as paid', async () => {
