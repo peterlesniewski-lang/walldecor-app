@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DashboardView } from '@/components/shared/dashboard-view'
 import { buildActualDashboard, type DashboardRevenue } from '@/lib/finance/actual-dashboard'
+import { NO_SUPPLIER_LIABILITIES } from '@/lib/finance/supplier-liabilities'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
@@ -10,7 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }
 function fixture(rows: DashboardRevenue[] = [], extra: Partial<Parameters<typeof buildActualDashboard>[0]> = {}) {
   return {
     model: buildActualDashboard({ period: { year: 2026, month: 8 }, today: '2026-09-10', revenue: rows, previousRevenue: [], actualEntries: [], costEvents: [], previousActualEntries: [], previousCostEvents: [], waitingInvoices: [{ currency: 'EUR', grossAmount: 50 }], ...extra }),
-    userName: 'Piotr', cashAccounts: [], receivables: [], latestLiability: null,
+    userName: 'Piotr', cashAccounts: [], receivables: [], supplierLiabilities: NO_SUPPLIER_LIABILITIES,
     thresholds: { cashThresholdVeryGood: 300000, cashThresholdGood: 200000, cashThresholdBad: 100000 },
     eurRate: null, eurRateDate: null, isAdmin: true, budgetAlerts: [], paymentAlerts: [],
   }
