@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-**Ostatnia aktualizacja:** 2026-11-30 („Uzupełnij netto” dla dokumentów bez netto; wcześniej dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — gałąź `naprawa-dashboard-finanse-dfb29f06`, niewdrożone)
+**Ostatnia aktualizacja:** 2026-11-30 („Uzupełnij netto” dla dokumentów bez netto — gałąź `fill-invoice-net`, PR #59; wcześniej dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
 
 ## Dashboard „Finanse firmy” — netto z Subiekta, Ecommerce, zamykanie okresu — 30.11.2026 (gałąź `naprawa-dashboard-finanse-dfb29f06`)
 
@@ -13,7 +13,7 @@ Diagnoza (dane produkcyjne, tylko odczyt): słupek netto miał tylko sierpień, 
 [x] Kanał ECOMMERCE wygaszony (decyzja właściciela): `COST_CENTER_CHANNELS.PUL = SALON, MONTAZ`, `ACTIVE_REVENUE_CHANNELS` w widokach całej firmy, domyślna mapa `PUŁ:PUL,MAG:JAG,INT:PUL` (INT liczony w Puławskiej według rodzaju); wartość zostaje w `REVENUE_CHANNELS` do ewentualnego przywrócenia
 [x] Zamykanie okresu: `POST|DELETE /api/finance/period-closes` (Zod, tylko zakończony miesiąc, wpis `finance.period.close|reopen` w `CostAuditLog`), przycisk „Zamknij okres / Otwórz ponownie” na dashboardzie dla zakończonego miesiąca
 [x] Testy: `revenue-net.test.ts`, `period-closes-route.test.ts`, rozszerzone `ceo-net`, `break-even-engine`, `actual-dashboard-view`, `break-even-view`, mapowanie Subiekta; E2E `finance-revenue-subiekt.spec.ts` (Zastosuj → dashboard z netto z Subiekta → zamknięcie i otwarcie okresu) zielony
-[ ] Produkcja: zmienić `SUBIEKT_BRIDGE_WAREHOUSE_MAP` w Coolify na `PUŁ:PUL,MAG:JAG,INT:PUL` (obecny wpis `INT:PUL:ECOMMERCE` da ostrzeżenie mapy w panelu Subiekta)
+[x] Produkcja: `SUBIEKT_BRIDGE_WAREHOUSE_MAP` w Coolify zmieniona na `PUŁ:PUL,MAG:JAG,INT:PUL` (produkcja i preview); PR #57 wdrożony 30.11.2026 21:24 — dashboard pokazuje przychody netto z Subiekta w sty–lis, wynik netto kwi–wrz i lis
 ```
 
 Bez zmian (decyzja właściciela): sty–mar 2026 zostają bez wyniku netto — koszty z arkusza (`ActualEntry`) sprzed przejścia na KSeF nie mają netto.
@@ -22,7 +22,7 @@ Do zrobienia w danych (nie w kodzie): październik 2026 — faktura PL/3/10/2026
 
 [x] „Uzupełnij netto” (30.11.2026, gałąź `fill-invoice-net`): zatwierdzonej faktury nie dało się poprawić, a netto można było podać tylko przy dodawaniu. `PATCH /api/finance/ksef/invoices/[id]/net` (ADMIN, Zod, rezerwacja zapisu przez `withAiQueueMutation`, blokada dokumentów z importu) → `src/lib/finance/invoice-net-fill.ts`: tylko PLN, tylko gdy netto brak (nigdy nie nadpisuje), VAT domyślnie brutto − netto, netto + VAT = brutto co do grosza, uzupełnia też zdarzenia kosztowe APPROVED/DRAFT z tej faktury, odmawia przy zamkniętym okresie, wpis `invoice.net.fill` w `CostAuditLog`. Przycisk „Uzupełnij netto” w wierszu skrzynki KSeF. Testy: `invoice-net-fill.test.ts`, `ksef-inbox-view.test.tsx`.
 
-**Następna sesja:** wdrożenie gałęzi i zmiana mapy magazynów w Coolify; uzupełnienie netto faktury PL/3/10/2026; zamykanie zakończonych miesięcy po rozstrzygnięciu oczekujących dokumentów KSeF.
+**Następna sesja:** uzupełnienie netto faktury PL/3/10/2026 (odblokuje październik); zamykanie zakończonych miesięcy przyciskiem na dashboardzie po rozstrzygnięciu oczekujących dokumentów KSeF.
 
 ## Wynagrodzenia: arkusz miesiąca, automat, stawka godzinowa, wykonawcy poza HR — plan 24.11.2026
 
