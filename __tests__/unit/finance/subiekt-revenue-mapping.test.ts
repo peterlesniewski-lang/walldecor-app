@@ -4,12 +4,18 @@ import {
 } from '@/lib/finance/subiekt-revenue'
 
 describe('parseWarehouseMap', () => {
-  it('should map PUŁ and MAG to salons and force INT to ECOMMERCE by default', () => {
+  it('should map PUŁ and MAG to salons and count INT as Puławska by default', () => {
     const { map, problems } = parseWarehouseMap(undefined)
     expect(problems).toEqual([])
     expect(map.get('PUŁ')).toEqual({ costCenterId: 'PUL', channel: null })
     expect(map.get('MAG')).toEqual({ costCenterId: 'JAG', channel: null })
-    expect(map.get('INT')).toEqual({ costCenterId: 'PUL', channel: 'ECOMMERCE' })
+    expect(map.get('INT')).toEqual({ costCenterId: 'PUL', channel: null })
+  })
+
+  it('should report the retired ECOMMERCE channel in an old map instead of silently remapping it', () => {
+    const { map, problems } = parseWarehouseMap('PUŁ:PUL,MAG:JAG,INT:PUL:ECOMMERCE')
+    expect(map.has('INT')).toBe(false)
+    expect(problems).toEqual(['Kanał ECOMMERCE nie jest dostępny dla PUL (wpis „INT:PUL:ECOMMERCE”)'])
   })
 
   it('should treat an empty variable as the default map', () => {
@@ -41,9 +47,9 @@ describe('mapRow', () => {
     expect(mapRow({ warehouse_symbol: 'MAG', kind: 'USLUGA' }, map)).toEqual({ costCenterId: 'JAG', channel: 'MONTAZ' })
   })
 
-  it('should route both kinds of the INT warehouse to ECOMMERCE', () => {
-    expect(mapRow({ warehouse_symbol: 'INT', kind: 'TOWAR' }, map)).toEqual({ costCenterId: 'PUL', channel: 'ECOMMERCE' })
-    expect(mapRow({ warehouse_symbol: 'INT', kind: 'USLUGA' }, map)).toEqual({ costCenterId: 'PUL', channel: 'ECOMMERCE' })
+  it('should count INT sales in Puławska by kind, with no separate ECOMMERCE channel', () => {
+    expect(mapRow({ warehouse_symbol: 'INT', kind: 'TOWAR' }, map)).toEqual({ costCenterId: 'PUL', channel: 'SALON' })
+    expect(mapRow({ warehouse_symbol: 'INT', kind: 'USLUGA' }, map)).toEqual({ costCenterId: 'PUL', channel: 'MONTAZ' })
   })
 
   it('should leave an unknown warehouse unmapped', () => {

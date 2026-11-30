@@ -9,12 +9,18 @@ export const CHANNEL_LABELS: Record<RevenueChannel, string> = {
   ECOMMERCE: 'Ecommerce',
 }
 
-// Channels available per cost center
+// Channels available per cost center. ECOMMERCE is retired: online sales are invoiced in Subiekt
+// from the Puławska warehouse, so they are part of Puławska's "Sprzedaż towaru". The channel stays
+// in REVENUE_CHANNELS only as a known value; add it back here to collect it separately again.
 export const COST_CENTER_CHANNELS: Record<string, RevenueChannel[]> = {
   JAG: ['SALON', 'MONTAZ'],
-  PUL: ['SALON', 'MONTAZ', 'ECOMMERCE'],
+  PUL: ['SALON', 'MONTAZ'],
   GLOBAL: [],
 }
+
+/** Channels collected for at least one salon; company-wide views show these. */
+export const ACTIVE_REVENUE_CHANNELS: RevenueChannel[] = REVENUE_CHANNELS
+  .filter((channel) => Object.values(COST_CENTER_CHANNELS).some((channels) => channels.includes(channel)))
 
 export const RevenueEntrySchema = z.object({
   year: z.number().int().min(2020).max(2100),

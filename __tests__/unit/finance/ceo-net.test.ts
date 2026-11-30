@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildActualDashboard, type DashboardRevenue } from '@/lib/finance/actual-dashboard'
 import { confirmedDocumentNet, type DashboardCostEvent, type DashboardRevenueBasis } from '@/lib/finance/ceo-net'
+import type { SubiektRevenueNetCell } from '@/lib/finance/revenue-net'
 import { employeeCostReadiness } from '@/lib/finance/employee-cost-readiness'
 
 const channels = [['JAG', 'SALON'], ['JAG', 'MONTAZ'], ['PUL', 'SALON'], ['PUL', 'MONTAZ'], ['PUL', 'ECOMMERCE']]
@@ -173,5 +174,60 @@ describe('CEO net figures', () => {
   it('does not offer a net basis for negative gross', () => {
     const model = build({ revenue: [{ year: 2026, month: 8, costCenterId: 'PUL', channel: 'ECOMMERCE', amount: -20, asOfDate: '2026-08-31' }] })
     expect(model.selected.net.gaps).toEqual([{ costCenterId: 'PUL', status: 'unsupported', gross: -20 }])
+  })
+})
+
+describe('CEO net revenue from Subiekt GT', () => {
+  const salonChannels = [['JAG', 'SALON', 200, 160], ['JAG', 'MONTAZ', 100, 80], ['PUL', 'SALON', 300, 240], ['PUL', 'MONTAZ', 50, 40]] as const
+  const saved = (year: number, month: number): DashboardRevenue[] => salonChannels.map(([costCenterId, channel, gross]) => ({
+    year, month, costCenterId, channel, amount: gross, asOfDate: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+  }))
+  const read = (year: number, month: number): SubiektRevenueNetCell[] => salonChannels.map(([costCenterId, channel, grossAmount, netAmount]) => ({
+    year, month, costCenterId, channel, grossAmount, netAmount,
+  }))
+
+  it('should take the net of every month of a full year from Subiekt when the saved gross matches', () => {
+    const months = Array.from({ length: 12 }, (_, index) => index + 1)
+    const model = build({
+      period: { year: 2026, month: 12 }, today: '2027-01-10',
+      revenue: months.flatMap((month) => saved(2026, month)),
+      subiektCells: months.flatMap((month) => read(2026, month)),
+    })
+    expect(model.yearMonths.map((month) => month.net.revenueNet)).toEqual(new Array(12).fill(520))
+  })
+
+  it('should mark each salon net as coming from Subiekt', () => {
+    const model = build({ revenue: saved(2026, 8), subiektCells: read(2026, 8) })
+    expect(model.byCenter.map((row) => [row.costCenterId, row.net.revenueNet, row.net.revenueSource])).toEqual([
+      ['JAG', 240, 'subiekt'], ['PUL', 280, 'subiekt'], ['GLOBAL', null, null],
+    ])
+  })
+
+  it('should not apply a December reading of the previous year to January', () => {
+    const model = build({
+      period: { year: 2026, month: 1 }, today: '2026-02-10',
+      revenue: saved(2026, 1),
+      subiektCells: read(2025, 12),
+    })
+    expect(model.selected.net.revenueNet).toBeNull()
+  })
+
+  it('should point to the Subiekt reading when the saved gross no longer matches it', () => {
+    const cells = read(2026, 8).map((cell) => cell.costCenterId === 'JAG' && cell.channel === 'SALON' ? { ...cell, grossAmount: 210, netAmount: 168 } : cell)
+    const model = build({ revenue: saved(2026, 8), subiektCells: cells })
+    expect(model.selected.net.gaps).toEqual([{ costCenterId: 'JAG', status: 'missing', gross: 300, subiektGross: 310 }])
+  })
+
+  it('should keep a month without saved revenue empty even when Subiekt has a reading', () => {
+    const model = build({ subiektCells: read(2026, 8) })
+    expect([model.selected.revenue, model.selected.net.revenueNet, model.selected.net.gaps]).toEqual([null, null, []])
+  })
+
+  it('should draw the net difference once Subiekt net and confirmed costs are both known', () => {
+    const model = build({
+      revenue: saved(2026, 8), subiektCells: read(2026, 8),
+      costEvents: [document(80, 100, [{ grossAmount: 100, tags: [], allocations: [{ costCenterId: 'PUL', percent: 100 }] }])],
+    })
+    expect(model.selected.net.chartValue).toBe(440)
   })
 })

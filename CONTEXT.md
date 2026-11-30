@@ -44,6 +44,20 @@ _Avoid_: miesiąc wypłaty
 Podwykonawca rozliczany fakturą za pracę, a nie pracownik: karta osoby z rodzajem umowy `B2B` (bez osobnego pola w bazie). Karta istnieje po to, żeby wykonawca miał konto instalatora i mógł być przypisany w Montażach. Widoczny tylko w zakładce „Wykonawcy” listy pracowników, w module Montaże i w Ustawienia → Użytkownicy; nie ma go w Wynagrodzeniach, Czasie pracy, Urlopach, raportach HR, strukturze ani na listach wyboru przełożonego i nie ma salda urlopowego. Karta bez wpisanego rodzaju umowy jest pracownikiem — nikt nie znika z HR przez brak danych.
 _Avoid_: pracownik B2B, współpracownik
 
+### Wynik miesiąca
+
+**Sprzedaż netto salonu**:
+Przychód netto jednego salonu za miesiąc. Pochodzi z odczytu Subiekta GT, gdy zapisana sprzedaż brutto salonu zgadza się z tym odczytem co do grosza w każdym kanale; w przeciwnym razie z netto wpisanego ręcznie dla dokładnie tej kwoty brutto. Nigdy nie jest wyliczana z brutto stawką VAT.
+_Avoid_: obrót netto, podstawa netto (w rozmowie z właścicielem)
+
+**Kanał przychodu**:
+Część sprzedaży salonu: Sprzedaż towaru (`SALON`) albo Montaż (`MONTAZ`). Sprzedaż internetowa jest fakturowana w Subiekcie z magazynu Puławskiej i należy do Sprzedaży towaru Puławskiej — osobny kanał Ecommerce jest wygaszony.
+_Avoid_: ecommerce jako osobny kanał
+
+**Zamknięty okres**:
+Miesiąc, który ADMIN zamknął na dashboardzie, potwierdzając, że koszty miesiąca są kompletne. Koszty są potwierdzone dopiero, gdy okres jest zamknięty i żaden dokument nie czeka na decyzję. Można zamknąć tylko zakończony miesiąc i otworzyć go ponownie; zatwierdzenie lub cofnięcie zaimportowanej faktury z zamkniętego okresu wymaga potwierdzenia i otwiera okres.
+_Avoid_: miesiąc zaksięgowany, zamknięcie księgowe
+
 ### Koszty bez faktury
 
 **Umowa kosztowa**:

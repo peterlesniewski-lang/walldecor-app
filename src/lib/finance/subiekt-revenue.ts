@@ -16,7 +16,8 @@ import {
  * decision 6c); the bridge already applies FS + KFS + PA − ZW (decision 7).
  */
 
-export const SUBIEKT_WAREHOUSE_MAP_DEFAULT = 'PUŁ:PUL,MAG:JAG,INT:PUL:ECOMMERCE'
+/** INT (online) sales belong to Puławska; the separate ECOMMERCE channel is retired (see COST_CENTER_CHANNELS). */
+export const SUBIEKT_WAREHOUSE_MAP_DEFAULT = 'PUŁ:PUL,MAG:JAG,INT:PUL'
 /** Months fetched on every refresh (current month + 12 previous). */
 export const SUBIEKT_REFRESH_MONTHS = 13
 
@@ -234,6 +235,11 @@ export function aggregateSnapshots(rows: Pick<SubiektRevenueSnapshot, 'year' | '
   const cellOrder = (a: SubiektRevenueCell, b: SubiektRevenueCell) => order(a, b) || a.costCenterId.localeCompare(b.costCenterId) || a.channel.localeCompare(b.channel)
   const unmappedOrder = (a: SubiektUnmappedRow, b: SubiektUnmappedRow) => order(a, b) || a.warehouseSymbol.localeCompare(b.warehouseSymbol) || a.kind.localeCompare(b.kind)
   return { cells: [...cells.values()].sort(cellOrder), unmapped: unmapped.sort(unmappedOrder) }
+}
+
+/** Stored Subiekt readings as month × salon × channel cells (gross and net); database only, no network. */
+export async function loadSubiektRevenueCells(db: Pick<PrismaClient, 'subiektRevenueSnapshot'>, where: { year: number; month?: number }): Promise<SubiektRevenueCell[]> {
+  return aggregateSnapshots(await db.subiektRevenueSnapshot.findMany({ where })).cells
 }
 
 export async function getSubiektRevenueView(db: SnapshotDb, year: number, costCenterId: string, env: Record<string, string | undefined> = process.env): Promise<SubiektRevenueView> {

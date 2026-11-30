@@ -130,6 +130,10 @@ function NetRevenueForm({ year, month, gap }: { year: number; month: number; gap
   return (
     <form className="mt-3 grid gap-2 rounded-xl border border-[var(--wd-border)] bg-[var(--wd-surface-2)] p-3" onSubmit={submit}>
       <p className="text-xs font-semibold">{gap.status === 'stale' ? `Brutto zmieniło się — zapisz netto ponownie. ${salon}` : `Brak netto — ${salon}`}</p>
+      {gap.subiektGross !== undefined && <p className={`text-xs ${styles.warning}`}>
+        {gap.subiektGross === gap.gross ? 'Podział na kanały różni się od odczytu z Subiekta GT.' : `Subiekt GT pokazuje brutto ${money(gap.subiektGross)}, zapisane przychody ${money(gap.gross)}.`}{' '}
+        <Link href={`/finance/revenue?year=${year}&costCenterId=${gap.costCenterId}`} className="font-semibold underline">Zastosuj odczyt z Subiekta</Link> — netto przyjdzie wtedy z Subiekta.
+      </p>}
       <p className="text-xs text-[var(--wd-text-muted)]">Wpisz rzeczywiste netto dla tego salonu i miesiąca. Brutto tego salonu: {money(gap.gross)}. Nie przeliczamy stawki VAT.</p>
       <label className="text-xs font-semibold">Sprzedaż netto — {salon}
         <input className="num mt-1 block w-full rounded-lg border border-[var(--wd-border)] bg-white px-3 py-2 text-sm" inputMode="decimal" required value={amount} onChange={(event) => setAmount(event.target.value)} disabled={pending} />
@@ -137,6 +141,42 @@ function NetRevenueForm({ year, month, gap }: { year: number; month: number; gap
       {error && <p role="alert" className={`text-xs ${styles.warning}`}>{error}</p>}
       <button disabled={pending} className="w-fit rounded-lg bg-[var(--wd-dark)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Zapisz sprzedaż netto</button>
     </form>
+  )
+}
+
+function PeriodCloseControl({ year, month, closed, pendingCount }: { year: number; month: number; closed: boolean; pendingCount: number }) {
+  const router = useRouter()
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [pending, startTransition] = useTransition()
+  const period = `${MONTHS[month - 1].toLowerCase()} ${year}`
+  async function toggle() {
+    setSaving(true)
+    setError('')
+    const response = await fetch('/api/finance/period-closes', {
+      method: closed ? 'DELETE' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ year, month }),
+    }).catch(() => null)
+    const body = await response?.json().catch(() => null) as { error?: string } | null
+    setSaving(false)
+    if (!response?.ok) {
+      setError(typeof body?.error === 'string' ? body.error : closed ? 'Nie udało się otworzyć okresu.' : 'Nie udało się zamknąć okresu.')
+      return
+    }
+    startTransition(() => router.refresh())
+  }
+  const busy = saving || pending
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <button type="button" disabled={busy} onClick={toggle} className={closed
+        ? 'rounded-lg border border-[var(--wd-border)] bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50'
+        : 'rounded-lg bg-[var(--wd-dark)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50'}>
+        {closed ? `Otwórz ponownie: ${period}` : `Zamknij okres: ${period}`}
+      </button>
+      {!closed && pendingCount > 0 && <span className="text-xs text-[var(--wd-text-muted)]">Koszty będą potwierdzone po rozstrzygnięciu oczekujących dokumentów ({pendingCount}).</span>}
+      {error && <p role="alert" className={`w-full text-xs ${styles.warning}`}>{error}</p>}
+    </div>
   )
 }
 
@@ -205,6 +245,7 @@ export function DashboardView({ model, userName, cashAccounts, budgetAlerts = []
                 : selected.pendingDocumentCount > 0 ? `Koszty niepotwierdzone: dokumenty oczekujące na decyzję — ${selected.pendingDocumentCount}.${!selected.periodClosed ? ' Okres nie został zamknięty.' : ''}`
                   : 'Koszty niepotwierdzone: okres nie został zamknięty.'}
             </p>
+            {cashProps.isAdmin && !selected.partialMonth && !selected.futureMonth && <PeriodCloseControl year={period.year} month={period.month} closed={selected.periodClosed} pendingCount={selected.pendingDocumentCount} />}
             {!selected.hasCosts && !selected.costsConfirmed && <p className={`mt-2 text-xs ${styles.warning}`}>Brak zapisanych kosztów dla tego miesiąca. Zero nie potwierdza zamknięcia kosztów.</p>}
             <p className="mt-4 text-xs leading-relaxed text-[var(--wd-text-muted)]">{model.yoyNet ? `Rok do roku netto (${period.year - 1}): przychody ${signedMoney(model.yoyNet.revenueDelta)}, różnica ${signedMoney(model.yoyNet.resultDelta)}. Porównanie pełnych miesięcy, bez kosztów pracowniczych.` : `Rok do roku netto: ${model.yoyReason}`}</p>
             {yoy && <p className="mt-1 text-xs text-[var(--wd-text-muted)]">Brutto rok do roku: przychody {signedMoney(yoy.revenueDelta)}, różnica {signedMoney(yoy.resultDelta)}.</p>}
@@ -212,7 +253,7 @@ export function DashboardView({ model, userName, cashAccounts, budgetAlerts = []
         </div>
         <div className="border-t border-[var(--wd-border)] bg-[var(--wd-surface-2)] px-5 py-4 sm:px-7">
           <p className="mb-3 text-xs font-semibold">Aktualność przychodów · każdy kanał osobno, kwoty brutto</p>
-          <p className="mb-3 text-xs text-[var(--wd-text-muted)]">Netto jest zapisane łącznie dla salonu. Kanały mogą mieć różne stawki VAT, więc nie wyliczamy ich z brutto.</p>
+          <p className="mb-3 text-xs text-[var(--wd-text-muted)]">Netto salonu bierzemy z Subiekta GT, gdy zapisane brutto zgadza się z odczytem co do grosza; w przeciwnym razie z ręcznego wpisu netto. Nie wyliczamy netto ze stawki VAT.</p>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {selected.channels.map((channel) => <li key={`${channel.costCenterId}-${channel.channel}`} className="text-xs">
               <p className="font-semibold">{CENTER_NAMES[channel.costCenterId] ?? channel.costCenterId} · {channel.label}</p>
@@ -235,7 +276,7 @@ export function DashboardView({ model, userName, cashAccounts, budgetAlerts = []
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4"><h2 className="font-bold">Wynik według salonów</h2><span className="text-xs text-[var(--wd-text-muted)]">{periodTitle}</span></div>
         <div className="overflow-x-auto"><table className="w-full min-w-[570px] text-sm">
           <thead className="border-y border-[var(--wd-border)] bg-[var(--wd-surface-2)]"><tr>{['Salon / centrum', 'Przychody netto', 'Koszty netto', 'Różnica'].map((label, index) => <th key={label} className={`px-5 py-3 text-xs font-semibold ${index ? 'text-right' : 'text-left'}`}>{label}</th>)}</tr></thead>
-          <tbody>{model.byCenter.map((row) => <tr key={row.costCenterId} className="border-b border-[var(--wd-border)] last:border-0"><th scope="row" className="px-5 py-4 text-left font-semibold">{CENTER_NAMES[row.costCenterId]}</th><td className="num px-5 py-4 text-right">{revenueText(row.net)}<span className="mt-1 block text-[10px] font-normal text-[var(--wd-text-muted)]">Brutto {money(row.revenue)}</span></td><td className="num px-5 py-4 text-right">{costText(row.net)}<span className="mt-1 block text-[10px] font-normal text-[var(--wd-text-muted)]">Brutto {money(row.costs)}</span></td><td className={`num px-5 py-4 text-right font-semibold ${resultColor(row.net.resultNet)}`}>{row.net.resultNet === null ? (row.net.revenueStatus === 'none' && row.net.costsStatus === 'none' ? '—' : 'Dane niepełne') : money(row.net.resultNet)}</td></tr>)}</tbody>
+          <tbody>{model.byCenter.map((row) => <tr key={row.costCenterId} className="border-b border-[var(--wd-border)] last:border-0"><th scope="row" className="px-5 py-4 text-left font-semibold">{CENTER_NAMES[row.costCenterId]}</th><td className="num px-5 py-4 text-right">{revenueText(row.net)}<span className="mt-1 block text-[10px] font-normal text-[var(--wd-text-muted)]">Brutto {money(row.revenue)}{row.net.revenueSource === 'subiekt' ? ' · netto z Subiekta' : row.net.revenueSource === 'manual' ? ' · netto wpisane ręcznie' : ''}</span></td><td className="num px-5 py-4 text-right">{costText(row.net)}<span className="mt-1 block text-[10px] font-normal text-[var(--wd-text-muted)]">Brutto {money(row.costs)}</span></td><td className={`num px-5 py-4 text-right font-semibold ${resultColor(row.net.resultNet)}`}>{row.net.resultNet === null ? (row.net.revenueStatus === 'none' && row.net.costsStatus === 'none' ? '—' : 'Dane niepełne') : money(row.net.resultNet)}</td></tr>)}</tbody>
         </table></div>
         <p className="border-t border-[var(--wd-border)] px-5 py-3 text-xs text-[var(--wd-text-muted)]">Koszty według zapisanych alokacji. GLOBAL pozostaje osobno; nie doliczamy go ponownie do salonów.</p>
       </section>

@@ -171,3 +171,24 @@ describe('historical purchase based indicative margin', () => {
 describe('period validation', () => {
   it.each(['year=NaN&month=1', 'year=2026&month=13', 'year=2026&month=1.5', 'year=&month=1'])('rejects %s', (query) => expect(parseBreakEvenPeriod(new URLSearchParams(query))).toBeNull())
 })
+
+describe('break-even net revenue from Subiekt GT', () => {
+  const subiekt = (grossAmount = 12300, netAmount = 10100) => [{ year: 2026, month: 9, costCenterId: 'JAG', channel: 'SALON', grossAmount, netAmount }]
+  const revenue = [{ costCenterId: 'JAG', channel: 'SALON', amount: 12300 }]
+
+  it('should use the Subiekt net instead of the hand-entered net when the gross matches', () => {
+    const result = calculateBreakEven(input({ revenue, subiektCells: subiekt() })).byCostCenter.JAG
+    expect([result.revenueNet, result.revenueNetSource]).toEqual([10100, 'subiekt'])
+  })
+
+  it('should keep the hand-entered net and warn when the Subiekt gross differs', () => {
+    const result = calculateBreakEven(input({ revenue, revenueBases: [], subiektCells: subiekt(12500, 10200) })).byCostCenter.JAG
+    expect([result.revenueNet, result.warnings.some((warning) => warning.includes('Odczyt z Subiekta GT różni się'))]).toEqual([null, true])
+  })
+
+  it('should take historical net revenue from Subiekt', () => {
+    const month = (period: string) => ({ period, revenue, bases: [], subiekt: subiekt(), sources: [source({ tags: ['goods'], netAmount: 6000 })], warnings: [] })
+    const result = calculateHistoricalSuggestion([month('2026-06'), month('2026-07'), month('2026-08')])
+    expect(result.revenueNet).toBe(30300)
+  })
+})

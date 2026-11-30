@@ -3,6 +3,7 @@ import { buildBreakEvenSources, loadBreakEvenReport, type BreakEvenEventInput } 
 const prismaMock = vi.hoisted(() => ({
   costEvent: { findMany: vi.fn() }, breakEvenFixedCostMatch: { findMany: vi.fn() }, breakEvenMarginSetting: { findMany: vi.fn() },
   breakEvenFixedCost: { findMany: vi.fn() }, breakEvenRevenueBasis: { findMany: vi.fn() }, revenue: { findMany: vi.fn() }, ksefInvoice: { findMany: vi.fn() },
+  subiektRevenueSnapshot: { findMany: vi.fn() },
 }))
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))
 // Payroll employer cost has its own tests; these cover invoice and revenue data only.

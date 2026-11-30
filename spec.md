@@ -40,10 +40,12 @@ Zastąpienie arkusza Excel webową aplikacją do zarządzania budżetem firmowym
 | Centrum kosztów | Opis |
 |---|---|
 | **JAG** | Salon Jagiellońska (1 pracownik) |
-| **PUL** | Salon Puławska (2 pracowników) + eCommerce jako subkonto |
+| **PUL** | Salon Puławska (2 pracowników); sprzedaż internetowa w Sprzedaży towaru |
 | **GLOBAL** | Koszty centralne / wspólne |
 
-**Ecommerce:** przypisany do PUL jako wydzielone subkonto przychodów.
+**Ecommerce:** fakturowany w Subiekcie z magazynu Puławskiej, więc liczony w Sprzedaży towaru PUL. Osobny kanał ECOMMERCE wygaszony 30.11.2026 (można go przywrócić, gdy będzie potrzebny osobny obrót).
+
+**Sprzedaż netto:** z Subiekta GT, gdy zapisane brutto salonu zgadza się z odczytem co do grosza; inaczej ręczny wpis netto dla tej kwoty brutto (30.11.2026).
 
 **Pracownicy:**
 - Prezes (Admin)
@@ -197,7 +199,7 @@ BudgetEntry       (year, month, subCategory, costCenter, amount)
 ActualEntry       (year, month, subCategory, costCenter, amount, note, enteredBy)
 
 Revenue           (year, month, costCenter, channel, amount)
-  channel:        SALON | ECOMMERCE (ecommerce → costCenter = PUL)
+  channel:        SALON | MONTAZ (ECOMMERCE wygaszony — sprzedaż internetowa w SALON PUL)
 
 Employee
   ├── Contract[]          (type: UOP|B2B|UZ, startDate, endDate, salary)

@@ -7,9 +7,9 @@ import { buildActualDashboard, type DashboardRevenue } from '@/lib/finance/actua
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
 
-function fixture(rows: DashboardRevenue[] = []) {
+function fixture(rows: DashboardRevenue[] = [], extra: Partial<Parameters<typeof buildActualDashboard>[0]> = {}) {
   return {
-    model: buildActualDashboard({ period: { year: 2026, month: 8 }, today: '2026-09-10', revenue: rows, previousRevenue: [], actualEntries: [], costEvents: [], previousActualEntries: [], previousCostEvents: [], waitingInvoices: [{ currency: 'EUR', grossAmount: 50 }] }),
+    model: buildActualDashboard({ period: { year: 2026, month: 8 }, today: '2026-09-10', revenue: rows, previousRevenue: [], actualEntries: [], costEvents: [], previousActualEntries: [], previousCostEvents: [], waitingInvoices: [{ currency: 'EUR', grossAmount: 50 }], ...extra }),
     userName: 'Piotr', cashAccounts: [], receivables: [], latestLiability: null,
     thresholds: { cashThresholdVeryGood: 300000, cashThresholdGood: 200000, cashThresholdBad: 100000 },
     eurRate: null, eurRateDate: null, isAdmin: true, budgetAlerts: [], paymentAlerts: [],
@@ -23,7 +23,7 @@ describe('actual dashboard view', () => {
     expect(result.getByText('Brak danych przychodowych')).toBeTruthy()
     expect(screen.queryByText(/Zysk netto|Plan przych|Realizacja planu/)).toBeNull()
     expect(screen.getByText('Jagiellońska · Sprzedaż towaru')).toBeTruthy()
-    expect(screen.getAllByText('Brak wpisu')).toHaveLength(5)
+    expect(screen.getAllByText('Brak wpisu')).toHaveLength(4)
     expect(screen.getByText('50,00 EUR · bez przeliczenia')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Bieżące środki firmy' })).toBeTruthy()
     expect(screen.getByText(/nie jest wynikiem wybranego miesiąca/)).toBeTruthy()
@@ -89,5 +89,50 @@ describe('actual dashboard view', () => {
     await user.type(screen.getByLabelText('Rok'), '2025')
     await user.click(screen.getByRole('button', { name: 'Pokaż okres' }))
     expect(push).toHaveBeenCalledWith('/dashboard?year=2025&month=7')
+  })
+
+  it('closes a finished month from the dashboard and says that pending documents still block confirmation', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ period: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<DashboardView {...fixture([], { pendingCostPeriods: [{ year: 2026, month: 8, count: 9 }] })} />)
+    expect(screen.getByText('Koszty będą potwierdzone po rozstrzygnięciu oczekujących dokumentów (9).')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Zamknij okres: sierpień 2026' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/finance/period-closes', expect.objectContaining({ method: 'POST', body: JSON.stringify({ year: 2026, month: 8 }) }))
+    vi.unstubAllGlobals()
+  })
+
+  it('reopens a closed month', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ reopened: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<DashboardView {...fixture([], { closedPeriods: [{ year: 2026, month: 8 }] })} />)
+    await user.click(screen.getByRole('button', { name: 'Otwórz ponownie: sierpień 2026' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/finance/period-closes', expect.objectContaining({ method: 'DELETE' }))
+    vi.unstubAllGlobals()
+  })
+
+  it('does not offer closing the month in progress', () => {
+    const props = fixture()
+    render(<DashboardView {...{ ...props, model: buildActualDashboard({ period: { year: 2026, month: 9 }, today: '2026-09-10', revenue: [], previousRevenue: [], actualEntries: [], costEvents: [], previousActualEntries: [], previousCostEvents: [], waitingInvoices: [] }) }} />)
+    expect(screen.queryByRole('button', { name: /Zamknij okres/ })).toBeNull()
+  })
+
+  it('shows the close error returned by the server', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: 'Zamknąć można tylko zakończony miesiąc.' }) }))
+    render(<DashboardView {...fixture()} />)
+    await user.click(screen.getByRole('button', { name: 'Zamknij okres: sierpień 2026' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Zamknąć można tylko zakończony miesiąc.')
+    vi.unstubAllGlobals()
+  })
+
+  it('points to the Subiekt reading when the saved gross differs from it', () => {
+    render(<DashboardView {...fixture(
+      [{ year: 2026, month: 8, costCenterId: 'JAG', channel: 'SALON', amount: 123, asOfDate: '2026-08-31' }],
+      { subiektCells: [{ year: 2026, month: 8, costCenterId: 'JAG', channel: 'SALON', grossAmount: 150, netAmount: 122 }] },
+    )} />)
+    expect(screen.getByText(/Subiekt GT pokazuje brutto 150,00 zł, zapisane przychody 123,00 zł/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Zastosuj odczyt z Subiekta' }).getAttribute('href')).toBe('/finance/revenue?year=2026&costCenterId=JAG')
   })
 })

@@ -9,6 +9,7 @@ const db = vi.hoisted(() => ({
   costEvent: { findMany: vi.fn() },
   ksefInvoice: { findMany: vi.fn() },
   financePeriodClose: { findMany: vi.fn() },
+  subiektRevenueSnapshot: { findMany: vi.fn() },
 }))
 // Deliberately expose only financial tables: unrelated reads must fail this boundary test.
 vi.mock('@/lib/prisma', () => ({ prisma: db }))
@@ -37,6 +38,10 @@ describe('financial-only dashboard loader', () => {
       [{ where: { year: 2025, month: 8 } }],
     ])
     expect(db.breakEvenRevenueBasis.findMany.mock.calls).toEqual([
+      [{ where: { year: 2026 } }],
+      [{ where: { year: 2025, month: 8 } }],
+    ])
+    expect(db.subiektRevenueSnapshot.findMany.mock.calls).toEqual([
       [{ where: { year: 2026 } }],
       [{ where: { year: 2025, month: 8 } }],
     ])

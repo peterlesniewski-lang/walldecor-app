@@ -48,7 +48,7 @@ const FIELD_HINTS: Record<string, string> = {
   centrum_kosztow: 'JAG / PUL / GLOBAL',
   kategoria: 'nazwa kategorii z systemu',
   podkategoria: 'nazwa podkategorii z systemu',
-  kanal: 'SALON / MONTAZ / ECOMMERCE',
+  kanal: 'SALON / MONTAZ',
   kwota: 'liczba ≥ 0, przecinek lub kropka',
   stan_na_dzien: 'RRRR-MM-DD; brak daty usuwa poprzednią informację o aktualności',
 }

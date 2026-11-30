@@ -319,8 +319,9 @@ model Revenue {
 }
 
 enum RevenueChannel {
-  SALON       // sprzedaż w salonie
-  ECOMMERCE   // zawsze costCenter = PUL
+  SALON       // sprzedaż towaru (Subiekt: TOWAR)
+  MONTAZ      // montaż (Subiekt: USLUGA)
+  ECOMMERCE   // wygaszony 30.11.2026 — sprzedaż internetowa jest w SALON PUL (COST_CENTER_CHANNELS)
 }
 ```
 
