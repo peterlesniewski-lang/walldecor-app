@@ -42,7 +42,7 @@ try {
   await db.costCenter.createMany({ data: [{ id: 'JAG', name: 'Jagiellońska' }, { id: 'PUL', name: 'Puławska' }] })
   await db.revenue.create({ data: { year: 2026, month: 10, costCenterId: 'PUL', channel: 'SALON', amount: 9000, asOfDate: '2026-10-20' } })
 
-  const env = { SUBIEKT_BRIDGE_URL: bridge.url, SUBIEKT_BRIDGE_TOKEN: token, SUBIEKT_BRIDGE_WAREHOUSE_MAP: 'PUŁ:PUL,MAG:JAG,INT:PUL:ECOMMERCE' }
+  const env = { SUBIEKT_BRIDGE_URL: bridge.url, SUBIEKT_BRIDGE_TOKEN: token, SUBIEKT_BRIDGE_WAREHOUSE_MAP: 'PUŁ:PUL,MAG:JAG,INT:PUL' }
   const refreshed = await refreshSubiektRevenue(db, { env, now })
   check('refresh ok with 4 rows and ZEW unmapped', refreshed.ok && [refreshed.rows, refreshed.unmappedWarehouses], [4, ['ZEW']])
   check('bridge called with bearer token', bridge.calls.at(-1)?.authorization, `Bearer ${token}`)
@@ -68,7 +68,7 @@ try {
   const jag = await applySubiektRevenue(db, { year: 2026, month: 10, costCenterId: 'JAG', channel: 'SALON' }, now)
   check('apply negative correction month for JAG', jag.ok && jag.entries[0].amount, -100)
   const ecommerce = await applySubiektRevenue(db, { year: 2026, month: 10, costCenterId: 'PUL', channel: 'ECOMMERCE' }, now)
-  check('ECOMMERCE without a forced-map warehouse is refused', ecommerce.ok, false)
+  check('retired ECOMMERCE channel is refused', ecommerce.ok, false)
 
   await bridge.close()
   const down = await refreshSubiektRevenue(db, { env, now: new Date('2026-11-03T06:30:00Z') })

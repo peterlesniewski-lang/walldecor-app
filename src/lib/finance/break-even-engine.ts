@@ -1,4 +1,5 @@
 import { roundMoney } from '@/lib/finance/ksef-inbox'
+import { resolveCenterRevenueNet, type SubiektRevenueNetCell } from '@/lib/finance/revenue-net'
 import type {
   BreakEvenFixedCost, BreakEvenFixedCostMatch, BreakEvenHistoricalSuggestion, BreakEvenMarginSetting,
   BreakEvenReport, BreakEvenRevenueBasis, BreakEvenSalon, BreakEvenSalonReport, BreakEvenSource,
@@ -13,11 +14,7 @@ export function resolveBreakEvenMargin(settings: BreakEvenMarginSetting[], perio
   return settings.filter((setting) => setting.effectiveFrom.slice(0, 7) <= period && Number.isFinite(setting.margin) && setting.margin > 0 && setting.margin <= 1)
     .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null
 }
-export function resolveRevenueNet(gross: number, basis: BreakEvenRevenueBasis | null) {
-  if (!basis || !Number.isFinite(basis.netAmount) || basis.netAmount < 0 || Math.round(gross * 100) !== Math.round(basis.grossAmountSnapshot * 100)) return null
-  if (gross < 0 || basis.netAmount > gross + 0.011 || (gross > 0 && basis.netAmount === 0)) return null
-  return roundMoney(basis.netAmount)
-}
+const SUBIEKT_MISMATCH_WARNING = 'Odczyt z Subiekta GT różni się od zapisanego obrotu brutto. Zastosuj odczyt na stronie Przychody — netto przyjdzie wtedy z Subiekta.'
 const has = (source: BreakEvenSource, tags: string[]) => tags.some((tag) => source.tags.includes(tag))
 export const isPurchaseSource = (source: BreakEvenSource) => has(source, ['goods', 'cogs'])
 export const isVariableSource = (source: BreakEvenSource) => has(source, ['variable']) && !has(source, ['goods', 'cogs', 'one-off', 'payroll'])
@@ -29,8 +26,10 @@ const sourceKey = (source: { partId: string; costCenterId: string }) => `${sourc
 
 export interface BreakEvenCalculationInput {
   year: number; month: number; margins: BreakEvenMarginSetting[]; fixedCosts: BreakEvenFixedCost[];
-  matches: BreakEvenFixedCostMatch[]; revenue: Array<{ costCenterId: string; amount: number }>;
+  matches: BreakEvenFixedCostMatch[]; revenue: Array<{ costCenterId: string; channel?: string; amount: number }>;
   revenueBases: BreakEvenRevenueBasis[]; sources: BreakEvenSource[]; sourceWarnings?: string[];
+  /** Subiekt GT readings of the month (mapped cells); net is taken from them when the saved gross matches. */
+  subiektCells?: SubiektRevenueNetCell[];
   historicalSuggestion: BreakEvenHistoricalSuggestion; warningSummary: BreakEvenReport['warningSummary'];
   /** Payroll employer cost allocated to salons; undefined when payroll is not part of the month. */
   employerCosts?: Array<{ costCenterId: string; amount: number; status: 'APPROVED' | 'ESTIMATE' }>;
@@ -55,7 +54,10 @@ export function calculateBreakEven(input: BreakEvenCalculationInput): BreakEvenR
     const revenueRows = input.revenue.filter((row) => row.costCenterId === center)
     const revenueGross = roundMoney(revenueRows.reduce((sum, row) => sum + row.amount, 0))
     const revenueBasis = input.revenueBases.find((basis) => basis.costCenterId === center && basis.year === input.year && basis.month === input.month) ?? null
-    const revenueNet = revenueRows.length ? resolveRevenueNet(revenueGross, revenueBasis) : null
+    const subiekt = (input.subiektCells ?? []).filter((cell) => cell.costCenterId === center && cell.year === input.year && cell.month === input.month)
+    const resolved = revenueRows.length ? resolveCenterRevenueNet({ rows: revenueRows, subiekt, basis: revenueBasis }) : null
+    const revenueNet = resolved?.net ?? null
+    if (resolved?.subiektGross != null) centerWarnings.push(SUBIEKT_MISMATCH_WARNING)
     if (revenueNet === null) centerWarnings.push(revenueBasis && Math.round(revenueBasis.grossAmountSnapshot * 100) !== Math.round(revenueGross * 100)
       ? 'Obrót brutto zmienił się po zapisaniu podstawy netto. Uzupełnij aktualny obrót netto.'
       : 'Brak potwierdzonego obrotu netto dla bieżącego obrotu brutto. Próg brutto i wynik są niedostępne.')
@@ -112,7 +114,7 @@ export function calculateBreakEven(input: BreakEvenCalculationInput): BreakEvenR
     const fixedOnlyTargetNet = margin && fixedCosts.length > 0 ? roundMoney(fixedNet / margin.margin) : null
     const ratio = revenueNet !== null && revenueNet > 0 && revenueGross > 0 ? revenueGross / revenueNet : null
     const targetGross = targetNet !== null && ratio !== null ? roundMoney(targetNet * ratio) : null
-    return [center, { costCenterId: center, revenueGross, revenueNet, revenueBasis, fixedCosts, expectedFixedNet, actualFixedNet, fixedNet,
+    return [center, { costCenterId: center, revenueGross, revenueNet, revenueBasis, revenueNetSource: resolved?.source ?? null, fixedCosts, expectedFixedNet, actualFixedNet, fixedNet,
       variableNet, fixedOnlyTargetNet, targetNet, targetGross, deltaGross: targetGross !== null ? roundMoney(revenueGross - targetGross) : null,
       operatingResultNet: revenueNet !== null && margin && canCalculate ? roundMoney(revenueNet * margin.margin - fixedNet - variableNet) : null,
       omittedFixedCount: omittedFixed.length, omittedFixedNet: roundMoney(omittedFixed.reduce((sum, source) => sum + (source.netAmount ?? 0), 0)),
@@ -125,7 +127,9 @@ export function calculateBreakEven(input: BreakEvenCalculationInput): BreakEvenR
 }
 
 export function calculateHistoricalSuggestion(months: Array<{
-  period: string; revenue: Array<{ costCenterId: string; amount: number }>; bases: BreakEvenRevenueBasis[];
+  period: string; revenue: Array<{ costCenterId: string; channel?: string; amount: number }>; bases: BreakEvenRevenueBasis[];
+  /** Subiekt GT readings of that month (mapped cells). */
+  subiekt?: SubiektRevenueNetCell[];
   sources: BreakEvenSource[]; warnings: string[];
 }>): BreakEvenHistoricalSuggestion {
   let revenueNet = 0
@@ -136,9 +140,9 @@ export function calculateHistoricalSuggestion(months: Array<{
     warnings.push(...month.warnings.map((warning) => `${month.period}: ${warning}`))
     for (const center of BREAK_EVEN_SALONS) {
       const rows = month.revenue.filter((row) => row.costCenterId === center)
-      const gross = roundMoney(rows.reduce((sum, row) => sum + row.amount, 0))
       const basis = month.bases.find((row) => row.costCenterId === center) ?? null
-      const net = rows.length ? resolveRevenueNet(gross, basis) : null
+      const subiekt = (month.subiekt ?? []).filter((cell) => cell.costCenterId === center)
+      const net = rows.length ? resolveCenterRevenueNet({ rows, subiekt, basis }).net : null
       if (net === null) warnings.push(`${month.period} ${center}: brak aktualnej podstawy obrotu netto.`)
       else revenueNet += net
     }

@@ -3,6 +3,7 @@ import { buildMonthNet, type DashboardCostEvent, type DashboardRevenueBasis, typ
 import { FINANCE_COST_CENTERS, type FinanceCostCenterId } from '@/lib/finance/company-health'
 import { buildRealizedCostSummary, isActualEntryInRealizedCostScope, isCostEventInRealizedCostScope, type RealizedActualEntryInput, type RealizedEmployerCostInput } from '@/lib/finance/realized-costs'
 import { roundMoney } from '@/lib/finance/ksef-inbox'
+import type { SubiektRevenueNetCell } from '@/lib/finance/revenue-net'
 
 export interface DashboardPeriod { year: number; month: number }
 export type DashboardSearchParams = { year?: string | string[]; month?: string | string[] }
@@ -42,6 +43,9 @@ export interface DashboardInput {
   previousRevenue: DashboardRevenue[]
   revenueBases?: DashboardRevenueBasis[]
   previousRevenueBases?: DashboardRevenueBasis[]
+  /** Subiekt GT readings (mapped cells) of the selected year and of the compared month a year earlier. */
+  subiektCells?: SubiektRevenueNetCell[]
+  previousSubiektCells?: SubiektRevenueNetCell[]
   actualEntries: RealizedActualEntryInput[]
   costEvents: DashboardCostEvent[]
   previousActualEntries: RealizedActualEntryInput[]
@@ -126,8 +130,9 @@ export function buildActualDashboard(input: DashboardInput) {
       net: buildMonthNet({
         year: reportYear,
         month: reportMonth,
-        revenueRows: rows.map((row) => ({ costCenterId: row.costCenterId, amount: row.amount })),
+        revenueRows: rows.map((row) => ({ costCenterId: row.costCenterId, channel: row.channel, amount: row.amount })),
         bases: reportYear === year ? input.revenueBases ?? [] : input.previousRevenueBases ?? [],
+        subiektCells: reportYear === year ? input.subiektCells ?? [] : input.previousSubiektCells ?? [],
         costEvents: (reportYear === year ? input.costEvents : input.previousCostEvents).filter((event) => event.status === 'APPROVED' && isCostEventInRealizedCostScope(event.eventDate) && event.eventDate.getUTCFullYear() === reportYear && event.eventDate.getUTCMonth() + 1 === reportMonth),
         legacyEntryCount: (reportYear === year ? input.actualEntries : input.previousActualEntries).filter((entry) => entry.year === reportYear && entry.month === reportMonth && isActualEntryInRealizedCostScope(entry.year, entry.month)).length,
         costsConfirmed,

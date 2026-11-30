@@ -5,6 +5,7 @@ import { roundMoney } from './ksef-inbox'
 import { breakEvenPeriod, calculateBreakEven, calculateHistoricalSuggestion } from './break-even-engine'
 import { employerCostMonthsInScope, loadEmployerCostsForMonths, missingPeopleInMonth } from './employer-costs'
 import { loadContractCostsForMonths } from './cost-contracts-data'
+import { loadSubiektRevenueCells } from './subiekt-revenue'
 import type { BreakEvenFixedCost, BreakEvenFixedCostMatch, BreakEvenResponse, BreakEvenSourcesResult, BreakEvenSource } from './break-even-types'
 
 export function breakEvenMonthRange(year: number, month: number) {
@@ -93,12 +94,13 @@ async function loadBreakEvenEmployerCosts(year: number, month: number) {
 }
 
 export async function loadBreakEvenReport(year: number, month: number): Promise<BreakEvenResponse> {
-  const [marginRows, fixedRows, matches, revenue, revenueBases, sourceResult, warningInvoices, payroll] = await Promise.all([
+  const [marginRows, fixedRows, matches, revenue, revenueBases, subiektCells, sourceResult, warningInvoices, payroll] = await Promise.all([
     prisma.breakEvenMarginSetting.findMany({ orderBy: { effectiveFrom: 'desc' } }),
     prisma.breakEvenFixedCost.findMany({ orderBy: [{ costCenterId: 'asc' }, { name: 'asc' }] }),
     prisma.breakEvenFixedCostMatch.findMany({ where: { year, month } }),
     prisma.revenue.findMany({ where: { year, month, costCenterId: { in: ['JAG', 'PUL'] } } }),
     prisma.breakEvenRevenueBasis.findMany({ where: { year, month } }),
+    loadSubiektRevenueCells(prisma, { year, month }),
     loadBreakEvenSources(year, month), loadWarningInvoices(year, month), loadBreakEvenEmployerCosts(year, month),
   ])
   const margins = marginRows.map((row) => ({ id: row.id, margin: row.margin, effectiveFrom: row.effectiveFrom.toISOString().slice(0, 7), note: row.note }))
@@ -111,16 +113,17 @@ export async function loadBreakEvenReport(year: number, month: number): Promise<
   const historicalMonths = await Promise.all([3, 2, 1].map(async (offset) => {
     const date = new Date(Date.UTC(historyEnd.getUTCFullYear(), historyEnd.getUTCMonth() - offset, 1))
     const y = date.getUTCFullYear(), m = date.getUTCMonth() + 1
-    const [rows, bases, source, invoices] = await Promise.all([
+    const [rows, bases, subiekt, source, invoices] = await Promise.all([
       prisma.revenue.findMany({ where: { year: y, month: m, costCenterId: { in: ['JAG', 'PUL'] } } }),
-      prisma.breakEvenRevenueBasis.findMany({ where: { year: y, month: m } }), loadBreakEvenSources(y, m), loadWarningInvoices(y, m),
+      prisma.breakEvenRevenueBasis.findMany({ where: { year: y, month: m } }), loadSubiektRevenueCells(prisma, { year: y, month: m }),
+      loadBreakEvenSources(y, m), loadWarningInvoices(y, m),
     ])
     const warnings = [...source.warnings, ...missingInvoiceCostWarnings(invoices, y, m)]
     if (invoices.some((invoice) => invoice.status !== 'APPROVED')) warnings.push('Nie wszystkie aktywne faktury zostały zatwierdzone i sklasyfikowane.')
     if (invoices.some((invoice) => invoice.currency.trim().toUpperCase() !== 'PLN' && invoice.reportingGrossAmount == null)) warnings.push('Faktury walutowe bez przeliczenia na PLN.')
-    return { period: breakEvenPeriod(y, m), revenue: rows, bases, sources: source.sources, warnings }
+    return { period: breakEvenPeriod(y, m), revenue: rows, bases, subiekt, sources: source.sources, warnings }
   }))
-  const report = calculateBreakEven({ year, month, margins, fixedCosts, matches, revenue, revenueBases,
+  const report = calculateBreakEven({ year, month, margins, fixedCosts, matches, revenue, revenueBases, subiektCells,
     sources: sourceResult.sources, sourceWarnings: [...sourceResult.warnings, ...missingInvoiceCostWarnings(warningInvoices, year, month)],
     historicalSuggestion: calculateHistoricalSuggestion(historicalMonths), warningSummary: buildCostWarningSummary(warningInvoices), ...payroll })
   return { year, month, report, settings: { margins, fixedCosts } }

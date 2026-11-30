@@ -1,7 +1,7 @@
-import { resolveRevenueNet } from '@/lib/finance/break-even-engine'
 import { FINANCE_COST_CENTERS, type FinanceCostCenterId } from '@/lib/finance/company-health'
 import { roundMoney } from '@/lib/finance/ksef-inbox'
 import type { EmployerCostMonthStatus, RealizedCostEventInput } from '@/lib/finance/realized-costs'
+import { isValidNetForGross, resolveCenterRevenueNet, type RevenueNetSource, type SubiektRevenueNetCell } from '@/lib/finance/revenue-net'
 
 export interface DashboardRevenueBasis {
   year: number
@@ -25,6 +25,8 @@ export interface RevenueNetGap {
   costCenterId: string
   status: 'missing' | 'stale' | 'unsupported'
   gross: number
+  /** Present when Subiekt has a reading for the salon that differs from the saved gross. */
+  subiektGross?: number
 }
 
 export interface CenterNet {
@@ -32,6 +34,8 @@ export interface CenterNet {
   revenueNet: number | null
   revenueGross: number | null
   revenueStatus: RevenueNetStatus
+  /** Where a confirmed net comes from; null when there is none. */
+  revenueSource: RevenueNetSource | null
   costsNet: number | null
   costsStatus: CostNetStatus
   resultNet: number | null
@@ -67,18 +71,12 @@ export interface MonthNet {
 
 interface RevenueRow {
   costCenterId: string
+  channel?: string
   amount: number
 }
 
 function tagSlug(tag: { slug?: string | null; tag?: { slug?: string | null } }) {
   return (tag.tag?.slug ?? tag.slug ?? '').toLowerCase()
-}
-
-function validMoneyPair(gross: number, net: number) {
-  if (!Number.isFinite(gross) || !Number.isFinite(net)) return false
-  if (Math.abs(net) > Math.abs(gross) + 0.011) return false
-  if (net === 0) return gross === 0
-  return Math.sign(net) === Math.sign(gross)
 }
 
 /** Stored invoice net, or gross minus a stored VAT amount. Never gross / 1.23. */
@@ -88,29 +86,15 @@ export function confirmedDocumentNet(event: Pick<DashboardCostEvent, 'currency' 
   if (event.grossAmount == null || !Number.isFinite(event.grossAmount)) return { status: 'missing' as const, net: null }
   const gross = event.grossAmount
   if (event.netAmount != null) {
-    return validMoneyPair(gross, event.netAmount)
+    return isValidNetForGross(gross, event.netAmount)
       ? { status: 'confirmed' as const, net: roundMoney(event.netAmount) }
       : { status: 'missing' as const, net: null }
   }
   if (event.vatAmount != null && Number.isFinite(event.vatAmount)) {
     const derived = roundMoney(gross - event.vatAmount)
-    if (validMoneyPair(gross, derived)) return { status: 'confirmed' as const, net: derived }
+    if (isValidNetForGross(gross, derived)) return { status: 'confirmed' as const, net: derived }
   }
   return { status: 'missing' as const, net: null }
-}
-
-function classifyRevenue(gross: number, basis: DashboardRevenueBasis | null): { status: RevenueNetStatus; net: number | null } {
-  if (gross < 0) return { status: 'unsupported', net: null }
-  if (!basis) return { status: 'missing', net: null }
-  const net = resolveRevenueNet(gross, {
-    id: '',
-    year: basis.year,
-    month: basis.month,
-    costCenterId: basis.costCenterId,
-    netAmount: basis.netAmount,
-    grossAmountSnapshot: basis.grossAmountSnapshot,
-  })
-  return net === null ? { status: 'stale', net: null } : { status: 'confirmed', net }
 }
 
 function emptyCenter(costCenterId: FinanceCostCenterId): CenterNet {
@@ -119,6 +103,7 @@ function emptyCenter(costCenterId: FinanceCostCenterId): CenterNet {
     revenueNet: null,
     revenueGross: null,
     revenueStatus: 'none',
+    revenueSource: null,
     costsNet: null,
     costsStatus: 'none',
     resultNet: null,
@@ -130,6 +115,8 @@ export function buildMonthNet(input: {
   month: number
   revenueRows: RevenueRow[]
   bases: DashboardRevenueBasis[]
+  /** Subiekt GT readings of the year (mapped cells); net is taken from them when the saved gross matches. */
+  subiektCells?: SubiektRevenueNetCell[]
   costEvents: DashboardCostEvent[]
   legacyEntryCount: number
   costsConfirmed: boolean
@@ -141,30 +128,29 @@ export function buildMonthNet(input: {
   contractCosts?: Array<{ costCenterId: string; amount: number }>
 }): MonthNet {
   const gaps: RevenueNetGap[] = []
-  const revenueByCenter = new Map<string, number>()
-  for (const row of input.revenueRows) {
-    revenueByCenter.set(row.costCenterId, roundMoney((revenueByCenter.get(row.costCenterId) ?? 0) + row.amount))
-  }
+  const rowsByCenter = new Map<string, RevenueRow[]>()
+  for (const row of input.revenueRows) rowsByCenter.set(row.costCenterId, [...(rowsByCenter.get(row.costCenterId) ?? []), row])
 
   const centers = FINANCE_COST_CENTERS.map(emptyCenter)
   const centerById = new Map(centers.map((center) => [center.costCenterId, center]))
   let revenueNetComplete = input.revenueRows.length > 0
   let revenueNetSum = 0
-  for (const [costCenterId, gross] of revenueByCenter) {
+  for (const [costCenterId, rows] of rowsByCenter) {
+    const gross = roundMoney(rows.reduce((sum, row) => sum + row.amount, 0))
     const basis = input.bases.find((item) => item.year === input.year && item.month === input.month && item.costCenterId === costCenterId) ?? null
-    const classified = classifyRevenue(gross, basis)
+    const subiekt = (input.subiektCells ?? []).filter((cell) => cell.year === input.year && cell.month === input.month && cell.costCenterId === costCenterId)
+    const resolved = resolveCenterRevenueNet({ rows, subiekt, basis })
     const center = centerById.get(costCenterId as FinanceCostCenterId)
     if (center) {
       center.revenueGross = gross
-      center.revenueStatus = classified.status
-      center.revenueNet = classified.net
+      center.revenueStatus = resolved.status
+      center.revenueNet = resolved.net
+      center.revenueSource = resolved.source
     }
-    if (classified.status === 'confirmed' && classified.net !== null) revenueNetSum = roundMoney(revenueNetSum + classified.net)
+    if (resolved.status === 'confirmed') revenueNetSum = roundMoney(revenueNetSum + resolved.net)
     else {
       revenueNetComplete = false
-      if (classified.status === 'missing' || classified.status === 'stale' || classified.status === 'unsupported') {
-        gaps.push({ costCenterId, status: classified.status, gross })
-      }
+      gaps.push({ costCenterId, status: resolved.status, gross, ...(resolved.subiektGross !== null ? { subiektGross: resolved.subiektGross } : {}) })
     }
   }
   if (!input.revenueRows.length) revenueNetComplete = false

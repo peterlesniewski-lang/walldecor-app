@@ -1,7 +1,7 @@
 'use client'
 import { useState, useCallback } from 'react'
 import { BudgetCell, NavDirection } from '@/components/shared/budget-cell'
-import { CHANNEL_LABELS, COST_CENTER_CHANNELS, REVENUE_CHANNELS, RevenueChannel } from '@/lib/validations/revenue'
+import { CHANNEL_LABELS, ACTIVE_REVENUE_CHANNELS, COST_CENTER_CHANNELS, RevenueChannel } from '@/lib/validations/revenue'
 
 interface RevenuePlanGridProps {
   initialEntries: Record<string, number>  // key: `${channel}_${month}`
@@ -19,7 +19,7 @@ export function RevenuePlanGrid({ initialEntries, year, costCenterId, editable }
   const [activeCell, setActiveCell] = useState<ActiveCell>(null)
 
   const channels: RevenueChannel[] = costCenterId === 'GLOBAL'
-    ? [...REVENUE_CHANNELS]
+    ? [...ACTIVE_REVENUE_CHANNELS]
     : (COST_CENTER_CHANNELS[costCenterId] ?? [])
 
   const getEntry = (channel: RevenueChannel, month: number) =>

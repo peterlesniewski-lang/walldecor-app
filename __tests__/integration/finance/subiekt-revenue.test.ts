@@ -83,7 +83,7 @@ describe('refreshSubiektRevenue', () => {
     expect(result).toMatchObject({ ok: true, rows: 5, unmappedWarehouses: ['ZEW'], mapProblems: [] })
     const stored = await db.subiektRevenueSnapshot.findMany({ orderBy: [{ year: 'asc' }, { month: 'asc' }, { warehouseSymbol: 'asc' }] })
     expect(stored.map((r) => [r.year, r.month, r.warehouseSymbol, r.kind, r.costCenterId, r.channel, r.grossAmount])).toEqual([
-      [2026, 9, 'INT', 'TOWAR', 'PUL', 'ECOMMERCE', 420],
+      [2026, 9, 'INT', 'TOWAR', 'PUL', 'SALON', 420],
       [2026, 9, 'ZEW', 'USLUGA', null, null, 77],
       [2026, 10, 'MAG', 'TOWAR', 'JAG', 'SALON', -50],
       [2026, 10, 'PUŁ', 'TOWAR', 'PUL', 'SALON', 1000],
@@ -181,7 +181,7 @@ describe('getSubiektRevenueView', () => {
     await refreshSubiektRevenue(db, { config, env, now: NOW, fetchImpl: bridge(fixture) })
     const pul = await getSubiektRevenueView(db, 2026, 'PUL', env)
     expect(pul.configured).toBe(true)
-    expect(pul.cells.map((c) => [c.month, c.channel, c.grossAmount, c.documentCount])).toEqual([[9, 'ECOMMERCE', 420, 1], [10, 'MONTAZ', 300, 2], [10, 'SALON', 1000, 1]])
+    expect(pul.cells.map((c) => [c.month, c.channel, c.grossAmount, c.documentCount])).toEqual([[9, 'SALON', 420, 1], [10, 'MONTAZ', 300, 2], [10, 'SALON', 1000, 1]])
     expect(pul.unmapped).toEqual([{ year: 2026, month: 9, warehouseSymbol: 'ZEW', kind: 'USLUGA', grossAmount: 77, documentCount: 1 }])
     const all = await getSubiektRevenueView(db, 2026, 'GLOBAL', env)
     expect(all.cells.find((c) => c.costCenterId === 'JAG')?.grossAmount).toBe(-50)

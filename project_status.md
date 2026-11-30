@@ -1,6 +1,26 @@
 # Project Status — WallDecor App
 
-**Ostatnia aktualizacja:** 2026-11-27 (plan uproszczenia płac zamknięty: etapy 1–5 scalone, #42–#46 zamknięte; etapy 2–5 wdrożone na produkcję 27.11.2026 15:45 obrazem `sha256:e939a25e…43c4` z commita `36263d6`, migracje 57 → 58, automat wyłączony; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
+**Ostatnia aktualizacja:** 2026-11-30 (dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — gałąź `naprawa-dashboard-finanse-dfb29f06`, niewdrożone)
+
+## Dashboard „Finanse firmy” — netto z Subiekta, Ecommerce, zamykanie okresu — 30.11.2026 (gałąź `naprawa-dashboard-finanse-dfb29f06`)
+
+Diagnoza (dane produkcyjne, tylko odczyt): słupek netto miał tylko sierpień, bo sprzedaż netto brała się wyłącznie z ręcznej podstawy `BreakEvenRevenueBasis`, unieważnianej przy każdej zmianie brutto; brutto w `Revenue` zgadzało się z Subiektem co do grosza we wszystkich miesiącach sty–lis, a netto z `SubiektRevenueSnapshot.netAmount` nie było używane. Etykieta „Niepełne” w każdym miesiącu: wymagany kanał PUL·Ecommerce bez żadnej sprzedaży w Subiekcie (INT pusty) i brak jakiegokolwiek przycisku do `POST /api/finance/period-closes`.
+
+```
+[x] `src/lib/finance/revenue-net.ts` — wspólne rozstrzygnięcie sprzedaży netto salonu: najpierw Subiekt (każdy kanał brutto = odczyt co do grosza, kanał nieobecny = 0, walidacja znaku i |netto| ≤ |brutto|), potem ręczna podstawa netto; `resolveRevenueNet` przeniesione z `break-even-engine.ts`
+[x] Dashboard (`ceo-net.ts`, `actual-dashboard.ts`, `actual-dashboard-model-data.ts`) i próg rentowności (`break-even-engine.ts`, `break-even-data.ts`, także sugestia historyczna) czytają `SubiektRevenueSnapshot` przez `loadSubiektRevenueCells` (tylko baza, bez mostka); `CenterNet.revenueSource`, `BreakEvenSalonReport.revenueNetSource`, `RevenueNetGap.subiektGross`
+[x] UI: podpowiedź „Zastosuj odczyt z Subiekta” przy rozjechanym brutto, „netto z Subiekta / wpisane ręcznie” w tabeli salonów, w progu rentowności „· z Subiekta GT” i bez ręcznego formularza netto dla takiego salonu
+[x] Kanał ECOMMERCE wygaszony (decyzja właściciela): `COST_CENTER_CHANNELS.PUL = SALON, MONTAZ`, `ACTIVE_REVENUE_CHANNELS` w widokach całej firmy, domyślna mapa `PUŁ:PUL,MAG:JAG,INT:PUL` (INT liczony w Puławskiej według rodzaju); wartość zostaje w `REVENUE_CHANNELS` do ewentualnego przywrócenia
+[x] Zamykanie okresu: `POST|DELETE /api/finance/period-closes` (Zod, tylko zakończony miesiąc, wpis `finance.period.close|reopen` w `CostAuditLog`), przycisk „Zamknij okres / Otwórz ponownie” na dashboardzie dla zakończonego miesiąca
+[x] Testy: `revenue-net.test.ts`, `period-closes-route.test.ts`, rozszerzone `ceo-net`, `break-even-engine`, `actual-dashboard-view`, `break-even-view`, mapowanie Subiekta; E2E `finance-revenue-subiekt.spec.ts` (Zastosuj → dashboard z netto z Subiekta → zamknięcie i otwarcie okresu) zielony
+[ ] Produkcja: zmienić `SUBIEKT_BRIDGE_WAREHOUSE_MAP` w Coolify na `PUŁ:PUL,MAG:JAG,INT:PUL` (obecny wpis `INT:PUL:ECOMMERCE` da ostrzeżenie mapy w panelu Subiekta)
+```
+
+Bez zmian (decyzja właściciela): sty–mar 2026 zostają bez wyniku netto — koszty z arkusza (`ActualEntry`) sprzed przejścia na KSeF nie mają netto.
+
+Do zrobienia w danych (nie w kodzie): październik 2026 — faktura PL/3/10/2026 (700 zł brutto) bez netto i VAT blokuje koszty netto miesiąca.
+
+**Następna sesja:** wdrożenie gałęzi i zmiana mapy magazynów w Coolify; uzupełnienie netto faktury PL/3/10/2026; zamykanie zakończonych miesięcy po rozstrzygnięciu oczekujących dokumentów KSeF.
 
 ## Wynagrodzenia: arkusz miesiąca, automat, stawka godzinowa, wykonawcy poza HR — plan 24.11.2026
 
@@ -59,7 +79,7 @@ Plan: `PLAN-WALLDECOR-BRIDGE-2026-11-01.md` w repo walldecor-portal (Loop 4). Do
 ```
 [x] Migracja `20261102120000_subiekt_revenue_snapshot`: tabela `SubiektRevenueSnapshot` (rok × miesiąc × magazyn × rodzaj towar/usługa, mapowanie na centrum/kanał, brutto/netto, liczba dokumentów, czas odczytu)
 [x] `src/lib/finance/subiekt-bridge-client.ts` — klient REST mostka (token w nagłówku, timeout 20 s, walidacja zod, błędy domenowe po polsku bez tokena i stack trace)
-[x] `src/lib/finance/subiekt-revenue.ts` — mapa magazynów (`SUBIEKT_BRIDGE_WAREHOUSE_MAP`, domyślnie `PUŁ:PUL,MAG:JAG,INT:PUL:ECOMMERCE`), odczyt 13 miesięcy, snapshoty, widok per komórka, „Zastosuj” (komórka / cały miesiąc) przez `RevenueEntrySchema` i wspólny `upsertRevenueEntry` (`revenue-store.ts`, używany też przez `POST /api/revenue`)
+[x] `src/lib/finance/subiekt-revenue.ts` — mapa magazynów (`SUBIEKT_BRIDGE_WAREHOUSE_MAP`, domyślnie `PUŁ:PUL,MAG:JAG,INT:PUL:ECOMMERCE`; od 30.11.2026 `PUŁ:PUL,MAG:JAG,INT:PUL`), odczyt 13 miesięcy, snapshoty, widok per komórka, „Zastosuj” (komórka / cały miesiąc) przez `RevenueEntrySchema` i wspólny `upsertRevenueEntry` (`revenue-store.ts`, używany też przez `POST /api/revenue`)
 [x] `src/lib/finance/subiekt-auto-sync.ts` + `src/instrumentation.ts` — codzienny odczyt 07:30 Europe/Warsaw, jeden przebieg na dzień, tylko gdy `SUBIEKT_BRIDGE_AUTO_SYNC=on`
 [x] API ADMIN: `POST /api/finance/subiekt-revenue/refresh`, `POST /api/finance/subiekt-revenue/apply`
 [x] UI `/finance/revenue`: wiersz „Subiekt” w komórce (kwota, dok., różnica/zgodne), „Zastosuj” per komórka, „Zastosuj wszystkie w miesiącu”, panel „Ostatni odczyt” / „Odczytaj teraz”, ostrzeżenie o nieprzypisanych magazynach, stan „Mostek niedostępny — dane z …”; Cała firma tylko do odczytu; bez konfiguracji jedna linijka „Mostek Subiekt nie jest skonfigurowany”
@@ -367,7 +387,7 @@ M10 — Operacje / Playbook         [x] MVP start (2026-05-18)
 [x] P&L widok: KPI karty + grouped bar chart + tabela sumaryczna
 [x] SubCategory.isFixed Boolean (dla BEP) — migracja: add_revenue_budget_isfixed
 [x] Model RevenueBudget — plan sprzedaży per kanał (SALON/MONTAZ/ECOMMERCE)
-[x] Kanały przychodów per lokal: JAG(SALON,MONTAZ), PUL(SALON,MONTAZ,ECOMMERCE)
+[x] Kanały przychodów per lokal: JAG(SALON,MONTAZ), PUL(SALON,MONTAZ) — ECOMMERCE wygaszony 30.11.2026
 [x] URL-based tabs: /finance?tab=plan|actuals, /finance/revenue?tab=plan|actuals
 [x] Testy jednostkowe: 8 testów (__tests__/unit/actuals.test.ts)
 ```

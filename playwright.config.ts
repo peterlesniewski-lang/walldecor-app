@@ -59,7 +59,7 @@ export default defineConfig({
       GOOGLE_CALENDAR_IMPERSONATED_USER: 'info@walldecor.pl',
       SUBIEKT_BRIDGE_URL: `http://127.0.0.1:${E2E_SUBIEKT_BRIDGE_PORT}`,
       SUBIEKT_BRIDGE_TOKEN: 'e2e-subiekt-bridge-token',
-      SUBIEKT_BRIDGE_WAREHOUSE_MAP: 'PUŁ:PUL,MAG:JAG,INT:PUL:ECOMMERCE',
+      SUBIEKT_BRIDGE_WAREHOUSE_MAP: 'PUŁ:PUL,MAG:JAG,INT:PUL',
       SUBIEKT_BRIDGE_AUTO_SYNC: 'off',
     },
     reuseExistingServer: false,

@@ -21,7 +21,7 @@ describe('actual-only dashboard', () => {
     expect(model.selected.revenue).toBeNull()
     expect(model.selected.result).toBeNull()
     expect(model.selected.complete).toBe(false)
-    expect(model.selected.channels.filter((channel) => channel.status === 'missing')).toHaveLength(5)
+    expect(model.selected.channels.filter((channel) => channel.status === 'missing')).toHaveLength(4)
     expect(model.yoy).toBeNull()
   })
 
@@ -48,11 +48,12 @@ describe('actual-only dashboard', () => {
     const rows = revenue()
     rows[0].asOfDate = null
     rows[1].asOfDate = '2026-08-12'
-    rows.pop()
+    rows.splice(3, 1)
     const model = build({ revenue: rows, costEvents: [costs()] })
     expect(model.selected.revenue).toBe(400)
     expect(model.selected.complete).toBe(false)
-    expect(model.selected.channels.map((row) => row.status)).toEqual(['unknown', 'partial', 'complete', 'complete', 'missing'])
+    // PUL MONTAZ is missing; the retired ECOMMERCE row is shown as an extra channel, not required.
+    expect(model.selected.channels.map((row) => row.status)).toEqual(['unknown', 'partial', 'complete', 'missing', 'complete'])
     expect(model.yoy).toBeNull()
   })
 

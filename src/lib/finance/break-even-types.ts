@@ -15,6 +15,8 @@ export interface BreakEvenFixedCostRow {
 }
 export interface BreakEvenSalonReport {
   costCenterId: BreakEvenSalon; revenueGross: number; revenueNet: number | null; revenueBasis: BreakEvenRevenueBasis | null;
+  /** Where the net revenue comes from: the Subiekt GT reading or a net entered by hand. */
+  revenueNetSource: 'subiekt' | 'manual' | null;
   fixedCosts: BreakEvenFixedCostRow[]; expectedFixedNet: number; actualFixedNet: number; fixedNet: number;
   variableNet: number; fixedOnlyTargetNet: number | null;
   targetNet: number | null; targetGross: number | null; deltaGross: number | null; operatingResultNet: number | null;

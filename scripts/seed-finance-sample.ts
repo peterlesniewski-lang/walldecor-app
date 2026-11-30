@@ -11,13 +11,13 @@ type CostCenterId = 'JAG' | 'PUL' | 'GLOBAL'
 const revenueActuals: Array<{ costCenterId: CostCenterId; channel: string; values: number[] }> = [
   { costCenterId: 'JAG', channel: 'SALON', values: [82_000, 88_500, 91_200, 86_300, 94_700] },
   { costCenterId: 'PUL', channel: 'SALON', values: [74_500, 79_000, 83_400, 80_100, 88_600] },
-  { costCenterId: 'PUL', channel: 'ECOMMERCE', values: [42_200, 47_800, 53_600, 49_200, 58_900] },
+  { costCenterId: 'PUL', channel: 'MONTAZ', values: [42_200, 47_800, 53_600, 49_200, 58_900] },
 ]
 
 const revenuePlan: Array<{ costCenterId: CostCenterId; channel: string; monthly: number }> = [
   { costCenterId: 'JAG', channel: 'SALON', monthly: 90_000 },
   { costCenterId: 'PUL', channel: 'SALON', monthly: 82_000 },
-  { costCenterId: 'PUL', channel: 'ECOMMERCE', monthly: 55_000 },
+  { costCenterId: 'PUL', channel: 'MONTAZ', monthly: 55_000 },
 ]
 
 const costRows: Array<{

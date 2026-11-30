@@ -4,7 +4,7 @@ import { BreakEvenView } from '@/components/shared/break-even-view'
 import type { BreakEvenReport, BreakEvenSalonReport, BreakEvenSource } from '@/lib/finance/break-even-types'
 
 const makeSalon = (costCenterId: 'JAG' | 'PUL'): BreakEvenSalonReport => ({
-  costCenterId, revenueGross: 12300, revenueNet: null, revenueBasis: null,
+  costCenterId, revenueGross: 12300, revenueNet: null, revenueBasis: null, revenueNetSource: null,
   fixedCosts: [{ id: `fixed-${costCenterId}`, name: `Czynsz ${costCenterId}`, expectedNetAmount: 1000, actualNetAmount: null, includedNetAmount: 1000, status: 'expected', netEstimated: false, matches: [] }],
   expectedFixedNet: 1000, actualFixedNet: 0, fixedNet: 1000, variableNet: 200, fixedOnlyTargetNet: 2000,
   targetNet: 2400, targetGross: null, deltaGross: null, operatingResultNet: null, omittedFixedCount: 0, omittedFixedNet: 0, goodsNet: 4000, oneOffNet: 0,
@@ -106,6 +106,14 @@ describe('break-even monthly interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz sprzedaż netto' }))
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(posted[0]).toEqual({ action: 'revenue.save', year: 2026, month: 9, costCenterId: 'JAG', netAmount: 11000.25 })
+  })
+
+  it('labels a net revenue read from Subiekt and offers no hand-entered net for it', async () => {
+    report.byCostCenter.JAG = { ...report.byCostCenter.JAG, revenueNet: 10000, revenueNetSource: 'subiekt' }
+    await load()
+    const jag = within(screen.getByRole('region', { name: 'Jagiellońska' }))
+    expect(jag.getByText(/· z Subiekta GT/)).toBeTruthy()
+    expect(jag.queryByRole('button', { name: 'Uzupełnij sprzedaż netto — Jagiellońska' })).toBeNull()
   })
 
   it('assigns the selected document with an explicit net override and restores expected cost through unlink action', async () => {

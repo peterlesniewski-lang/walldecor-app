@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { CHANNEL_LABELS, COST_CENTER_CHANNELS, REVENUE_CHANNELS, RevenueEntrySchema, parseRevenueAmount, revenueWarsawToday, type RevenueChannel } from '@/lib/validations/revenue'
+import { CHANNEL_LABELS, ACTIVE_REVENUE_CHANNELS, COST_CENTER_CHANNELS, RevenueEntrySchema, parseRevenueAmount, revenueWarsawToday, type RevenueChannel } from '@/lib/validations/revenue'
 import type { SubiektRevenueCell } from '@/lib/finance/subiekt-revenue'
 import styles from './revenue-ui.module.css'
 
@@ -59,7 +59,7 @@ export function RevenueActualsGrid({ initialEntries, year, costCenterId, editabl
   const router = useRouter()
   const isCompany = costCenterId === 'GLOBAL'
   const canEdit = editable && !isCompany
-  const channels = isCompany ? [...REVENUE_CHANNELS] : COST_CENTER_CHANNELS[costCenterId] ?? []
+  const channels = isCompany ? [...ACTIVE_REVENUE_CHANNELS] : COST_CENTER_CHANNELS[costCenterId] ?? []
   const today = revenueWarsawToday()
   const rows = entries.filter((entry) => entry.year === year && (isCompany || entry.costCenterId === costCenterId))
   const expectedCenters = (channel: RevenueChannel) => (isCompany ? ['JAG', 'PUL'] : [costCenterId])

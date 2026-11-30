@@ -91,8 +91,8 @@ test('admin reads Subiekt sales, applies a cell and a whole month, and the value
   await expect(salonCell).toContainText('dok. 14')
   await expect(salonCell).toContainText(`różnica +${money(SALON_GROSS - 10000)}`)
   await expect(page.getByTestId(`subiekt-${previous.month}-MONTAZ`)).toContainText(money(MONTAZ_GROSS))
-  await expect(page.getByTestId(`subiekt-${previous.month}-ECOMMERCE`)).toContainText('Subiekt: —')
-  await expect(page.getByTestId(`subiekt-apply-${previous.month}-ECOMMERCE`)).toHaveCount(0)
+  // ECOMMERCE is retired for Puławska: online sales are part of the Puławska warehouse.
+  await expect(page.getByTestId(`subiekt-${previous.month}-ECOMMERCE`)).toHaveCount(0)
   await expect(page.getByTestId('subiekt-unmapped')).toContainText(`nieprzypisany magazyn ZEW`)
   await expect(page.getByTestId('subiekt-unmapped')).toContainText(money(UNMAPPED_GROSS))
   expect(bridge.calls.some((call) => call.path.startsWith('/api/sales/summary?') && call.authorization === 'Bearer e2e-subiekt-bridge-token')).toBeTruthy()
@@ -139,4 +139,23 @@ test('admin reads Subiekt sales, applies a cell and a whole month, and the value
   const jag = await db.revenue.findUnique({ where: { year_month_costCenterId_channel: { year: previous.year, month: previous.month, costCenterId: 'JAG', channel: 'SALON' } } })
   expect(jag?.amount).toBe(JAG_GROSS)
   await screenshot(page, '04-mostek-niedostepny.png')
+
+  // Dashboard: with the saved gross equal to the reading, net revenue comes from Subiekt without typing it.
+  await page.goto(`/dashboard?year=${previous.year}&month=${previous.month}`)
+  const salons = page.getByRole('table').filter({ hasText: 'Salon / centrum' })
+  await expect(salons.getByRole('row', { name: /Puławska/ })).toContainText(/11\s907,05 zł/)
+  await expect(salons.getByRole('row', { name: /Puławska/ })).toContainText('netto z Subiekta')
+  await expect(salons.getByRole('row', { name: /Jagiellońska/ })).toContainText(/3\s?333,74 zł/)
+  await expect(page.getByText(/Brak netto —/)).toHaveCount(0)
+  await screenshot(page, '05-dashboard-netto-z-subiekta.png')
+
+  // Close the month from the dashboard, then reopen it.
+  const period = `${MONTHS[previous.month - 1]} ${previous.year}`
+  await page.getByRole('button', { name: `Zamknij okres: ${period}` }).click()
+  await expect(page.getByRole('button', { name: `Otwórz ponownie: ${period}` })).toBeVisible()
+  expect(await db.financePeriodClose.findUnique({ where: { year_month: { year: previous.year, month: previous.month } } })).not.toBeNull()
+  await screenshot(page, '06-okres-zamkniety.png')
+  await page.getByRole('button', { name: `Otwórz ponownie: ${period}` }).click()
+  await expect(page.getByRole('button', { name: `Zamknij okres: ${period}` })).toBeVisible()
+  expect(await db.financePeriodClose.findUnique({ where: { year_month: { year: previous.year, month: previous.month } } })).toBeNull()
 })

@@ -38,13 +38,18 @@ describe('Subiekt column on the revenue page', () => {
     expect(screen.getByTestId('subiekt-status').textContent).toContain('Ostatni odczyt:')
   })
 
-  it('should not offer Zastosuj for ECOMMERCE without a Subiekt amount and should list unmapped warehouses', () => {
+  it('should not offer Zastosuj for a cell without a Subiekt amount and should list unmapped warehouses', () => {
     render(<RevenueTabs year={2026} costCenterId="PUL" editable isAdmin entries={entries} subiekt={view} />)
-    expect(screen.getByTestId('subiekt-10-ECOMMERCE').textContent).toContain('Subiekt: —')
-    expect(screen.queryByTestId('subiekt-apply-10-ECOMMERCE')).toBeNull()
+    expect(screen.getByTestId('subiekt-9-SALON').textContent).toContain('Subiekt: —')
+    expect(screen.queryByTestId('subiekt-apply-9-SALON')).toBeNull()
     expect(screen.getByTestId('subiekt-apply-10-SALON')).toBeTruthy()
     expect(screen.getByTestId('subiekt-apply-month-10')).toBeTruthy()
     expect(screen.getByTestId('subiekt-unmapped').textContent).toContain('nieprzypisany magazyn ZEW')
+  })
+
+  it('should not show the retired ECOMMERCE channel for Puławska', () => {
+    render(<RevenueTabs year={2026} costCenterId="PUL" editable isAdmin entries={entries} subiekt={view} />)
+    expect(screen.queryByTestId('subiekt-10-ECOMMERCE')).toBeNull()
   })
 
   it('should show company sums read-only without any apply button', () => {
