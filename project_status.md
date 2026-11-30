@@ -22,7 +22,9 @@ Bez zmian (decyzja właściciela): sty–mar 2026 zostają bez wyniku netto — 
 
 [x] „Uzupełnij netto” (30.11.2026, gałąź `fill-invoice-net`): zatwierdzonej faktury nie dało się poprawić, a netto można było podać tylko przy dodawaniu. `PATCH /api/finance/ksef/invoices/[id]/net` (ADMIN, Zod, rezerwacja zapisu przez `withAiQueueMutation`, blokada dokumentów z importu) → `src/lib/finance/invoice-net-fill.ts`: tylko PLN, tylko gdy netto brak (nigdy nie nadpisuje), VAT domyślnie brutto − netto, netto + VAT = brutto co do grosza, uzupełnia też zdarzenia kosztowe APPROVED/DRAFT z tej faktury, odmawia przy zamkniętym okresie, wpis `invoice.net.fill` w `CostAuditLog`. Przycisk „Uzupełnij netto” w wierszu skrzynki KSeF. Testy: `invoice-net-fill.test.ts`, `ksef-inbox-view.test.tsx`.
 
-**Następna sesja:** PR #60 (zobowiązania z KSeF) — scalenie i wdrożenie po zgodzie właściciela; zamykanie zakończonych miesięcy przyciskiem na dashboardzie po rozstrzygnięciu oczekujących dokumentów KSeF; później usunięcie ręcznych zobowiązań i należności (osobno, z potwierdzeniem skasowania danych).
+[x] PR #60 (zobowiązania z KSeF, filtr `OUTSTANDING`) wdrożony 30.11.2026 22:30 obrazem `sha256:d0686f1f…1d35`: Netto 265 767,51 PLN po 146 fakturach do zapłaty (240 029,88 PLN).
+
+**Następna sesja:** zamykanie zakończonych miesięcy przyciskiem na dashboardzie po rozstrzygnięciu oczekujących dokumentów KSeF; później usunięcie ręcznych zobowiązań i należności (osobno, z potwierdzeniem skasowania danych).
 
 ## Wynagrodzenia: arkusz miesiąca, automat, stawka godzinowa, wykonawcy poza HR — plan 24.11.2026
 
