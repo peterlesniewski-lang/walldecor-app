@@ -3,6 +3,8 @@
 import { useState, useRef } from 'react'
 import Link from 'next/link'
 import styles from './dashboard-theme.module.css'
+import { InvoiceMoneyUnconverted, invoiceDocumentLabel } from './invoice-payment-money-summary'
+import { SUPPLIER_LIABILITIES_INBOX_HREF, cashAfterSupplierLiabilities, type SupplierLiabilities } from '@/lib/finance/supplier-liabilities'
 import {
   Landmark,
   Banknote,
@@ -13,6 +15,8 @@ import {
   ChevronDown,
   Plus,
   X,
+  FileText,
+  ArrowUpRight,
 } from 'lucide-react'
 
 interface CashAccount {
@@ -33,13 +37,6 @@ interface ReceivableEntry {
   status: string
 }
 
-interface CashLiabilitySnapshot {
-  id: string
-  amount: number
-  date: Date | string
-  notes?: string | null
-}
-
 interface Thresholds {
   cashThresholdVeryGood: number
   cashThresholdGood: number
@@ -49,12 +46,16 @@ interface Thresholds {
 export interface CashFlowRowProps {
   initialAccounts: CashAccount[]
   receivables: ReceivableEntry[]
-  latestLiability: CashLiabilitySnapshot | null
+  /** Unpaid supplier invoices from the KSeF inbox; replaces the hand-entered liability snapshot. */
+  supplierLiabilities: SupplierLiabilities
   thresholds: Thresholds
   eurRate: number | null
   eurRateDate: string | null
   isAdmin: boolean
 }
+
+const formatPln = (value: number) => value.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const formatInvoiceMoney = (value: number, currency = 'PLN') => `${formatPln(value)} ${currency}`
 
 function CardLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -358,7 +359,7 @@ function ModalActions({
 export function CashFlowRow({
   initialAccounts,
   receivables,
-  latestLiability,
+  supplierLiabilities,
   thresholds,
   eurRate,
   eurRateDate,
@@ -371,16 +372,6 @@ export function CashFlowRow({
   const [openCash, setOpenCash] = useState(false)
   const [openEur, setOpenEur] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  // Liability modal
-  const [showLiabilityModal, setShowLiabilityModal] = useState(false)
-  const [liabilityAmount, setLiabilityAmount] = useState('')
-  const [liabilityNotes, setLiabilityNotes] = useState('')
-  const [liabilityLatest, setLiabilityLatest] = useState<CashLiabilitySnapshot | null>(latestLiability)
-  const liabilitySnapshot = JSON.stringify(latestLiability)
-  const [lastLiabilitySnapshot, setLastLiabilitySnapshot] = useState(liabilitySnapshot)
-  const [liabilityEditBase, setLiabilityEditBase] = useState(liabilitySnapshot)
-  const [savingLiability, setSavingLiability] = useState(false)
 
   // Add account modal
   const [showAddAccountModal, setShowAddAccountModal] = useState(false)
@@ -395,11 +386,6 @@ export function CashFlowRow({
     setLastAccountsSnapshot(accountsSnapshot)
     setAccounts(initialAccounts)
   }
-  if (lastLiabilitySnapshot !== liabilitySnapshot) {
-    setLastLiabilitySnapshot(liabilitySnapshot)
-    setLiabilityLatest(latestLiability)
-  }
-  const liabilityChanged = showLiabilityModal && liabilityEditBase !== JSON.stringify(liabilityLatest)
 
   const plnAccounts = accounts.filter((a) => a.currency === 'PLN')
   const eurAccounts = accounts.filter((a) => a.currency === 'EUR')
@@ -416,7 +402,7 @@ export function CashFlowRow({
   const totalPLN = accounts.length === 0 || missingEurRate || unsupportedCurrency ? null
     : Math.round((plnAccounts.reduce((s, a) => s + a.balance, 0) + eurTotal * (hasEurRate ? eurRate! : 0)) * 100) / 100
   const totalReceivables = receivables.reduce((s, r) => s + r.amount, 0)
-  const netCash = totalPLN === null || liabilityLatest === null ? null : totalPLN - liabilityLatest.amount
+  const netCash = cashAfterSupplierLiabilities(totalPLN, supplierLiabilities)
 
   const status = netCash === null ? null : STATUS_CONFIG[getStatusKey(netCash, thresholds)]
   const pct = netCash === null ? 0 : Math.min(100, Math.max(0, Math.round((netCash / thresholds.cashThresholdVeryGood) * 100)))
@@ -436,29 +422,6 @@ export function CashFlowRow({
       setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, balance: newBalance } : a)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Nie udało się zapisać salda rachunku.')
-    }
-  }
-
-  const handleSaveLiability = async () => {
-    if (liabilityChanged) return
-    const amt = parseFloat(liabilityAmount.replace(',', '.'))
-    if (isNaN(amt) || amt < 0) return
-    setSavingLiability(true)
-    try {
-      const res = await fetch('/api/cash/liabilities', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amt, notes: liabilityNotes || undefined }),
-      })
-      if (res.ok) {
-        const snapshot = (await res.json()) as CashLiabilitySnapshot
-        setLiabilityLatest(snapshot)
-        setShowLiabilityModal(false)
-        setLiabilityAmount('')
-        setLiabilityNotes('')
-      }
-    } finally {
-      setSavingLiability(false)
     }
   }
 
@@ -519,7 +482,7 @@ export function CashFlowRow({
             {unsupportedCurrency && <p className={`mt-3 text-xs ${styles.warning}`}>Suma niedostępna: rachunek w walucie bez przeliczenia.</p>}
 
             {netCash !== null && (
-              <p className={`text-xs mt-2 tabular-nums ${styles.cashHeroLabel}`}>
+              <p className={`text-xs mt-2 tabular-nums ${styles.cashHeroLabel}`} title="Saldo rachunków minus faktury do zapłaty z KSeF">
                 Netto:{' '}
                 <span className={styles.cashHeroAmount}>
                   {netCash.toLocaleString('pl-PL')} PLN
@@ -540,18 +503,16 @@ export function CashFlowRow({
             )}
           </div>
 
-          {isAdmin && (
-            <button
-              onClick={() => {
-                setLiabilityEditBase(JSON.stringify(liabilityLatest))
-                setShowLiabilityModal(true)
-              }}
-              className={`mt-4 self-start flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium transition-all duration-200 hover:opacity-80 ${styles.cashHeroAction}`}
-            >
-              <Plus size={12} />
-              Aktualizuj zobowiązania
-            </button>
-          )}
+          <Link
+            href={SUPPLIER_LIABILITIES_INBOX_HREF}
+            className={`mt-4 self-start flex flex-wrap items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-medium transition-all duration-200 hover:opacity-80 ${styles.cashHeroAction}`}
+          >
+            <FileText size={12} className="shrink-0" />
+            {supplierLiabilities.count === 0
+              ? 'Brak faktur do zapłaty'
+              : <span>Faktury do zapłaty: <span className="tabular-nums">{supplierLiabilities.count} · {formatInvoiceMoney(supplierLiabilities.plnAmount)}</span></span>}
+            <ArrowUpRight size={12} className="shrink-0" />
+          </Link>
         </div>
 
         {/* ── Karta 2 — Konta bankowe PLN ──────────────────────────────────── */}
@@ -730,12 +691,12 @@ export function CashFlowRow({
             <span
               className={`inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full border ${status?.badgeClass ?? 'border-[var(--wd-border)] bg-[var(--wd-surface-2)] text-[var(--wd-text-muted)]'}`}
             >
-              {status?.label ?? (totalPLN === null ? 'Niepełna wycena środków' : 'Brak stanu zobowiązań')}
+              {status?.label ?? 'Niepełna wycena środków'}
             </span>
           </div>
 
           <p className="text-xs tabular-nums mb-3" style={{ color: 'var(--wd-text-muted)' }}>
-            {netCash === null ? '—' : `${netCash.toLocaleString('pl-PL')} PLN po zapisanych zobowiązaniach`}
+            {netCash === null ? '—' : `${netCash.toLocaleString('pl-PL')} PLN po fakturach do zapłaty`}
           </p>
 
           {/* Progress bar */}
@@ -751,70 +712,31 @@ export function CashFlowRow({
           <p className="text-xs mt-1.5" style={{ color: 'var(--wd-text-muted)', opacity: 0.7 }}>
             {status ? `${pct}% progu „Bardzo dobry”` : 'Uzupełnij dane, aby ocenić stan środków.'}
           </p>
+
+          <div className="mt-3 pt-3 space-y-1" style={{ borderTop: '1px solid var(--wd-border)' }}>
+            <p className="text-xs" style={{ color: 'var(--wd-text-muted)' }}>
+              Zobowiązania = niezapłacone faktury dostawców ze skrzynki KSeF.
+            </p>
+            {supplierLiabilities.overdue.count > 0 && (
+              <p className={`text-xs font-semibold tabular-nums ${styles.warning}`}>
+                W tym po terminie: {supplierLiabilities.overdue.count} {invoiceDocumentLabel(supplierLiabilities.overdue.count)} · {formatInvoiceMoney(supplierLiabilities.overdue.plnAmount)}
+                {supplierLiabilities.overdue.unconvertedCount > 0 && ' + kwoty w walutach bez przeliczenia'}
+              </p>
+            )}
+            {supplierLiabilities.unconvertedCount > 0 && (
+              <div>
+                <InvoiceMoneyUnconverted summary={supplierLiabilities} formatMoney={formatInvoiceMoney} />
+                <p className={`text-[11px] ${styles.warning}`}>Nie odjęte od środków — brak przeliczenia na PLN.</p>
+              </div>
+            )}
+            {supplierLiabilities.uncertainCount > 0 && (
+              <p className={`text-[11px] ${styles.warning}`}>
+                Częściowo zapłacone lub z nieustalonym statusem: {supplierLiabilities.uncertainCount} {invoiceDocumentLabel(supplierLiabilities.uncertainCount)} — odjęte pełne kwoty dokumentów.
+              </p>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* ── Modal — Aktualizuj zobowiązania ───────────────────────────────── */}
-      {showLiabilityModal && (
-        <Modal
-          title="Aktualizuj zobowiązania"
-          onClose={() => setShowLiabilityModal(false)}
-        >
-          {liabilityChanged && <div role="alert" className={`mb-4 text-xs ${styles.warning}`}>
-            Zobowiązania zmieniły się na {liabilityLatest ? `${liabilityLatest.amount.toLocaleString('pl-PL')} PLN` : 'brak wpisu'}. Twój wpis nie został zapisany.
-            <button type="button" className="mt-1 block font-semibold underline" onClick={() => {
-              setLiabilityAmount(liabilityLatest ? String(liabilityLatest.amount) : '')
-              setLiabilityNotes(liabilityLatest?.notes ?? '')
-              setLiabilityEditBase(JSON.stringify(liabilityLatest))
-            }}>Wczytaj aktualne zobowiązania</button>
-          </div>}
-          {liabilityLatest && (
-            <div
-              className="flex items-center gap-2 px-3 py-2.5 rounded-xl mb-4 text-xs"
-              style={{
-                background: 'var(--wd-surface-2)',
-                color: 'var(--wd-text-muted)',
-              }}
-            >
-              <span>Ostatnia wartość:</span>
-              <span className="font-semibold tabular-nums" style={{ color: 'var(--wd-dark)' }}>
-                {liabilityLatest.amount.toLocaleString('pl-PL')} PLN
-              </span>
-            </div>
-          )}
-          <div className="space-y-3">
-            <div>
-              <ModalLabel>Kwota zobowiązań (PLN)</ModalLabel>
-              <ModalInput
-                type="number"
-                min="0"
-                step="1"
-                value={liabilityAmount}
-                onChange={(e) => setLiabilityAmount(e.target.value)}
-                placeholder="np. 150000"
-                autoFocus
-              />
-            </div>
-            <div>
-              <ModalLabel>Notatka (opcjonalnie)</ModalLabel>
-              <ModalInput
-                type="text"
-                value={liabilityNotes}
-                onChange={(e) => setLiabilityNotes(e.target.value)}
-                placeholder="np. faktury za marzec"
-              />
-            </div>
-          </div>
-          <ModalActions
-            onCancel={() => setShowLiabilityModal(false)}
-            onConfirm={handleSaveLiability}
-            disabled={savingLiability || !liabilityAmount || liabilityChanged}
-            confirmLabel="Zapisz"
-            loadingLabel="Zapisuję..."
-            loading={savingLiability}
-          />
-        </Modal>
-      )}
 
       {/* ── Modal — Dodaj konto ───────────────────────────────────────────── */}
       {showAddAccountModal && (

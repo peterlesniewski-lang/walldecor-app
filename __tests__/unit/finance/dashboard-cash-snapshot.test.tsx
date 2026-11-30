@@ -2,10 +2,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CashFlowRow, type CashFlowRowProps } from '@/components/shared/cash-flow-row'
+import { NO_SUPPLIER_LIABILITIES, summarizeSupplierLiabilities, type SupplierLiabilityInvoice } from '@/lib/finance/supplier-liabilities'
 
 const fixture: CashFlowRowProps = {
   initialAccounts: [{ id: 'pln', name: 'Bank PLN', currency: 'PLN', type: 'bank', balance: 100, order: 0 }, { id: 'eur', name: 'Bank EUR', currency: 'EUR', type: 'bank', balance: 50, order: 1 }],
-  receivables: [], latestLiability: null, eurRate: null, eurRateDate: null, isAdmin: true,
+  receivables: [], supplierLiabilities: NO_SUPPLIER_LIABILITIES, eurRate: null, eurRateDate: null, isAdmin: true,
   thresholds: { cashThresholdVeryGood: 300000, cashThresholdGood: 200000, cashThresholdBad: 100000 },
 }
 afterEach(() => vi.restoreAllMocks())
@@ -55,19 +56,6 @@ describe('dashboard current cash snapshot', () => {
     expect(screen.getByTitle('Kliknij, aby edytować saldo').textContent).toBe('100')
   })
 
-  it('preserves the liability draft while unrelated account balances refresh', async () => {
-    const user = userEvent.setup()
-    const { rerender } = render(<CashFlowRow {...fixture} />)
-    await user.click(screen.getByRole('button', { name: 'Aktualizuj zobowiązania' }))
-    await user.type(screen.getByPlaceholderText('np. 150000'), '450')
-    await user.type(screen.getByPlaceholderText('np. faktury za marzec'), 'Faktury za sierpień')
-    rerender(<CashFlowRow {...fixture} initialAccounts={[{ ...fixture.initialAccounts[0], balance: 777 }]} />)
-
-    expect((screen.getByPlaceholderText('np. 150000') as HTMLInputElement).value).toBe('450')
-    expect((screen.getByPlaceholderText('np. faktury za marzec') as HTMLInputElement).value).toBe('Faktury za sierpień')
-    expect(screen.getAllByText('777')).toHaveLength(2)
-  })
-
   it('preserves a new account draft when the server snapshot changes', async () => {
     const user = userEvent.setup()
     const { rerender } = render(<CashFlowRow {...fixture} />)
@@ -111,22 +99,70 @@ describe('dashboard current cash snapshot', () => {
     expect(screen.getByDisplayValue('777')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+})
 
-  it('preserves a liability draft but blocks saving over a newly received liability snapshot', async () => {
-    const user = userEvent.setup()
-    const fetch = vi.spyOn(globalThis, 'fetch')
-    const first = { id: 'before', amount: 200, date: '2026-09-09' }
-    const { rerender } = render(<CashFlowRow {...fixture} latestLiability={first} />)
-    await user.click(screen.getByRole('button', { name: 'Aktualizuj zobowiązania' }))
-    await user.type(screen.getByPlaceholderText('np. 150000'), '450')
-    rerender(<CashFlowRow {...fixture} latestLiability={{ id: 'after', amount: 350, date: '2026-09-10' }} />)
+const NOW = new Date('2026-11-30T12:00:00Z')
+function unpaid(overrides: Partial<SupplierLiabilityInvoice> = {}): SupplierLiabilityInvoice {
+  return { currency: 'PLN', grossAmount: 0, reportingGrossAmount: null, paymentStatus: 'UNPAID', dueDate: null, documentStatus: 'ACTIVE', invoiceImportDraft: null, ...overrides }
+}
+const plnOnly: CashFlowRowProps['initialAccounts'] = [{ id: 'pln', name: 'Bank PLN', currency: 'PLN', type: 'bank', balance: 300_000.1, order: 0 }]
+const amount = (text: string) => new RegExp(text.replace(/ /g, '\\s'))
 
-    expect((screen.getByPlaceholderText('np. 150000') as HTMLInputElement).value).toBe('450')
-    expect(screen.getByRole('alert').textContent).toContain('350')
-    expect((screen.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(fetch).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Wczytaj aktualne zobowiązania' }))
-    expect((screen.getByPlaceholderText('np. 150000') as HTMLInputElement).value).toBe('350')
-    expect((screen.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement).disabled).toBe(false)
+describe('dashboard liabilities from the KSeF inbox', () => {
+  it('does not offer the manual liability entry any more', () => {
+    render(<CashFlowRow {...fixture} />)
+    expect(screen.queryByRole('button', { name: 'Aktualizuj zobowiązania' })).toBeNull()
+    expect(screen.queryByText('Brak stanu zobowiązań')).toBeNull()
+  })
+
+  it('shows the unpaid invoice total and count as a link to the KSeF inbox', () => {
+    const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 70_000 }), unpaid({ grossAmount: 944.71 })], NOW)
+    render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
+    const link = screen.getByRole('link', { name: amount('Faktury do zapłaty: 2 · 70 944,71 PLN') })
+    expect(link.getAttribute('href')).toBe('/finance/ksef?paymentStatus=OUTSTANDING')
+  })
+
+  it('subtracts the KSeF liabilities from the account balance and keeps the threshold status', () => {
+    const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 70_944.71 })], NOW)
+    render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
+    expect(screen.getByText(amount('229 055,39 PLN po fakturach do zapłaty'))).toBeTruthy()
+    expect(screen.getByText('Dobry')).toBeTruthy()
+    expect(screen.getByText('76% progu „Bardzo dobry”')).toBeTruthy()
+  })
+
+  it('rates the full balance when nothing is owed', () => {
+    render(<CashFlowRow {...fixture} initialAccounts={plnOnly} />)
+    expect(screen.getByRole('link', { name: 'Brak faktur do zapłaty' }).getAttribute('href')).toBe('/finance/ksef?paymentStatus=OUTSTANDING')
+    expect(screen.getByText('Bardzo dobry')).toBeTruthy()
+  })
+
+  it('shows unconverted foreign invoices separately without subtracting a guessed amount', () => {
+    const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 100 }), unpaid({ currency: 'EUR', grossAmount: 1_200 })], NOW)
+    render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
+    expect(screen.getByText(amount('299 900,1 PLN po fakturach do zapłaty'))).toBeTruthy()
+    expect(screen.getByText(amount('1200,00 EUR · 1 dokument'))).toBeTruthy()
+    expect(screen.getByText('Nie odjęte od środków — brak przeliczenia na PLN.')).toBeTruthy()
+  })
+
+  it('shows overdue invoices separately', () => {
+    const liabilities = summarizeSupplierLiabilities([
+      unpaid({ grossAmount: 1_500, dueDate: new Date('2026-11-20T00:00:00Z') }),
+      unpaid({ grossAmount: 10, dueDate: new Date('2026-12-20T00:00:00Z') }),
+    ], NOW)
+    render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
+    expect(screen.getByText(amount('W tym po terminie: 1 dokument · 1500,00 PLN'))).toBeTruthy()
+  })
+
+  it('discloses that partially paid invoices are subtracted at the full document amount', () => {
+    const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 300, paymentStatus: 'PARTIAL' })], NOW)
+    render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
+    expect(screen.getByText(/Częściowo zapłacone lub z nieustalonym statusem: 1 dokument — odjęte pełne kwoty dokumentów/)).toBeTruthy()
+  })
+
+  it('does not rate the cash position when the account balance cannot be valued', () => {
+    const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 50 })], NOW)
+    render(<CashFlowRow {...fixture} supplierLiabilities={liabilities} />)
+    expect(screen.getByText('Niepełna wycena środków')).toBeTruthy()
+    expect(screen.queryByText(/po fakturach do zapłaty/)).toBeNull()
   })
 })

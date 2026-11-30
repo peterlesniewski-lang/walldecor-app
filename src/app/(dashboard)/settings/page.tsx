@@ -111,7 +111,7 @@ export default async function SettingsPage() {
               Cash Flow — progi stanu finansów
             </h2>
             <p className="text-xs text-gray-400 mt-0.5">
-              Kwoty netto (gotówka − zobowiązania) definiujące ocenę stanu finansów firmy
+              Kwoty netto (saldo rachunków − niezapłacone faktury dostawców z KSeF) definiujące ocenę stanu finansów firmy
             </p>
           </div>
           <CashThresholdsForm />

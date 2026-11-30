@@ -1035,3 +1035,55 @@ describe('KsefInboxView', () => {
     expect(screen.getAllByText('Zmapowana').length).toBeGreaterThan(0)
   })
 })
+
+describe('KsefInboxView payment filter from the URL', () => {
+  const listResponse = () => new Response(JSON.stringify({
+    invoices, total: 1, page: 1, pageSize: 50, totalPages: 1, grossAmountTotal: 123,
+    counts: { NEW: 1, MAPPED: 0, APPROVED: 0, IGNORED: 0 },
+  }))
+  function renderInbox(initialPaymentStatus?: 'OUTSTANDING' | 'UNPAID' | 'PAID' | 'ALL') {
+    render(<KsefInboxView initialInvoices={invoices} initialTotal={1} initialPaymentStatus={initialPaymentStatus}
+      initialPage={1} initialPageSize={50} initialTotalPages={1} initialGrossAmountTotal={123}
+      initialCounts={{ NEW: 1, MAPPED: 0, APPROVED: 0, IGNORED: 0 }} initialRules={[]}
+      costCenters={costCenters} subCategories={subCategories} costTagGroups={costTagGroups} />)
+  }
+  const paymentSelect = () => (screen.getByRole('option', { name: 'Wszystkie niezapłacone' }) as HTMLOptionElement).closest('select')!
+  afterEach(() => window.history.replaceState(null, '', '/'))
+
+  it('should start with the payment filter the page read from the URL', () => {
+    window.history.replaceState(null, '', '/finance/ksef?paymentStatus=OUTSTANDING')
+    renderInbox('OUTSTANDING')
+    expect(paymentSelect().value).toBe('OUTSTANDING')
+    expect(window.location.search).toBe('?paymentStatus=OUTSTANDING')
+  })
+
+  it('should keep the URL payment filter in later list requests', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => listResponse())
+    renderInbox('OUTSTANDING')
+    await user.click(screen.getByRole('button', { name: 'Filtruj' }))
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('paymentStatus=OUTSTANDING')
+  })
+
+  it('should drop the payment filter from the URL when filters are cleared', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => listResponse())
+    window.history.replaceState(null, '', '/finance/ksef?paymentStatus=OUTSTANDING')
+    renderInbox('OUTSTANDING')
+    await user.click(screen.getByRole('button', { name: 'Wyczyść' }))
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).not.toContain('paymentStatus')
+    expect(paymentSelect().value).toBe('ALL')
+    expect(window.location.search).toBe('')
+  })
+
+  it('should write a newly applied payment filter into the URL', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => listResponse())
+    window.history.replaceState(null, '', '/finance/ksef')
+    renderInbox()
+    expect(paymentSelect().value).toBe('ALL')
+    await user.selectOptions(paymentSelect(), 'PAID')
+    await user.click(screen.getByRole('button', { name: 'Filtruj' }))
+    expect(window.location.search).toBe('?paymentStatus=PAID')
+  })
+})

@@ -4,6 +4,13 @@ import { normalizeSupplierNip } from '@/lib/finance/ksef-inbox'
 export const VALID_KSEF_STATUSES = ['NEW', 'MAPPED', 'APPROVED', 'IGNORED'] as const
 export const VALID_COST_CENTERS = ['JAG', 'PUL', 'GLOBAL'] as const
 export const VALID_PAYMENT_STATUSES = ['UNPAID', 'PAID'] as const
+/**
+ * Payment filter of the inbox list. UNPAID and PAID match the stored status exactly;
+ * OUTSTANDING is every active document not marked PAID (UNPAID, PARTIAL, UNKNOWN) —
+ * the dashboard supplier liabilities (`SUPPLIER_LIABILITY_WHERE`).
+ */
+export const VALID_PAYMENT_FILTERS = ['OUTSTANDING', 'UNPAID', 'PAID'] as const
+export type KsefPaymentFilter = typeof VALID_PAYMENT_FILTERS[number]
 export const VALID_PAYMENT_DEADLINES = ['OVERDUE', 'DUE_0_7', 'DUE_8_14', 'DUE_15_30', 'LATER', 'MISSING_DUE_DATE'] as const
 export const VALID_DOCUMENT_STATUSES = ['ACTIVE', 'CORRECTED', 'CORRECTION', 'CANCELLED'] as const
 export const VALID_RULE_MATCH_STATUSES = ['NO_RULE', 'MATCHED', 'CONFLICT'] as const
@@ -59,7 +66,7 @@ export const KsefInvoiceUpdateSchema = z.object({
 
 export const KsefInvoiceQuerySchema = z.object({
   status: z.enum(VALID_KSEF_STATUSES).optional(),
-  paymentStatus: z.enum(VALID_PAYMENT_STATUSES).optional(),
+  paymentStatus: z.enum(VALID_PAYMENT_FILTERS).optional(),
   paymentDeadline: z.enum(VALID_PAYMENT_DEADLINES).optional(),
   documentStatus: z.enum(VALID_DOCUMENT_STATUSES).optional(),
   ruleMatchStatus: z.enum(VALID_RULE_MATCH_STATUSES).optional(),
@@ -84,6 +91,13 @@ export const KsefInvoiceQuerySchema = z.object({
   (data) => !data.issueDateFrom || !data.issueDateTo || data.issueDateFrom <= data.issueDateTo,
   { message: 'Data od nie może być późniejsza niż data do.', path: ['issueDateTo'] }
 )
+
+const KsefPaymentFilterSchema = z.enum(VALID_PAYMENT_FILTERS)
+
+/** Payment filter from a page URL: a single valid value, otherwise no filter (never an error). */
+export function parseKsefPaymentFilter(value: string | string[] | undefined): KsefPaymentFilter | undefined {
+  return typeof value === 'string' ? KsefPaymentFilterSchema.safeParse(value).data : undefined
+}
 
 export const KsefInvoicePaymentSchema = z.object({
   paymentStatus: z.enum(VALID_PAYMENT_STATUSES),

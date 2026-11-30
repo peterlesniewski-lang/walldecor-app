@@ -1,6 +1,28 @@
 # Project Status — WallDecor App
 
-**Ostatnia aktualizacja:** 2026-11-30 („Uzupełnij netto” dla dokumentów bez netto — gałąź `fill-invoice-net`, PR #59; wcześniej dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
+**Ostatnia aktualizacja:** 2026-11-30 (gałąź `cash-liabilities-from-ksef`, niewdrożona: „Środki po zobowiązaniach” liczone z niezapłaconych faktur skrzynki KSeF zamiast ręcznego wpisu; wcześniej: „Uzupełnij netto” dla dokumentów bez netto — gałąź `fill-invoice-net`, PR #59; dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
+
+## Dashboard — zobowiązania z faktur KSeF zamiast ręcznego wpisu — 30.11.2026 (gałąź `cash-liabilities-from-ksef`, niewdrożona)
+
+Było: „Netto” i „Środki po zobowiązaniach” w sekcji „Bieżące środki firmy” = saldo rachunków minus **ostatni ręczny wpis** w `CashLiabilitySnapshot` (przycisk „+ Aktualizuj zobowiązania” → `POST /api/cash/liabilities`; kwota przepisywana z Subiekta GT). Bez wpisu status „Brak stanu zobowiązań”.
+
+Jest: zobowiązania = niezapłacone faktury dostawców ze skrzynki KSeF, dokładnie ta sama definicja co „Niezapłacone dokumenty” w `/finance/ksef` i na `/finance`: aktywne dokumenty (`isActiveInvoiceMoneyRow` — bez CANCELLED, bez szkiców importu OPEN/ARCHIVED) z `paymentStatus ≠ PAID`, w każdym statusie skrzynki (NEW, MAPPED, APPROVED, IGNORED), korekty z ujemną kwotą zmniejszają sumę. Kwota w PLN = `reportingGrossAmount` albo brutto dokumentu PLN; faktury walutowe bez przeliczenia pokazane osobno i nieodjęte. PARTIAL/UNKNOWN liczone pełną kwotą dokumentu (aplikacja nie zapisuje zapłaconej części) — karta to ujawnia.
+
+```
+[x] `src/lib/finance/supplier-liabilities.ts` — `summarizeSupplierLiabilities` (na `summarizeInvoicePayments` + `isActiveInvoiceMoneyRow`), `cashAfterSupplierLiabilities`, `loadSupplierLiabilities`; liczba po terminie (`overdue`, data biznesowa Europe/Warsaw)
+[x] `actual-dashboard-data.ts` zwraca `supplierLiabilities` zamiast `latestLiability` (tabela `CashLiabilitySnapshot` i jej dane bez zmian, nieczytane)
+[x] `cash-flow-row.tsx`: usunięty przycisk i modal „Aktualizuj zobowiązania”; link „Faktury do zapłaty: N · kwota” → `/finance/ksef?paymentStatus=OUTSTANDING`; „X PLN po fakturach do zapłaty”, progi i etykiety statusu bez zmian; dopiski: po terminie, waluty bez przeliczenia, częściowo zapłacone/nieustalone
+[x] Ustawienia → opis progów: „saldo rachunków − niezapłacone faktury dostawców z KSeF”
+[x] Filtr skrzynki KSeF „Wszystkie niezapłacone” (`paymentStatus=OUTSTANDING`): nowa wartość `VALID_PAYMENT_FILTERS` w `KsefInvoiceQuerySchema` (`VALID_PAYMENT_STATUSES` dla zapisu płatności bez zmian); `ksefPaymentFilterWhere` → `SUPPLIER_LIABILITY_WHERE` (nie PAID, nie CANCELLED, bez szkicu importu lub szkic APPROVED), więc lista i jej suma = kwota zobowiązań z dashboardu; UNPAID/PAID nadal dokładny status
+[x] `/finance/ksef` czyta `?paymentStatus=` (`parseKsefPaymentFilter`; zła wartość = bez filtra, bez błędu) — pierwsza strona z serwera i pole „Płatność” startują z tym filtrem; zmiana/wyczyszczenie filtra aktualizuje adres (`history.replaceState`)
+[x] Testy: `__tests__/unit/finance/supplier-liabilities.test.ts` (27), `__tests__/integration/finance/supplier-liabilities.test.ts` (11, SQLite: zgodność z `GET /api/finance/ksef/invoices`, filtr OUTSTANDING = zobowiązania, zła wartość → 400 w API i lista bez filtra na stronie), `dashboard-cash-snapshot.test.tsx` (8 nowych, 2 testy modalu usunięte), `ksef-inbox.test.ts` (schemat i `parseKsefPaymentFilter`), `ksef-inbox-view.test.tsx` (4: filtr z adresu, synchronizacja adresu)
+```
+
+Bez zmian: schemat bazy, `/api/cash/liabilities` (nieużywane przez UI), należności `ReceivableEntry` („zaległości” w karcie salda), kontekst AI (nie zawiera zobowiązań).
+
+Decyzje właściciela (30.11.2026): faktury IGNORED i NEW liczą się do zobowiązań; płatność częściowa — pełna kwota dokumentu, bez zmiany schematu; link z dashboardu otwiera skrzynkę z filtrem niezapłaconych; `CashLiabilitySnapshot`, `/api/cash/liabilities` i `ReceivableEntry` zostają (ewentualne usunięcie osobnym, potwierdzonym krokiem). Otwarte: czy status „Dobry/…” pokazywać, gdy są faktury walutowe bez przeliczenia (teraz z ostrzeżeniem).
+
+**Następna sesja:** PR i wdrożenie (bez migracji) po akceptacji właściciela.
 
 ## Dashboard „Finanse firmy” — netto z Subiekta, Ecommerce, zamykanie okresu — 30.11.2026 (gałąź `naprawa-dashboard-finanse-dfb29f06`)
 
