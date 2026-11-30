@@ -6,6 +6,8 @@ import type { PaymentAgingBucket } from '@/lib/finance/cost-control'
 import { sortCostTagGroupsForDisplay } from '@/lib/finance/cost-tags'
 import { summarizeInvoicePayments } from '@/lib/finance/invoice-money'
 import { isActiveInvoiceMoneyRow } from '@/lib/finance/invoice-money-scope'
+import { ksefPaymentFilterWhere } from '@/lib/finance/supplier-liabilities'
+import { parseKsefPaymentFilter } from '@/lib/validations/ksef-inbox'
 import { KsefInboxView, type KsefPaymentStatus, type KsefStatus } from '@/components/shared/ksef-inbox-view'
 import { SubiektPurchasesPanel } from '@/components/shared/subiekt-purchases-panel'
 import { readSubiektBridgeConfig } from '@/lib/finance/subiekt-bridge-client'
@@ -16,13 +18,23 @@ const INITIAL_PAGE = 1
 const INITIAL_PAGE_SIZE = 50 as const
 const PAYMENT_AGING_BUCKETS: PaymentAgingBucket[] = ['OVERDUE', 'DUE_0_7', 'DUE_8_14', 'DUE_15_30', 'LATER', 'MISSING_DUE_DATE']
 
-export default async function KsefInboxPage() {
+interface KsefInboxSearchParams {
+  paymentStatus?: string | string[]
+}
+
+export default async function KsefInboxPage({ searchParams }: { searchParams?: Promise<KsefInboxSearchParams> } = {}) {
   const session = await getServerSession(authOptions)
   if (!session) redirect('/login')
   if (session.user.role !== 'ADMIN') redirect('/finance')
 
+  // Only the payment filter is read from the URL (e.g. the dashboard liabilities link).
+  // An invalid value means no filter, never an error.
+  const paymentFilter = parseKsefPaymentFilter((await searchParams)?.paymentStatus)
+  const where = paymentFilter ? ksefPaymentFilterWhere(paymentFilter) : undefined
+
   const [invoices, total, amountRows, statusCounts, rules, costCenters, subCategories, costTagGroups] = await Promise.all([
     prisma.ksefInvoice.findMany({
+      where,
       include: {
         invoiceImportDraft: { select: INVOICE_IMPORT_LIST_SELECT },
         costCenter: true,
@@ -39,8 +51,9 @@ export default async function KsefInboxPage() {
       skip: (INITIAL_PAGE - 1) * INITIAL_PAGE_SIZE,
       take: INITIAL_PAGE_SIZE,
     }),
-    prisma.ksefInvoice.count(),
+    prisma.ksefInvoice.count({ where }),
     prisma.ksefInvoice.findMany({
+      where,
       select: {
         currency: true,
         grossAmount: true,
@@ -109,6 +122,7 @@ export default async function KsefInboxPage() {
         updatedAt: invoice.updatedAt.toISOString(),
       }))}
       initialTotal={total}
+      initialPaymentStatus={paymentFilter ?? 'ALL'}
       initialGrossAmountTotal={paymentSummary.gross.plnAmount}
       initialGrossAmountSummary={paymentSummary.gross}
       initialUnpaidAmountTotal={paymentSummary.unpaid.plnAmount}

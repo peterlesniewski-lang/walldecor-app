@@ -1,15 +1,18 @@
 import { prisma } from '@/lib/prisma'
 import { dashboardToday, type DashboardPeriod } from '@/lib/finance/actual-dashboard'
 import { loadActualDashboardModel } from '@/lib/finance/actual-dashboard-model-data'
+import { loadSupplierLiabilities } from '@/lib/finance/supplier-liabilities'
 import type { AlertNotification, PaymentReminderWithDays } from '@/components/alerts/alerts-widget'
 
 /** Shared server loader for / and /dashboard. Cash and alerts always describe the current state. */
 export async function loadActualDashboardData(period: DashboardPeriod, userId: string, now = new Date()) {
-  const [model, accounts, receivables, latestLiability, settings, notifications, reminders] = await Promise.all([
+  const [model, accounts, receivables, supplierLiabilities, settings, notifications, reminders] = await Promise.all([
     loadActualDashboardModel(period, now),
     prisma.cashAccount.findMany({ where: { isActive: true }, orderBy: { order: 'asc' }, include: { salonCashSettings: { select: { costCenterId: true } } } }),
     prisma.receivableEntry.findMany({ orderBy: { dueDate: 'asc' } }),
-    prisma.cashLiabilitySnapshot.findFirst({ orderBy: { date: 'desc' } }),
+    // Liabilities = unpaid supplier invoices in the KSeF inbox. The legacy hand-entered
+    // CashLiabilitySnapshot table is kept (with its data) but no longer read here.
+    loadSupplierLiabilities(prisma, now),
     prisma.appSetting.findMany({ where: { key: { in: ['cashThresholdVeryGood', 'cashThresholdGood', 'cashThresholdBad'] } } }),
     prisma.notification.findMany({ where: { userId, type: { in: ['budget_warning', 'budget_critical'] }, isRead: false, createdAt: { gte: new Date(now.getTime() - 7 * 86400000) } }, orderBy: { createdAt: 'desc' }, take: 5 }),
     prisma.paymentReminder.findMany({ where: { active: true } }),
@@ -52,7 +55,7 @@ export async function loadActualDashboardData(period: DashboardPeriod, userId: s
   return {
     model,
     cashAccounts: accounts.map(({ salonCashSettings, ...account }) => ({ ...account, managedByCashier: salonCashSettings !== null })),
-    receivables, latestLiability,
+    receivables, supplierLiabilities,
     thresholds: { cashThresholdVeryGood: threshold('cashThresholdVeryGood', 300000), cashThresholdGood: threshold('cashThresholdGood', 200000), cashThresholdBad: threshold('cashThresholdBad', 100000) },
     eurRate, eurRateDate, budgetAlerts, paymentAlerts,
   }

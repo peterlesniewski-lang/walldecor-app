@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowUpDown, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, CloudDownload, Eye, FilePlus2, RefreshCcw, Save, Search, Settings2, X } from 'lucide-react'
 import { parseKsefInvoiceXmlPreview, type KsefInvoiceXmlPreview } from '@/lib/finance/ksef-invoice-preview'
 import { TagChips } from '@/components/shared/tag-chips'
@@ -8,6 +8,7 @@ import { KsefInvoicePartsEditor } from '@/components/shared/ksef-invoice-parts-e
 import { InvoicePaymentMoneySummary } from '@/components/shared/invoice-payment-money-summary'
 import { InvoiceImportWorkspace } from '@/components/invoice-import/invoice-import-workspace'
 import type { InvoiceMoneySummary } from '@/lib/finance/invoice-money'
+import type { KsefPaymentFilter } from '@/lib/validations/ksef-inbox'
 import { KsefSelectionBar } from '@/components/shared/ksef-selection-bar'
 import { KsefInvoiceTags } from '@/components/shared/ksef-invoice-tags'
 import { monthIssueDateRange } from '@/lib/finance/ksef-date-filter'
@@ -131,13 +132,15 @@ interface KsefInvoiceFilters {
   amountMax: string
   issueDateFrom: string
   issueDateTo: string
-  paymentStatus: 'UNPAID' | 'PAID' | 'ALL'
+  paymentStatus: KsefPaymentFilter | 'ALL'
   paymentDeadline: KsefPaymentDeadline | 'ALL'
 }
 
 interface KsefInboxViewProps {
   initialInvoices: KsefInvoiceRow[]
   initialTotal: number
+  /** Payment filter the first page was loaded with (from the URL). */
+  initialPaymentStatus?: KsefInvoiceFilters['paymentStatus']
   initialGrossAmountTotal: number
   initialGrossAmountSummary?: InvoiceMoneySummary
   initialUnpaidAmountTotal?: number
@@ -213,6 +216,7 @@ const EMPTY_INVOICE_FILTERS: KsefInvoiceFilters = {
 }
 const PAYMENT_STATUS_LABELS: Record<KsefInvoiceFilters['paymentStatus'], string> = {
   ALL: 'Wszystkie',
+  OUTSTANDING: 'Wszystkie niezapłacone',
   UNPAID: 'Do zapłaty',
   PAID: 'Zapłacone',
 }
@@ -354,6 +358,7 @@ function normalizeInvoiceFilters(filters: KsefInvoiceFilters): KsefInvoiceFilter
 export function KsefInboxView({
   initialInvoices,
   initialTotal,
+  initialPaymentStatus = 'ALL',
   initialGrossAmountTotal,
   initialGrossAmountSummary,
   initialUnpaidAmountTotal = 0,
@@ -384,8 +389,17 @@ export function KsefInboxView({
   const [paymentAging, setPaymentAging] = useState(normalizePaymentAging(initialPaymentAging))
   const [totalPages, setTotalPages] = useState(initialTotalPages)
   const [counts, setCounts] = useState<KsefInvoiceCounts>(initialCounts)
-  const [filterForm, setFilterForm] = useState<KsefInvoiceFilters>(EMPTY_INVOICE_FILTERS)
-  const [activeFilters, setActiveFilters] = useState<KsefInvoiceFilters>(EMPTY_INVOICE_FILTERS)
+  const [filterForm, setFilterForm] = useState<KsefInvoiceFilters>({ ...EMPTY_INVOICE_FILTERS, paymentStatus: initialPaymentStatus })
+  const [activeFilters, setActiveFilters] = useState<KsefInvoiceFilters>({ ...EMPTY_INVOICE_FILTERS, paymentStatus: initialPaymentStatus })
+  // Keep ?paymentStatus= in step with the applied filter so a reload or shared link shows the same list.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const next = activeFilters.paymentStatus === 'ALL' ? null : activeFilters.paymentStatus
+    if (url.searchParams.get('paymentStatus') === next) return
+    if (next) url.searchParams.set('paymentStatus', next)
+    else url.searchParams.delete('paymentStatus')
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [activeFilters.paymentStatus])
   const [issueMonth, setIssueMonth] = useState('')
   const [editingTagsId, setEditingTagsId] = useState<string | null>(null)
   const [sortBy, setSortBy] = useState<KsefSortBy>(DEFAULT_SORT_BY)

@@ -12,7 +12,9 @@ import {
   KsefInvoiceCurrencyConversionSchema,
   KsefInvoicePaymentSchema,
   KsefInvoiceQuerySchema,
+  parseKsefPaymentFilter,
 } from '@/lib/validations/ksef-inbox'
+import { ksefPaymentFilterWhere, SUPPLIER_LIABILITY_WHERE } from '@/lib/finance/supplier-liabilities'
 
 describe('normalizeSupplierNip', () => {
   it('removes non-digit separators from a Polish NIP', () => {
@@ -104,6 +106,14 @@ describe('KsefInvoiceQuerySchema', () => {
       paymentDeadline: 'DUE_0_7',
       pageSize: 100,
     })
+  })
+
+  it('accepts the OUTSTANDING payment filter for every document not marked as paid', () => {
+    expect(KsefInvoiceQuerySchema.parse({ paymentStatus: 'OUTSTANDING' })).toMatchObject({ paymentStatus: 'OUTSTANDING' })
+  })
+
+  it.each(['PARTIAL', 'UNKNOWN', 'outstanding', 'ALL', ''])('rejects the unknown payment filter value %j in the list API query', (paymentStatus) => {
+    expect(KsefInvoiceQuerySchema.safeParse({ paymentStatus }).success).toBe(false)
   })
 
   it('accepts invoice sorting options', () => {
@@ -344,5 +354,25 @@ describe('buildActualEntryFromKsefInvoice', () => {
       costCenterId: 'GLOBAL',
       subCategoryId: 'sub-cost',
     })
+  })
+})
+
+describe('parseKsefPaymentFilter', () => {
+  it.each(['OUTSTANDING', 'UNPAID', 'PAID'] as const)('should read the payment filter %s from a page URL', (value) => {
+    expect(parseKsefPaymentFilter(value)).toBe(value)
+  })
+
+  it.each([undefined, '', 'PARTIAL', 'outstanding', 'ALL', ['OUTSTANDING', 'PAID']])('should fall back to no filter for %j instead of failing', (value) => {
+    expect(parseKsefPaymentFilter(value)).toBeUndefined()
+  })
+})
+
+describe('ksefPaymentFilterWhere', () => {
+  it('should map OUTSTANDING to the supplier liability condition', () => {
+    expect(ksefPaymentFilterWhere('OUTSTANDING')).toBe(SUPPLIER_LIABILITY_WHERE)
+  })
+
+  it.each(['UNPAID', 'PAID'] as const)('should keep %s as an exact stored payment status', (value) => {
+    expect(ksefPaymentFilterWhere(value)).toEqual({ paymentStatus: value })
   })
 })
