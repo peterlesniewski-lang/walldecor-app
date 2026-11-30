@@ -103,6 +103,12 @@ export const KsefInvoiceCurrencyConversionSchema = z.object({
   currencyConversionNote: z.string().trim().min(3, 'Dodaj krótką notatkę kursową'),
 })
 
+/** Fills the missing net of a PLN document (e.g. a hand-entered invoice); VAT defaults to gross − net. */
+export const KsefInvoiceNetFillSchema = z.object({
+  netAmount: z.number().finite().nonnegative('Kwota netto nie może być ujemna'),
+  vatAmount: z.number().finite().nonnegative('VAT nie może być ujemny').nullish(),
+})
+
 export const KsefSupplierRuleCreateSchema = z
   .object({
     supplierNamePattern: z.string().trim().optional(),
@@ -126,4 +132,5 @@ export type KsefInvoiceCreateInput = z.infer<typeof KsefInvoiceCreateSchema>
 export type KsefInvoiceUpdateInput = z.infer<typeof KsefInvoiceUpdateSchema>
 export type KsefInvoicePaymentInput = z.infer<typeof KsefInvoicePaymentSchema>
 export type KsefInvoiceCurrencyConversionInput = z.infer<typeof KsefInvoiceCurrencyConversionSchema>
+export type KsefInvoiceNetFillInput = z.infer<typeof KsefInvoiceNetFillSchema>
 export type KsefSupplierRuleCreateInput = z.infer<typeof KsefSupplierRuleCreateSchema>
