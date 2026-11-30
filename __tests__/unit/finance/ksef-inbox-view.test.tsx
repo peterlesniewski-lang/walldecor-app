@@ -109,6 +109,28 @@ describe('KsefInboxView', () => {
     expect(screen.getByText('Zaznaczono: 1')).toBeTruthy()
   })
 
+  it('fills the missing net of an approved hand-entered invoice and reloads the list', async () => {
+    const user = userEvent.setup()
+    const manual = { ...invoices[0], id: 'manual', externalId: null, source: 'MANUAL', invoiceNumber: 'PL/3/10/2026', grossAmount: 700, netAmount: null, vatAmount: null, status: 'APPROVED' as const }
+    const filled = { ...manual, netAmount: 700, vatAmount: 0 }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => String(url).endsWith('/net')
+      ? new Response(JSON.stringify({ invoice: filled, costEventIds: ['ce-1'] }), { status: 200 })
+      : new Response(JSON.stringify({ invoices: [filled, invoices[0]], total: 2, page: 1, pageSize: 50, totalPages: 1, grossAmountTotal: 823, counts: { NEW: 1, MAPPED: 0, APPROVED: 1, IGNORED: 0 } }), { status: 200 }))
+    render(<KsefInboxView initialInvoices={[manual, invoices[0]]} initialTotal={2} initialPage={1} initialPageSize={50} initialTotalPages={1}
+      initialGrossAmountTotal={823} initialCounts={{ NEW: 1, MAPPED: 0, APPROVED: 1, IGNORED: 0 }} initialRules={[]}
+      costCenters={costCenters} subCategories={subCategories} />)
+    expect(within(screen.getByText('FV/1/2026').closest('tr')!).queryByRole('button', { name: 'Uzupełnij netto' })).toBeNull()
+    const row = within(screen.getByText('PL/3/10/2026').closest('tr')!)
+    await user.click(row.getByRole('button', { name: 'Uzupełnij netto' }))
+    await user.type(row.getByLabelText('Netto PLN'), '700')
+    await user.click(row.getByRole('button', { name: 'Zapisz netto' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/finance/ksef/invoices/manual/net', expect.objectContaining({
+      method: 'PATCH', body: JSON.stringify({ netAmount: 700, vatAmount: null }),
+    }))
+    expect(await screen.findByText('PL/3/10/2026')).toBeTruthy()
+    expect(within(screen.getByText('PL/3/10/2026').closest('tr')!).queryByRole('button', { name: 'Uzupełnij netto' })).toBeNull()
+  })
+
   it('has the import entry point and honestly labels partial payments', () => {
     render(<KsefInboxView initialInvoices={[{ ...invoices[0], paymentStatus: 'PARTIAL' as const }]} initialTotal={1} initialPage={1} initialPageSize={50} initialTotalPages={1}
       initialGrossAmountTotal={123} initialCounts={{ NEW: 1, MAPPED: 0, APPROVED: 0, IGNORED: 0 }} initialRules={[]}

@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-**Ostatnia aktualizacja:** 2026-11-30 (dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — gałąź `naprawa-dashboard-finanse-dfb29f06`, niewdrożone)
+**Ostatnia aktualizacja:** 2026-11-30 („Uzupełnij netto” dla dokumentów bez netto; wcześniej dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — gałąź `naprawa-dashboard-finanse-dfb29f06`, niewdrożone)
 
 ## Dashboard „Finanse firmy” — netto z Subiekta, Ecommerce, zamykanie okresu — 30.11.2026 (gałąź `naprawa-dashboard-finanse-dfb29f06`)
 
@@ -19,6 +19,8 @@ Diagnoza (dane produkcyjne, tylko odczyt): słupek netto miał tylko sierpień, 
 Bez zmian (decyzja właściciela): sty–mar 2026 zostają bez wyniku netto — koszty z arkusza (`ActualEntry`) sprzed przejścia na KSeF nie mają netto.
 
 Do zrobienia w danych (nie w kodzie): październik 2026 — faktura PL/3/10/2026 (700 zł brutto) bez netto i VAT blokuje koszty netto miesiąca.
+
+[x] „Uzupełnij netto” (30.11.2026, gałąź `fill-invoice-net`): zatwierdzonej faktury nie dało się poprawić, a netto można było podać tylko przy dodawaniu. `PATCH /api/finance/ksef/invoices/[id]/net` (ADMIN, Zod, rezerwacja zapisu przez `withAiQueueMutation`, blokada dokumentów z importu) → `src/lib/finance/invoice-net-fill.ts`: tylko PLN, tylko gdy netto brak (nigdy nie nadpisuje), VAT domyślnie brutto − netto, netto + VAT = brutto co do grosza, uzupełnia też zdarzenia kosztowe APPROVED/DRAFT z tej faktury, odmawia przy zamkniętym okresie, wpis `invoice.net.fill` w `CostAuditLog`. Przycisk „Uzupełnij netto” w wierszu skrzynki KSeF. Testy: `invoice-net-fill.test.ts`, `ksef-inbox-view.test.tsx`.
 
 **Następna sesja:** wdrożenie gałęzi i zmiana mapy magazynów w Coolify; uzupełnienie netto faktury PL/3/10/2026; zamykanie zakończonych miesięcy po rozstrzygnięciu oczekujących dokumentów KSeF.
 
