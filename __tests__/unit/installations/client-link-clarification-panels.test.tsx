@@ -1,10 +1,18 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClientLinkPanel } from '@/components/installations/client-link-panel'
 import { InstallationClarificationPanel } from '@/components/installations/installation-clarification-panel'
 
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+// Keep the sample links active on the scenario date without changing userEvent timers.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('installation detail client-link and clarification panels', () => {
   it('shows a newly generated URL after the editor rotates the previous link', async () => {
