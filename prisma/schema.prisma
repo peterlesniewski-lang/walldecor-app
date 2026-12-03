@@ -32,6 +32,7 @@ model CostCenter {
   breakEvenRevenueBases BreakEvenRevenueBasis[]
   salonCashSettings SalonCashSettings?
   cashDailyReports CashDailyReport[]
+  sampleLoans SampleLoan[]
 }
 
 model AccountCategory {
@@ -2446,4 +2447,50 @@ model ChecklistRunItem {
 
   @@unique([runId, order])
   @@index([ownerId])
+}
+
+// The original issue stays immutable. Each subsequent receipt is reconstructed
+// at its sequence number, including the deadline in force at that time.
+model SampleLoan {
+  id Int @id @default(autoincrement())
+  centerId String
+  center CostCenter @relation(fields:[centerId], references:[id])
+  customer String
+  phone String
+  issued String
+  originalDue String
+  deposit Int
+  method String
+  actorId String
+  staff String
+  createdAt DateTime @default(now())
+  version Int @default(0)
+  items SampleLoanItem[]
+  events SampleLoanEvent[]
+  @@index([centerId, issued])
+}
+
+model SampleLoanItem {
+  id Int @id @default(autoincrement())
+  loanId Int
+  loan SampleLoan @relation(fields:[loanId], references:[id])
+  name String
+  // Salon and normalized copy label. NULL releases the copy on return.
+  activeKey String? @unique
+  returnedAtVersion Int?
+  @@index([loanId])
+}
+
+model SampleLoanEvent {
+  loanId Int
+  loan SampleLoan @relation(fields:[loanId], references:[id])
+  version Int
+  day String
+  actorId String
+  staff String
+  createdAt DateTime @default(now())
+  newDue String?
+  refund Int @default(0)
+  method String?
+  @@id([loanId,version])
 }

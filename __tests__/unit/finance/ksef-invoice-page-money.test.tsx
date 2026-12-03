@@ -39,7 +39,7 @@ describe('KSeF inbox SSR money summaries', () => {
   })
 
   it('uses the same active mixed-currency semantics and metadata as the list API', async () => {
-    const view = await KsefInboxPage()
+    const view = await KsefInboxPage({})
 
     expect(view.props.initialGrossAmountTotal).toBe(218)
     expect(view.props.initialGrossAmountSummary).toEqual({
