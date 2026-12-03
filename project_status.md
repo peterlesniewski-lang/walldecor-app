@@ -1,6 +1,14 @@
 # Project Status — WallDecor App
 
-**Ostatnia aktualizacja:** 2026-11-30 (gałąź `cash-liabilities-from-ksef`, niewdrożona: „Środki po zobowiązaniach” liczone z niezapłaconych faktur skrzynki KSeF zamiast ręcznego wpisu; wcześniej: „Uzupełnij netto” dla dokumentów bez netto — gałąź `fill-invoice-net`, PR #59; dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
+## Wypożyczenia wzorników · 03.12.2026
+
+Gałąź `codex/sample-loans`, lokalnie, bez wdrożenia. W menu Operacje → Wypożyczenia (`/wyp`, także po zalogowaniu z tego adresu) administrator widzi oba salony, a aktywni pracownicy i kierownicy tylko przypisany PUL lub JAG. Migracja `20261203000100_sample_loans` dodaje trzy tabele. Przed publikacją należy uwzględnić ją w standardowym wdrożeniu Prisma.
+
+Termin domyślny wynosi trzy dni kalendarzowe od wydania. Każda zmiana terminu i każdy zwrot mają własne potwierdzenie. Wydruk odtwarza stan z danego zdarzenia. Kaucja jest zwrotna, przechowywana w groszach i rozliczana niezależnie od zwrotu wzorników. Operacje w kasie salonu pozostają ręczne. Identyfikatorem egzemplarza jest jego nazwa w obrębie salonu. Przy kilku kopiach trzeba konsekwentnie stosować osobne oznaczenia.
+
+Sprawdzono migracje SQLite, testy rejestru, menu i KSeF oraz przebieg od wydania do archiwum w Chromium. Pełny build Next wymagał usunięcia domyślnego argumentu strony KSeF. Filtry faktur działają jak dotychczas.
+
+**Poprzednia aktualizacja:** 2026-11-30 (gałąź `cash-liabilities-from-ksef`, niewdrożona: „Środki po zobowiązaniach” liczone z niezapłaconych faktur skrzynki KSeF zamiast ręcznego wpisu; wcześniej: „Uzupełnij netto” dla dokumentów bez netto — gałąź `fill-invoice-net`, PR #59; dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
 
 ## Dashboard — zobowiązania z faktur KSeF zamiast ręcznego wpisu — 30.11.2026 (gałąź `cash-liabilities-from-ksef`, niewdrożona)
 

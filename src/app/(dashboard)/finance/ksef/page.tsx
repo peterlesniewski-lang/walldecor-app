@@ -22,7 +22,7 @@ interface KsefInboxSearchParams {
   paymentStatus?: string | string[]
 }
 
-export default async function KsefInboxPage({ searchParams }: { searchParams?: Promise<KsefInboxSearchParams> } = {}) {
+export default async function KsefInboxPage({ searchParams }: { searchParams?: Promise<KsefInboxSearchParams> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect('/login')
   if (session.user.role !== 'ADMIN') redirect('/finance')
