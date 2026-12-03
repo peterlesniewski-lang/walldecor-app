@@ -9,7 +9,7 @@ export async function saveLoan(input: unknown) {
   const session = await getServerSession(authOptions)
   try {
     const loan = await record(prisma, session?.user.id, input)
-    revalidatePath('/loans')
+    revalidatePath('/wyp')
     return { loan }
   } catch (error) {
     return {

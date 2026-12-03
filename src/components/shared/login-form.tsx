@@ -39,7 +39,12 @@ export function LoginForm() {
       return
     }
 
-    router.push('/dashboard')
+    // Only the two known internal paths may override the normal landing page.
+    const callback = new URLSearchParams(window.location.search).get('callbackUrl')
+    const loans = ['/wyp', '/loans'].some(
+      (path) => callback === path || callback === window.location.origin + path
+    )
+    router.push(loans ? '/wyp' : '/dashboard')
     router.refresh()
   }
 

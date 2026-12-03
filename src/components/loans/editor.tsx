@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { saveLoan } from '@/app/(dashboard)/loans/actions'
+import { saveLoan } from '@/app/(dashboard)/wyp/actions'
 import { defaultDue, methods, money, numberOf, salons, snapshot, type Loan } from '@/lib/loans/model'
 import css from './loans.module.css'
 

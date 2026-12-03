@@ -2,7 +2,7 @@
 
 ## Wypożyczenia wzorników · 03.12.2026
 
-Gałąź `codex/sample-loans`, lokalnie, bez wdrożenia. W menu Operacje → Wypożyczenia (`/loans`) administrator widzi oba salony, a aktywni pracownicy i kierownicy tylko przypisany PUL lub JAG. Migracja `20261203000100_sample_loans` dodaje trzy tabele. Przed publikacją należy uwzględnić ją w standardowym wdrożeniu Prisma.
+Gałąź `codex/sample-loans`, lokalnie, bez wdrożenia. W menu Operacje → Wypożyczenia (`/wyp`, także po zalogowaniu z tego adresu) administrator widzi oba salony, a aktywni pracownicy i kierownicy tylko przypisany PUL lub JAG. Migracja `20261203000100_sample_loans` dodaje trzy tabele. Przed publikacją należy uwzględnić ją w standardowym wdrożeniu Prisma.
 
 Termin domyślny wynosi trzy dni kalendarzowe od wydania. Każda zmiana terminu i każdy zwrot mają własne potwierdzenie. Wydruk odtwarza stan z danego zdarzenia. Kaucja jest zwrotna, przechowywana w groszach i rozliczana niezależnie od zwrotu wzorników. Operacje w kasie salonu pozostają ręczne. Identyfikatorem egzemplarza jest jego nazwa w obrębie salonu. Przy kilku kopiach trzeba konsekwentnie stosować osobne oznaczenia.
 
