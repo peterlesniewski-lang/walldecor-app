@@ -79,7 +79,7 @@ describe('current compact KSeF state across draft and common invoice lists', () 
         expect(JSON.stringify(body.invoices)).not.toMatch(/snapshotJson|snapshotHash|resolvedDataHash|ksefReconciliations|dataJson|manualFieldsJson/)
         return body.invoices[0].invoiceImportDraft
       }
-      const page = await KsefInboxPage()
+      const page = await KsefInboxPage({})
       expect(page.props.initialGrossAmountTotal).toBe(123)
       expect(JSON.stringify(page.props.initialInvoices)).not.toMatch(/snapshotJson|snapshotHash|resolvedDataHash|ksefReconciliations|dataJson|manualFieldsJson/)
       return page.props.initialInvoices[0].invoiceImportDraft

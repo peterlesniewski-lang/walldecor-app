@@ -1,0 +1,23 @@
+'use server'
+import { getServerSession } from 'next-auth'
+import { revalidatePath } from 'next/cache'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { LoanError, record } from '@/lib/loans/service'
+
+export async function saveLoan(input: unknown) {
+  const session = await getServerSession(authOptions)
+  try {
+    const loan = await record(prisma, session?.user.id, input)
+    revalidatePath('/wyp')
+    revalidatePath('/biblioteka')
+    return { loan }
+  } catch (error) {
+    return {
+      error:
+        error instanceof LoanError
+          ? error.message
+          : 'Nie udało się potwierdzić zapisu. Odśwież rejestr przed ponowną próbą.',
+    }
+  }
+}

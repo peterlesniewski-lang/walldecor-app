@@ -7,15 +7,22 @@ export async function register() {
   // KSEF_AUTO_SYNC=on enables it in development.
   const mode = process.env.KSEF_AUTO_SYNC
   const ksef = !(mode === 'off' || (process.env.NODE_ENV !== 'production' && mode !== 'on'))
-  // The Subiekt bridge read is opt-in everywhere: only SUBIEKT_BRIDGE_AUTO_SYNC=on starts it.
+  // The Subiekt read (09:00 and 20:00, saved as revenue) is opt-in everywhere: only SUBIEKT_BRIDGE_AUTO_SYNC=on starts it.
   const subiekt = process.env.SUBIEKT_BRIDGE_AUTO_SYNC === 'on'
   // Payroll automat: runs in production unless PAYROLL_AUTO_CARRYOVER=off, elsewhere only with =on.
   // Even when the schedule runs, the carry-over and the daily change notice wait until an ADMIN enables
   // the automat; the pay reminder before the last working day (D18) does not wait for the switch.
   const payroll = isPayrollSchedulerEnabledByEnv(process.env)
-  if (!ksef && !subiekt && !payroll) return
+  const shop = process.env.LIBRARY_SHOP_SYNC === 'on' ||
+    (process.env.NODE_ENV === 'production' && process.env.LIBRARY_SHOP_SYNC !== 'off' &&
+      !!process.env.LIBRARY_IDOSELL_DOMAIN && !!process.env.LIBRARY_IDOSELL_KEY)
+  if (!ksef && !subiekt && !payroll && !shop) return
 
   const { prisma } = await import('@/lib/prisma')
+  if (shop) {
+    const { startShopScheduler } = await import('@/lib/library/shop-service')
+    startShopScheduler(prisma)
+  }
   if (ksef) {
     const { startKsefAutoSyncScheduler } = await import('@/lib/finance/ksef-auto-sync')
     startKsefAutoSyncScheduler(prisma)

@@ -16,6 +16,7 @@ import {
   Target,
   ChartPie,
   ClipboardList,
+  BookCopy,
   WalletCards,
   FileSignature,
   type LucideIcon,
@@ -67,6 +68,8 @@ export const NAV_SECTIONS: Array<{ label: string | null; items: NavSectionItem[]
     label: 'Operacje',
     items: [
       { href: '/cashier', label: 'Kasa salonu', icon: Banknote, roles: ['ADMIN', 'EMPLOYEE'] },
+      { href: '/biblioteka', label: 'Biblioteka wzorników', icon: BookOpen, roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
+      { href: '/wyp', label: 'Wypożyczenia', icon: BookCopy, roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
       { href: '/operations/runs', label: 'Zamknięcie miesiąca', icon: ListChecks },
       { href: '/operations/procedures', label: 'Procedury', icon: BookOpen },
       { href: '/installations', label: 'Montaże', icon: ClipboardList },

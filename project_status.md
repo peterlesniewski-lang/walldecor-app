@@ -1,6 +1,33 @@
 # Project Status — WallDecor App
+## Biblioteka wzorników — produkcja i import 04.12.2026 (#63)
 
-**Ostatnia aktualizacja:** 2026-11-30 (zobowiązania na dashboardzie z faktur KSeF — PR #60, wdrożone 30.11.2026 22:30 obrazem `sha256:d0686f1f…1d35`; „Uzupełnij netto” — PR #59, wdrożone 30.11.2026 22:09 obrazem `sha256:df7ac2a7…ae9b4`; październik odblokowany; wcześniej dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
+- Wdrożono `31f3912`. Kopia, próba migracji i kontrola produkcji są opisane w `docs/GITHUB-ACTIONS-BUILD.md`. Wejście na `/biblioteka` i `/wyp` wymaga logowania.
+- Po imporcie baza zawiera 1341 wierszy źródłowych, 1011 kart i 1189 egzemplarzy do potwierdzenia (Puławska 685, Jagiellońska 504). Kolejka obejmuje 22 wiersze. Późniejsze porównanie wartości obu zakładek wykazało dodatkowe „TAK” w K1023 bez nazwy. Pominięto ten wpis.
+- Oba salony nadal wydają jak dotąd. Przed przełączeniem każdego salonu potwierdzić spis i przypisać otwarte pozycje (przy imporcie cztery na Puławskiej).
+- Tagi ręczne działają. Integracja sklepu czeka na zmienne runtime `LIBRARY_IDOSELL_DOMAIN` i `LIBRARY_IDOSELL_KEY` (odczyt menu i produktów). Po uruchomieniu z konfiguracją pobrać menu i potwierdzić powiązania. Odświeżanie co 7 dni oraz na żądanie. Sugestie tagów wymagają początkowo weryfikacji.
+
+## Przychody z Subiekta — automat 9:00 i 20:00 z zapisem — 04.12.2026 (PR #64, wdrożone 04.12.2026 15:16)
+
+Decyzja właściciela: po kilku dniach próby odczyt i „Zastosuj” mają działać same, 2 razy dziennie, dla obu salonów; „Odczytaj teraz” zostaje.
+
+```
+[x] `subiekt-auto-sync.ts`: sloty 09:00 i 20:00 Europe/Warsaw (`SUBIEKT_AUTO_SYNC_TIMES`, klucz `RRRR-MM-DDTHH:MM`) zamiast 07:30; pominięty slot nadrabiany po starcie
+[x] `subiekt-auto-apply.ts`: zapis przychodów w tej samej transakcji co odczyt (`afterStore` w `refreshSubiektRevenue`). Bieżący i poprzedni miesiąc zawsze według Subiekta; starszy tylko, gdy zapisane kwoty były równe poprzedniemu odczytowi — kwot wpisanych ręcznie (cały 2025) automat nie zmienia. Salon bez dokumentów w odczycie zostaje bez zmian; kanał, którego dokumenty zniknęły, dostaje 0
+[x] Błąd mapy magazynów: odczyt zapisany, przychody nie, status ERROR. Zmienione kwoty z poprzednimi wartościami w `CostAuditLog` (`revenue.subiekt.auto_apply`)
+[x] Panel Subiekta na `/finance/revenue`: godziny automatu i wynik ostatniego przebiegu (gdy `SUBIEKT_BRIDGE_AUTO_SYNC=on`)
+[x] Testy: `subiekt-auto-apply.test.ts`, sloty w `subiekt-auto-sync.test.ts`, prawdziwy przebieg na SQLite w `subiekt-auto-sync-scheduler.test.ts`; próba na działającym serwerze z atrapą mostka
+[x] Produkcja: obraz `sha256:3fe03b69…b5b0` (`e4e542a`), `SUBIEKT_BRIDGE_AUTO_SYNC=on` w Coolify. Pierwszy przebieg OK: zmienione tylko cztery kwoty grudnia 2026, pozostałe 57 zapisów (w tym ręczny 2025) bez zmian. Import faktur UE ma osobny przełącznik `SUBIEKT_PURCHASES_AUTO_IMPORT` i pozostaje wyłączony
+```
+
+## Wypożyczenia wzorników · 03.12.2026
+
+Wdrożono 03.12.2026 z PR #62, commit `8992e94`. Szczegóły w `docs/GITHUB-ACTIONS-BUILD.md`. W menu Operacje → Wypożyczenia (`/wyp`, także po zalogowaniu z tego adresu) administrator widzi oba salony, a aktywni pracownicy i kierownicy tylko przypisany PUL lub JAG. Migracja `20261203000100_sample_loans` dodaje trzy tabele. Migrację zastosowano na produkcji po próbie na kopii bazy.
+
+Termin domyślny wynosi trzy dni kalendarzowe od wydania. Każda zmiana terminu i każdy zwrot mają własne potwierdzenie. Wydruk odtwarza stan z danego zdarzenia. Kaucja jest zwrotna, przechowywana w groszach i rozliczana niezależnie od zwrotu wzorników. Operacje w kasie salonu pozostają ręczne. Identyfikatorem egzemplarza jest jego nazwa w obrębie salonu. Przy kilku kopiach trzeba konsekwentnie stosować osobne oznaczenia.
+
+Sprawdzono migracje SQLite, testy rejestru, menu i KSeF oraz przebieg od wydania do archiwum w Chromium. Pełny build Next wymagał usunięcia domyślnego argumentu strony KSeF. Filtry faktur działają jak dotychczas.
+
+**Poprzednia aktualizacja:** 2026-11-30 (zobowiązania na dashboardzie z faktur KSeF — PR #60, wdrożone 30.11.2026 22:30 obrazem `sha256:d0686f1f…1d35`; „Uzupełnij netto” — PR #59, wdrożone 30.11.2026 22:09 obrazem `sha256:df7ac2a7…ae9b4`; październik odblokowany; wcześniej dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
 
 ## Dashboard — zobowiązania z faktur KSeF zamiast ręcznego wpisu — 30.11.2026 (PR #60, wdrożone 30.11.2026 22:30)
 

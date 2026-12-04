@@ -32,6 +32,7 @@ model CostCenter {
   breakEvenRevenueBases BreakEvenRevenueBasis[]
   salonCashSettings SalonCashSettings?
   cashDailyReports CashDailyReport[]
+  sampleLoans SampleLoan[]
 }
 
 model AccountCategory {
@@ -2446,4 +2447,130 @@ model ChecklistRunItem {
 
   @@unique([runId, order])
   @@index([ownerId])
+}
+
+// The original issue stays immutable. Each subsequent receipt is reconstructed
+// at its sequence number, including the deadline in force at that time.
+model SampleLoan {
+  id Int @id @default(autoincrement())
+  centerId String
+  center CostCenter @relation(fields:[centerId], references:[id])
+  customer String
+  phone String
+  issued String
+  originalDue String
+  deposit Int
+  method String
+  actorId String
+  staff String
+  createdAt DateTime @default(now())
+  version Int @default(0)
+  items SampleLoanItem[]
+  events SampleLoanEvent[]
+  @@index([centerId, issued])
+}
+
+model SampleLoanItem {
+  copyId Int?
+  copyCode String?
+  copy LibraryCopy? @relation(fields: [copyId], references: [id], onDelete: Restrict)
+  @@index([copyId])
+  id Int @id @default(autoincrement())
+  loanId Int
+  loan SampleLoan @relation(fields:[loanId], references:[id])
+  name String
+  // Salon and normalized copy label. NULL releases the copy on return.
+  activeKey String? @unique
+  returnedAtVersion Int?
+  @@index([loanId])
+}
+
+model SampleLoanEvent {
+  loanId Int
+  loan SampleLoan @relation(fields:[loanId], references:[id])
+  version Int
+  day String
+  actorId String
+  staff String
+  createdAt DateTime @default(now())
+  newDue String?
+  refund Int @default(0)
+  method String?
+  @@id([loanId,version])
+}
+
+model LibraryCollection {
+  id Int @id @default(autoincrement())
+  name String
+  brand String @default("")
+  aliases String @default("")
+  tags String @default("")
+  searchText String @default("")
+  archived Boolean @default(false)
+  pul String @default("unknown")
+  jag String @default("unknown")
+  pulVerified Boolean @default(false)
+  jagVerified Boolean @default(false)
+  webHint String @default("")
+  menuHint String @default("")
+  review String @default("")
+  sourceKey String? @unique
+  webStatus String @default("")
+  shopData String @default("")
+  editorial String @default("")
+  updatedAt DateTime @updatedAt
+  copies LibraryCopy[]
+  sources LibrarySource[]
+}
+
+model LibraryCopy {
+  id Int @id @default(autoincrement())
+  code String @unique
+  centerId String
+  status String @default("pending")
+  collectionId Int
+  collection LibraryCollection @relation(fields:[collectionId], references:[id], onDelete:Restrict)
+  items SampleLoanItem[]
+  @@index([collectionId])
+  @@index([centerId,status])
+}
+
+model LibraryCenter {
+  id String @id
+  enabled Boolean @default(false)
+}
+
+model LibrarySource {
+  id Int @id @default(autoincrement())
+  key String @unique
+  batch String
+  sheet String
+  row Int
+  raw String
+  reason String @default("")
+  collectionId Int?
+  collection LibraryCollection? @relation(fields:[collectionId],references:[id],onDelete:Restrict)
+  @@index([collectionId])
+}
+
+model LibraryAudit {
+  id Int @id @default(autoincrement())
+  actorId String
+  action String
+  detail String
+  createdAt DateTime @default(now())
+}
+
+model LibrarySync {
+  id String @id
+  data String @default("")
+  updatedAt DateTime @updatedAt
+}
+
+model LibraryRequest {
+  id Int @id @default(autoincrement())
+  centerId String
+  name String
+  closed Boolean @default(false)
+  createdAt DateTime @default(now())
 }

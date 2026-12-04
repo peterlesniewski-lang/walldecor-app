@@ -1,0 +1,349 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { saveLoan } from '@/app/(dashboard)/wyp/actions'
+import { CopyPicker } from './picker'
+import {
+  registerLabel,
+  type LoanCopy,
+  defaultDue,
+  methods,
+  money,
+  numberOf,
+  salons,
+  snapshot,
+  type Loan,
+} from '@/lib/loans/model'
+import css from './loans.module.css'
+
+export type Edit = { kind: 'issue' } | { kind: 'deadline' | 'return'; loan: Loan }
+export function Editor({
+  edit,
+  day,
+  staff,
+  center,
+  suggestions,
+  copies,
+  enabled,
+  requested,
+  refresh,
+  close,
+  saved,
+}: {
+  edit: Edit
+  day: string
+  staff: string
+  center: string
+  suggestions: string[]
+  copies: LoanCopy[]
+  enabled: string[]
+  requested?: number
+  refresh: () => void
+  close: () => void
+  saved: (loan: Loan, print: boolean) => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [issued, setIssued] = useState(day),
+    [custom, setCustom] = useState<string | null>(null)
+  const [books, setBooks] = useState(['']),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false)
+  const [salon, setSalon] = useState(center)
+  const linked = enabled.includes(salon)
+  const [selected, setSelected] = useState(() => copies.filter((c) => c.id === requested && !c.busy))
+  const local = copies.filter((c) => c.centerId === salon)
+  const unavailable = selected.some((copy) => !local.some((c) => c.id === copy.id && !c.busy))
+  const [refund, setRefund] = useState('0')
+  const r = edit.kind === 'issue' ? null : edit.loan,
+    s = r && snapshot(r)
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const f = new FormData(event.currentTarget),
+      get = (k: string) => String(f.get(k) ?? '').trim()
+    const method = get('method') || null
+    const input = !r
+      ? {
+          kind: 'issue',
+          centerId: salon,
+          customer: get('customer'),
+          phone: get('phone'),
+          issued,
+          due: get('due'),
+          items: linked ? selected.map((copy) => copy.id) : books.map((b) => b.trim()).filter(Boolean),
+          deposit: Math.round(Number(get('deposit')) * 100),
+          method,
+        }
+      : {
+          kind: edit.kind,
+          id: r.id,
+          version: r.version,
+          ...(edit.kind === 'deadline'
+            ? { due: get('due') }
+            : {
+                day: get('day'),
+                items: f.getAll('item').map(Number),
+                refund: Math.round(Number(refund) * 100),
+                method,
+              }),
+        }
+    const print = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'print'
+    setBusy(true)
+    setError('')
+    try {
+      const result = await saveLoan(input)
+      if (result.loan) saved(result.loan, print)
+      else {
+        setError(result.error)
+        refresh()
+      }
+    } catch {
+      setError('Nie można potwierdzić zapisu. Sprawdź połączenie i odśwież rejestr przed kolejną próbą.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const payment = (
+    <label>
+      {r ? 'Forma zwrotu' : 'Forma wpłaty'}
+      <select name="method" required={!r || Number(refund) > 0}>
+        <option value="">Wybierz</option>
+        {methods.map((m) => (
+          <option key={m}>{m}</option>
+        ))}
+      </select>
+    </label>
+  )
+  return (
+    <dialog
+      ref={ref}
+      className={css.editor}
+      aria-labelledby="loan-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!busy) close()
+      }}
+    >
+      <form onSubmit={submit}>
+        <small>WallDecor · {staff}</small>
+        <h2 id="loan-title">
+          {!r
+            ? 'Nowe wypożyczenie'
+            : edit.kind === 'deadline'
+              ? 'Zmień termin'
+              : s?.remaining.length
+                ? 'Przyjmij zwrot'
+                : 'Rozlicz kaucję'}
+        </h2>
+        <fieldset disabled={busy}>
+          {r && s ? (
+            <>
+              <p>
+                {r.customer} · {numberOf(r)} · {salons[r.centerId]}
+              </p>
+              {edit.kind === 'deadline' ? (
+                <label>
+                  Nowy termin zwrotu
+                  <input required type="date" name="due" min={r.issued} defaultValue={s.due} />
+                </label>
+              ) : (
+                <>
+                  {!!s.remaining.length && <p>Zaznacz tylko oddane wzorniki.</p>}
+                  {s.remaining.map((i) => (
+                    <label className={css.check} key={i.id}>
+                      <input type="checkbox" name="item" value={i.id} />
+                      {registerLabel(i)}
+                    </label>
+                  ))}
+                  <label>
+                    Data zwrotu
+                    <input
+                      type="date"
+                      name="day"
+                      required
+                      defaultValue={day}
+                      max={day}
+                      min={r.events.filter((e) => !e.newDue).at(-1)?.day ?? r.issued}
+                    />
+                  </label>
+                  {s.balance > 0 && (
+                    <>
+                      <p>
+                        Do oddania klientowi <b>{money(s.balance)}</b>
+                      </p>
+                      <div className={css.pair}>
+                        <label>
+                          Zwrócono (zł)
+                          <input
+                            type="number"
+                            required
+                            min="0"
+                            max={s.balance / 100}
+                            step=".01"
+                            value={refund}
+                            onChange={(e) => setRefund(e.target.value)}
+                          />
+                        </label>
+                        {payment}
+                      </div>
+                      <button
+                        type="button"
+                        className={css.link}
+                        onClick={() => setRefund(String(s.balance / 100))}
+                      >
+                        Wpisz całe saldo
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              {center ? (
+                <p>Salon · {salons[center]}</p>
+              ) : (
+                <label>
+                  Salon
+                  <select
+                    required
+                    name="center"
+                    value={salon}
+                    onChange={(e) => {
+                      setSalon(e.target.value)
+                      setSelected([])
+                    }}
+                  >
+                    <option value="">Wybierz salon</option>
+                    {Object.entries(salons).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className={css.pair}>
+                <label>
+                  Imię i nazwisko
+                  <input name="customer" required maxLength={150} />
+                </label>
+                <label>
+                  Telefon
+                  <input name="phone" type="tel" required maxLength={30} />
+                </label>
+                <label>
+                  Data wydania
+                  <input
+                    type="date"
+                    required
+                    max={day}
+                    value={issued}
+                    onChange={(e) => setIssued(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Termin zwrotu
+                  <input
+                    type="date"
+                    required
+                    name="due"
+                    min={issued}
+                    value={custom ?? defaultDue(issued)}
+                    onChange={(e) => setCustom(e.target.value)}
+                  />
+                </label>
+              </div>
+              <button className={css.link} type="button" onClick={() => setCustom(null)}>
+                Ustaw 3 dni od wydania
+              </button>
+              <p>
+                <b>Wzorniki i katalogi</b>
+              </p>
+              {requested !== undefined && !copies.some((c) => c.id === requested && !c.busy) && (
+                <p role="alert">Wskazany egzemplarz jest niedostępny. Sprawdź salon i wybierz inną sztukę.</p>
+              )}
+              {!salon ? (
+                <p>Najpierw wybierz salon.</p>
+              ) : linked ? (
+                <CopyPicker
+                  key={salon}
+                  copies={local}
+                  selected={selected}
+                  setSelected={setSelected}
+                  refresh={refresh}
+                />
+              ) : (
+                <>
+                  <small>Przy kilku egzemplarzach dopisz numer do nazwy.</small>
+                  <datalist id="copies">
+                    {suggestions.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                  {books.map((b, i) => (
+                    <div className={css.line} key={i}>
+                      <input
+                        aria-label={'Wzornik ' + (i + 1)}
+                        list="copies"
+                        placeholder="Producent i kolekcja"
+                        required={books.length === 1}
+                        maxLength={150}
+                        value={b}
+                        onChange={(e) => setBooks(books.map((v, j) => (i === j ? e.target.value : v)))}
+                      />
+                      {books.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={'Usuń wzornik ' + (i + 1)}
+                          onClick={() => setBooks(books.filter((_, j) => j !== i))}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className={css.link}
+                    disabled={books.length >= 100}
+                    onClick={() => setBooks([...books, ''])}
+                  >
+                    ＋ Dodaj wzornik
+                  </button>
+                </>
+              )}
+              <div className={css.pair}>
+                <label>
+                  Kaucja zwrotna (zł)
+                  <input name="deposit" type="number" min=".01" step=".01" required />
+                </label>
+                {payment}
+              </div>
+            </>
+          )}
+          {edit.kind !== 'deadline' && (
+            <small>Wpis dotyczy rejestru wypożyczeń. Operację w kasie salonu zapisz osobno.</small>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div className={css.actions}>
+            <button
+              disabled={!r && linked && (!selected.length || unavailable)}
+              className={css.primary}
+              value="print"
+            >
+              Zapisz i drukuj
+            </button>
+            <button disabled={!r && linked && (!selected.length || unavailable)}>Zapisz</button>
+            <button type="button" onClick={close}>
+              Anuluj
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+  )
+}

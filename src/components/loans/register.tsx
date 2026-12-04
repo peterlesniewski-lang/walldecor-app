@@ -1,0 +1,295 @@
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { useRouter } from 'next/navigation'
+import { BookOpen, Plus, Printer } from 'lucide-react'
+import {
+  date,
+  labels,
+  registerLabel,
+  type LoanCopy,
+  money,
+  normalize,
+  numberOf,
+  salons,
+  snapshot,
+  status,
+  type Loan,
+} from '@/lib/loans/model'
+import { Editor, type Edit } from './editor'
+import { Receipt } from './receipt'
+import css from './loans.module.css'
+
+const tabs = {
+  active: 'Otwarte',
+  late: 'Po terminie',
+  due: 'Na dziś',
+  money: 'Do rozliczenia',
+  done: 'Archiwum',
+}
+export function LoanRegister({
+  loans,
+  enabled,
+  copies,
+  requested,
+  centerId,
+  staff,
+  day,
+}: {
+  enabled: string[]
+  copies: LoanCopy[]
+  requested?: number
+  loans: Loan[]
+  centerId: string | null
+  staff: string
+  day: string
+}) {
+  const router = useRouter()
+  const initial = copies.find((c) => c.id === requested)
+  const [query, setQuery] = useState(''),
+    [center, setCenter] = useState(centerId ?? initial?.centerId ?? ''),
+    [tab, setTab] = useState('active')
+  const [id, setId] = useState<number>(),
+    [edit, setEdit] = useState<Edit | null>(requested === undefined ? null : { kind: 'issue' })
+  const [print, setPrint] = useState<{ loan: Loan; version: number } | null>(null)
+  const detail = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const clear = () => setPrint(null)
+    window.addEventListener('afterprint', clear)
+    return () => window.removeEventListener('afterprint', clear)
+  }, [])
+  useEffect(() => {
+    const refresh = () => router.refresh()
+    const timer = edit ? undefined : setInterval(refresh, 60000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [edit, router])
+  function display(loan: Loan, version: number) {
+    flushSync(() => setPrint({ loan, version }))
+    window.print()
+  }
+  function select(id: number) {
+    setId(id)
+    if (window.matchMedia('(max-width: 1200px)').matches)
+      requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'start' }))
+  }
+  function close() {
+    setEdit(null)
+    if (requested !== undefined) router.replace('/wyp', { scroll: false })
+  }
+  function saved(loan: Loan, printNow: boolean) {
+    close()
+    setQuery('')
+    setTab(status(loan, day) === 'done' ? 'done' : 'active')
+    select(loan.id)
+    if (printNow) display(loan, loan.version)
+  }
+  const needle = normalize(query.replaceAll('/', ''))
+  const matches = loans.filter(
+    (r) =>
+      (!center || center === r.centerId) &&
+      [numberOf(r), r.customer, r.phone, ...r.items.map(registerLabel)].some((v) =>
+        normalize(v.replaceAll('/', '')).includes(needle),
+      ),
+  )
+  const byTab = (t: string) =>
+    matches.filter((r) => (t === 'active' ? status(r, day) !== 'done' : status(r, day) === t))
+  const rows = byTab(tab).sort((a, b) =>
+    tab === 'done'
+      ? +b.events.at(-1)!.createdAt - +a.events.at(-1)!.createdAt
+      : snapshot(a).due.localeCompare(snapshot(b).due),
+  )
+  const r = rows.find((x) => x.id === id) ?? rows[0],
+    s = r && snapshot(r)
+  const badge = (x: Loan) => <strong className={css[status(x, day)]}>● {labels[status(x, day)]}</strong>
+  return (
+    <section className={css.root}>
+      <small>OPERACJE　 /　 {date(day)}</small>
+      <div className={css.line}>
+        <h1>Wypożyczenia wzorników</h1>
+        <button className={css.primary} onClick={() => setEdit({ kind: 'issue' })}>
+          <Plus size={18} />
+          Nowe wypożyczenie
+        </button>
+      </div>
+      <div className={css.layout}>
+        <section>
+          <nav aria-label="Stan wypożyczeń">
+            {Object.entries(tabs).map(([t, title]) => (
+              <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                {title}　{byTab(t).length}
+              </button>
+            ))}
+          </nav>
+          <div className={css.tools}>
+            <input
+              type="search"
+              aria-label="Szukaj wypożyczenia"
+              placeholder="Klient, telefon, wzornik lub numer…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {!centerId && (
+              <select aria-label="Filtr salonu" value={center} onChange={(e) => setCenter(e.target.value)}>
+                <option value="">Oba salony</option>
+                {Object.entries(salons).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          {!rows.length && <p>Brak wypożyczeń w tym widoku.</p>}
+          {rows.map((x) => {
+            const state = snapshot(x)
+            return (
+              <button
+                key={x.id}
+                className={css.entry}
+                aria-current={r.id === x.id}
+                onClick={() => select(x.id)}
+              >
+                <span>
+                  <b>{x.customer}</b>
+                  <small>
+                    {salons[x.centerId]} · {numberOf(x)}
+                  </small>
+                </span>
+                <span>
+                  {registerLabel(state.remaining[0] ?? x.items[0])}
+                  {x.items.length > 1 && ' +' + (x.items.length - 1)}
+                  <small>
+                    U klienta {state.remaining.length} z {x.items.length}
+                  </small>
+                </span>
+                <span>
+                  {badge(x)}
+                  <small>
+                    {state.remaining.length
+                      ? date(state.due)
+                      : state.balance
+                        ? money(state.balance)
+                        : date(state.event!.day)}
+                  </small>
+                </span>
+              </button>
+            )
+          })}
+        </section>
+        <aside ref={detail} className={css.detail}>
+          {r && s ? (
+            <>
+              <div className={css.line}>
+                <small>
+                  {numberOf(r)} · {salons[r.centerId]}
+                </small>
+                {badge(r)}
+              </div>
+              <h2>{r.customer}</h2>
+              <a href={'tel:' + r.phone.replace(/[^+0-9]/g, '')}>{r.phone}</a>
+              <div className={css.block}>
+                <small>
+                  Wydano {date(r.issued)} · {r.staff}
+                </small>
+                <div className={css.line}>
+                  <b>Zwrot do {date(s.due)}</b>
+                  {!!s.remaining.length && (
+                    <button className={css.link} onClick={() => setEdit({ kind: 'deadline', loan: r })}>
+                      Zmień termin
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className={css.block}>
+                <b>
+                  U klienta · {s.remaining.length} z {r.items.length}
+                </b>
+                {r.items.map((i) => (
+                  <div key={i.id} className={css.line}>
+                    <span>
+                      <BookOpen size={16} />
+                      {registerLabel(i)}
+                    </span>
+                    <small>
+                      {i.returnedAtVersion
+                        ? 'Oddano ' + date(r.events[i.returnedAtVersion - 1].day)
+                        : 'U klienta'}
+                    </small>
+                  </div>
+                ))}
+              </div>
+              <div className={css.block}>
+                <small>
+                  Kaucja zwrotna · {money(r.deposit)} · {r.method}
+                </small>
+                <b>Do oddania klientowi　{money(s.balance)}</b>
+              </div>
+              <div className={css.actions}>
+                {status(r, day) !== 'done' && (
+                  <button className={css.primary} onClick={() => setEdit({ kind: 'return', loan: r })}>
+                    {s.remaining.length ? 'Przyjmij zwrot' : 'Rozlicz kaucję'}
+                  </button>
+                )}
+                <button onClick={() => display(r, 0)}>
+                  <Printer size={16} />
+                  Drukuj wydanie
+                </button>
+              </div>
+              {r.events.map((e) => (
+                <div key={e.version} className={css.block}>
+                  <small>
+                    {date(e.day)} · {e.staff}
+                  </small>
+                  {e.newDue ? (
+                    <p>Nowy termin · {date(e.newDue)}</p>
+                  ) : (
+                    <>
+                      {snapshot(r, e.version).returned.map(registerLabel).join(', ')}
+                      <p>
+                        Zwrot kaucji · {money(e.refund)} {e.method}
+                      </p>
+                    </>
+                  )}
+                  <button className={css.link} onClick={() => display(r, e.version)}>
+                    Drukuj potwierdzenie nr {e.version}
+                  </button>
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              <h2>Rejestr salonu</h2>
+              <p>Po wybraniu wypożyczenia zobaczysz tutaj wzorniki, saldo kaucji i dokumenty do wydruku.</p>
+            </>
+          )}
+        </aside>
+      </div>
+      {edit && (
+        <Editor
+          edit={edit}
+          staff={staff}
+          center={center}
+          day={day}
+          suggestions={[
+            ...new Set(
+              loans
+                .filter((x) => !center || x.centerId === center)
+                .flatMap((x) => x.items.map((i) => i.name)),
+            ),
+          ].sort()}
+          close={close}
+          enabled={enabled}
+          copies={copies}
+          requested={requested}
+          refresh={() => router.refresh()}
+          saved={saved}
+        />
+      )}
+      {print && createPortal(<Receipt {...print} />, document.body)}
+    </section>
+  )
+}
