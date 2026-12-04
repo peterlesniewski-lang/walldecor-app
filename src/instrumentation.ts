@@ -7,7 +7,7 @@ export async function register() {
   // KSEF_AUTO_SYNC=on enables it in development.
   const mode = process.env.KSEF_AUTO_SYNC
   const ksef = !(mode === 'off' || (process.env.NODE_ENV !== 'production' && mode !== 'on'))
-  // The Subiekt bridge read is opt-in everywhere: only SUBIEKT_BRIDGE_AUTO_SYNC=on starts it.
+  // The Subiekt read (09:00 and 20:00, saved as revenue) is opt-in everywhere: only SUBIEKT_BRIDGE_AUTO_SYNC=on starts it.
   const subiekt = process.env.SUBIEKT_BRIDGE_AUTO_SYNC === 'on'
   // Payroll automat: runs in production unless PAYROLL_AUTO_CARRYOVER=off, elsewhere only with =on.
   // Even when the schedule runs, the carry-over and the daily change notice wait until an ADMIN enables

@@ -50,6 +50,10 @@ _Avoid_: pracownik B2B, współpracownik
 Przychód netto jednego salonu za miesiąc. Pochodzi z odczytu Subiekta GT, gdy zapisana sprzedaż brutto salonu zgadza się z tym odczytem co do grosza w każdym kanale; w przeciwnym razie z netto wpisanego ręcznie dla dokładnie tej kwoty brutto. Nigdy nie jest wyliczana z brutto stawką VAT.
 _Avoid_: obrót netto, podstawa netto (w rozmowie z właścicielem)
 
+**Automat przychodów**:
+Przebieg o 9:00 i 20:00, który pobiera sprzedaż z Subiekta GT i zapisuje ją jako przychody obu salonów. Bieżący i poprzedni miesiąc zawsze idą za Subiektem; starszy tylko wtedy, gdy jego kwoty pochodziły z Subiekta. Kwot wpisanych ręcznie w starszych miesiącach nie zmienia. „Odczytaj teraz” tylko pobiera dane i nie jest przebiegiem automatu.
+_Avoid_: synchronizacja, import sprzedaży
+
 **Kanał przychodu**:
 Część sprzedaży salonu: Sprzedaż towaru (`SALON`) albo Montaż (`MONTAZ`). Sprzedaż internetowa jest fakturowana w Subiekcie z magazynu Puławskiej i należy do Sprzedaży towaru Puławskiej — osobny kanał Ecommerce jest wygaszony.
 _Avoid_: ecommerce jako osobny kanał

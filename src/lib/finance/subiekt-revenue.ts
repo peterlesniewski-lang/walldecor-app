@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { PrismaClient, SubiektRevenueSnapshot } from '@/generated/prisma'
+import type { Prisma, PrismaClient, SubiektRevenueSnapshot } from '@/generated/prisma'
 import { upsertRevenueEntry } from '@/lib/finance/revenue-store'
 import {
   COST_CENTER_CHANNELS, REVENUE_CHANNELS, RevenueEntrySchema, revenueWarsawToday, type RevenueChannel,
@@ -11,9 +11,10 @@ import {
 
 /**
  * Monthly gross sales read from the Subiekt GT bridge, stored per warehouse ×
- * kind and shown next to manually entered Revenue. Revenue changes only when an
- * ADMIN applies a snapshot cell. Date basis is the document issue date (plan
- * decision 6c); the bridge already applies FS + KFS + PA − ZW (decision 7).
+ * kind and shown next to the saved Revenue. Revenue changes when an ADMIN applies
+ * a snapshot cell or in the scheduled run (subiekt-auto-apply.ts); "Odczytaj teraz"
+ * alone never changes it. Date basis is the document issue date (plan decision
+ * 6c); the bridge already applies FS + KFS + PA − ZW (decision 7).
  */
 
 /** INT (online) sales belong to Puławska; the separate ECOMMERCE channel is retired (see COST_CENTER_CHANNELS). */
@@ -117,6 +118,11 @@ export interface RefreshOptions {
   env?: Record<string, string | undefined>
   now?: Date
   fetchImpl?: FetchLike
+  /**
+   * Runs in the transaction that stores the reading, with the rows stored before it. Not called when
+   * the warehouse map has errors: such a reading may miss a salon's sales.
+   */
+  afterStore?: (tx: Prisma.TransactionClient, previous: SubiektRevenueSnapshot[]) => Promise<void>
 }
 
 export type RefreshResult =
@@ -161,7 +167,7 @@ export async function refreshSubiektRevenue(db: SnapshotDb, options: RefreshOpti
     })
 
   await db.$transaction(async (tx) => {
-    const existing = await tx.subiektRevenueSnapshot.findMany({ select: { id: true, year: true, month: true, warehouseSymbol: true, kind: true } })
+    const existing = await tx.subiektRevenueSnapshot.findMany()
     const incomingKeys = new Set(incoming.map((row) => `${row.year}-${row.month}-${row.warehouseSymbol}-${row.kind}`))
     const stale = existing
       .filter((row) => { const index = monthIndex(row.year, row.month); return index >= window.fromIndex && index <= window.toIndex })
@@ -179,6 +185,7 @@ export async function refreshSubiektRevenue(db: SnapshotDb, options: RefreshOpti
     for (const [key, value] of Object.entries({ [SUBIEKT_BRIDGE_KEYS.lastFetchAt]: now.toISOString(), [SUBIEKT_BRIDGE_KEYS.lastError]: '', [SUBIEKT_BRIDGE_KEYS.lastErrorAt]: '' })) {
       await tx.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } })
     }
+    if (options.afterStore && problems.length === 0) await options.afterStore(tx, existing)
   })
 
   return { ok: true, fetchedAt: now.toISOString(), rows: incoming.length, unmappedWarehouses: [...unmapped].sort(), mapProblems: problems }
@@ -211,6 +218,8 @@ export interface SubiektRevenueView {
   mapProblems: string[]
   cells: SubiektRevenueCell[]
   unmapped: SubiektUnmappedRow[]
+  /** Scheduled read with automatic saving; slot and message describe its last run. */
+  autoSync: { enabled: boolean; slot: string | null; status: 'OK' | 'ERROR' | null; message: string | null }
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100
@@ -247,9 +256,10 @@ export async function getSubiektRevenueView(db: SnapshotDb, year: number, costCe
   const { problems } = parseWarehouseMap(env.SUBIEKT_BRIDGE_WAREHOUSE_MAP)
   const [rows, settings] = await Promise.all([
     db.subiektRevenueSnapshot.findMany({ where: { year } }),
-    db.appSetting.findMany({ where: { key: { in: [SUBIEKT_BRIDGE_KEYS.lastFetchAt, SUBIEKT_BRIDGE_KEYS.lastError, SUBIEKT_BRIDGE_KEYS.lastErrorAt] } } }),
+    db.appSetting.findMany({ where: { key: { in: Object.values(SUBIEKT_BRIDGE_KEYS) } } }),
   ])
   const setting = (key: string) => settings.find((row) => row.key === key)?.value || null
+  const autoStatus = setting(SUBIEKT_BRIDGE_KEYS.autoSyncStatus)
   const aggregated = aggregateSnapshots(rows)
   const scoped = costCenterId === 'GLOBAL' ? aggregated.cells : aggregated.cells.filter((cell) => cell.costCenterId === costCenterId)
   return {
@@ -260,6 +270,12 @@ export async function getSubiektRevenueView(db: SnapshotDb, year: number, costCe
     mapProblems: problems,
     cells: scoped,
     unmapped: aggregated.unmapped,
+    autoSync: {
+      enabled: env.SUBIEKT_BRIDGE_AUTO_SYNC === 'on',
+      slot: setting(SUBIEKT_BRIDGE_KEYS.autoSyncSlot),
+      status: autoStatus === 'OK' || autoStatus === 'ERROR' ? autoStatus : null,
+      message: setting(SUBIEKT_BRIDGE_KEYS.autoSyncMessage),
+    },
   }
 }
 

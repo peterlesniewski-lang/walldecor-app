@@ -1,19 +1,23 @@
 import type { PrismaClient } from '@/generated/prisma'
+import { applySubiektReading, describeSubiektAutoApply, type SubiektAutoApplyEntry } from '@/lib/finance/subiekt-auto-apply'
 import { SUBIEKT_BRIDGE_KEYS, refreshSubiektRevenue } from '@/lib/finance/subiekt-revenue'
 import { SUBIEKT_PURCHASE_KEYS, importSubiektForeignPurchases } from '@/lib/finance/subiekt-purchases'
 
 /**
- * Daily read of Subiekt sales at 07:30 Europe/Warsaw, in the server process
- * (same pattern as ksef-auto-sync.ts): one run per daily slot, a missed slot is
+ * Read of Subiekt sales at 09:00 and 20:00 Europe/Warsaw, in the server process
+ * (same pattern as ksef-auto-sync.ts): one run per slot, a missed slot is
  * caught up after a restart, the slot is claimed before the network call.
  * Enabled only with SUBIEKT_BRIDGE_AUTO_SYNC=on (master switch of the scheduler).
  *
- * The same slot also imports foreign (EU) purchase invoices from Subiekt, but only when
+ * The run also saves the reading as revenue of both salons, in the same transaction;
+ * which months it may write is decided in subiekt-auto-apply.ts.
+ *
+ * Each slot also imports foreign (EU) purchase invoices from Subiekt, but only when
  * SUBIEKT_PURCHASES_AUTO_IMPORT=on and SUBIEKT_PURCHASES_IMPORT_FROM is set (the import itself
  * reports "not configured" without it). The import is independent of the sales read: its outcome
  * never changes the sales status and it runs even when the sales read failed.
  */
-export const SUBIEKT_AUTO_SYNC_TIME = { hour: 7, minute: 30 } as const
+export const SUBIEKT_AUTO_SYNC_TIMES = [{ hour: 9, minute: 0 }, { hour: 20, minute: 0 }] as const
 export const SUBIEKT_AUTO_SYNC_TIME_ZONE = 'Europe/Warsaw'
 const CHECK_INTERVAL_MS = 5 * 60 * 1000
 const FIRST_CHECK_DELAY_MS = 60 * 1000
@@ -30,13 +34,21 @@ function localParts(now: Date) {
   return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) }
 }
 
-/** Date (Warsaw) of the most recent 07:30 slot at or before `now`; before 07:30 it is yesterday's slot. */
-export function latestDueSubiektSlot(now: Date, time: { hour: number; minute: number } = SUBIEKT_AUTO_SYNC_TIME): string {
+type SlotTime = { hour: number; minute: number }
+const slotKey = (date: string, time: SlotTime) => `${date}T${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}`
+
+/**
+ * The most recent slot at or before `now` as a sortable `YYYY-MM-DDTHH:MM` key in Warsaw time;
+ * before the first slot of the day it is the last slot of the previous day.
+ */
+export function latestDueSubiektSlot(now: Date, times: readonly SlotTime[] = SUBIEKT_AUTO_SYNC_TIMES): string {
   const local = localParts(now)
-  if (local.minutes >= time.hour * 60 + time.minute) return local.date
+  const sorted = [...times].sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute))
+  const dueToday = sorted.filter((time) => time.hour * 60 + time.minute <= local.minutes).at(-1)
+  if (dueToday) return slotKey(local.date, dueToday)
   const previous = new Date(`${local.date}T00:00:00.000Z`)
   previous.setUTCDate(previous.getUTCDate() - 1)
-  return previous.toISOString().slice(0, 10)
+  return slotKey(previous.toISOString().slice(0, 10), sorted[sorted.length - 1])
 }
 
 export const isSubiektSlotPending = (slot: string, lastSlot: string | null | undefined) => !lastSlot || slot > lastSlot
@@ -62,7 +74,7 @@ export interface SubiektAutoSyncDeps {
 const NO_ADMIN_MESSAGE = 'Błąd: Brak aktywnego administratora do automatycznego importu faktur UE.'
 const IMPORT_THROWN_MESSAGE = 'Błąd: Automatyczny import faktur UE przerwany błędem aplikacji.'
 
-/** Daily EU purchases import; never throws and never touches the sales status. */
+/** EU purchases import of the slot; never throws and never touches the sales status. */
 async function runScheduledPurchasesImport(db: AutoSyncDb, now: Date, deps: SubiektAutoSyncDeps) {
   if (process.env.SUBIEKT_PURCHASES_AUTO_IMPORT !== 'on') return
   const log = deps.log ?? console
@@ -94,16 +106,25 @@ export async function runScheduledSubiektSync(db: AutoSyncDb, now: Date = new Da
   if (!isSubiektSlotPending(slot, previousSlot)) return { ran: false, reason: 'NOT_DUE' }
   // Claim the slot before the network call so a long run is not started twice; a bridge
   // failure is a normal ERROR outcome for the slot. A thrown error (database busy, transaction
-  // timeout) releases the slot so the next tick retries instead of losing the day.
+  // timeout) releases the slot so the next tick retries instead of losing the run.
   await writeSettings(db, { [SUBIEKT_BRIDGE_KEYS.autoSyncSlot]: slot })
   let status: 'OK' | 'ERROR'
   let message: string
   try {
-    const result = await refreshSubiektRevenue(db, { now })
-    status = result.ok ? 'OK' : 'ERROR'
-    message = result.ok
-      ? `Odczytano ${result.rows} wierszy z Subiekta${result.unmappedWarehouses.length ? `; nieprzypisane magazyny: ${result.unmappedWarehouses.join(', ')}` : ''}.`
-      : result.error
+    let applied: SubiektAutoApplyEntry[] = []
+    const result = await refreshSubiektRevenue(db, {
+      now,
+      afterStore: async (tx, previous) => { applied = await applySubiektReading(tx, previous, now) },
+    })
+    // Rounding rows (INNE) occur in every reading and are listed on the revenue page; only a missing warehouse is news.
+    const unmapped = result.ok ? result.unmappedWarehouses.filter((warehouse) => !warehouse.endsWith('(rodzaj INNE)')) : []
+    // A reading with a broken warehouse map is stored but not saved as revenue.
+    status = result.ok && result.mapProblems.length === 0 ? 'OK' : 'ERROR'
+    message = !result.ok
+      ? result.error
+      : result.mapProblems.length > 0
+        ? `Odczytano ${result.rows} wierszy z Subiekta, ale przychodów nie zapisano — błąd mapy magazynów: ${result.mapProblems.join('; ')}.`
+        : `Odczytano ${result.rows} wierszy z Subiekta; ${describeSubiektAutoApply(applied)}${unmapped.length ? `; nieprzypisane magazyny: ${unmapped.join(', ')}` : ''}.`
   } catch {
     status = 'ERROR'
     message = THROWN_MESSAGE
