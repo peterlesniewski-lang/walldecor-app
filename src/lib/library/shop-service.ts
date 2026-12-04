@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@/generated/prisma'
-import { configured, menu, products, publicCard, ShopError, type NodeInfo } from './shop-api'
+import { configured, menu, products, publicCard, ShopError, StoreLimit, type NodeInfo } from './shop-api'
 import { applyRules, validatedRules, derive, readShop, suggestions, type Mapping } from './shop-model'
 
 const week = 7 * 86400000,
@@ -147,9 +147,17 @@ async function refresh(
   if (selected.nodes.some((id) => !tree.some((n) => n.id === id)))
     throw new ShopError('Powiązany węzeł zniknął z polskiego menu. Sprawdź przypisanie.')
   const list = await products(selected.nodes)
+  let warning = ''
   for (const p of list) {
     if (p.visibility === 'hidden' || selected.exclude.includes(p.id)) continue
-    p.url = await publicCard(p.id)
+    try {
+      p.url = await publicCard(p.id)
+    } catch (e) {
+      // Keep an existing snapshot intact. A first import can still expose products and tag evidence.
+      if (!(e instanceof StoreLimit) || readShop(row.shopData).checked) throw e
+      warning = e.message + ' Pobrano produkty i tagi. Widoczność części kart pozostaje nieustalona.'
+      break
+    }
     if (p.url) p.visibility = 'public'
   }
   await db.$transaction(async (tx) => {
@@ -159,9 +167,10 @@ async function refresh(
     if (target && current.updatedAt.toISOString() !== target.revision)
       throw new ShopError('Karta zmieniła się podczas odczytu. Ponów po odświeżeniu.')
     const previous = mapping(data)
-    Object.assign(data, selected, { products: list, checked: iso(), error: '' })
+    Object.assign(data, selected, { products: list, checked: iso(), error: warning })
     const automatic = applyRules(data, rules)
     const update = derive(data, current, tagging())
+    if (warning) update.webStatus = 'REVIEW'
     await tx.libraryCollection.update({ where: { id }, data: update })
     await audit(tx, by, 'shop.refresh', {
       id,
@@ -169,9 +178,11 @@ async function refresh(
       automatic,
       selected,
       count: list.length,
+      warning,
       status: update.webStatus,
     })
   })
+  if (warning) throw new StoreLimit(warning)
 }
 export async function sync(db: PrismaClient, token: string, by: string, target?: Target) {
   const timer = setInterval(() => void progress(db, token, {}).catch(() => {}), 60000)

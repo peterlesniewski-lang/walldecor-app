@@ -35,3 +35,7 @@ Test `npm test -- __tests__/integration/library/shop.test.ts` korzysta z osobnej
 Publiczny odczyt 4 grudnia 2026 potwierdził przekierowanie produktu 46191 do polskiej karty Kailua i jej canonical. Na karcie 46199 występują „Styl wnętrza” z japandi, „Efekty specjalne” z imitacją plecionki i oba salony. Przed uruchomieniem harmonogramu wykonaj próbę z serwera aplikacji dedykowanym kluczem. Potwierdź menu 1146, stronicowanie, identyfikatory parametrów, warianty, widoczność i zgodność kodów z wydaniem. Takiej próby Admin API jeszcze nie wykonano.
 
 Wersja pilotażowa wymaga ręcznego przypięcia i oceny tagów. Nie agreguje wariantów w dominujący styl kolekcji, nie prowadzi globalnego słownika synonimów i nie wysyła materiałów do AI. Cofnięcie całej partii jednym przyciskiem pozostaje poza tym zakresem. Adresy niestandardowe i wspólny canonical wariantów wymagają ręcznego sprawdzenia. Brak indeksu całego asortymentu poza przypiętymi węzłami ogranicza wnioski o pełności oferty.
+
+### Limity sklepu
+
+Publiczne karty i przekierowania są sprawdzane pojedynczo, co najmniej dwie sekundy od rozpoczęcia poprzedniego żądania. Po HTTP 429 odczyt respektuje Retry-After i wydłuża przerwę. Przy trwałym limicie poprzedni odczyt pozostaje bez zmian. Przy pierwszym przypięciu można już ocenić pobrane produkty i tagi, a widoczność trafia do ponownej kontroli z ostrzeżeniem. Ponów odczyt po ustąpieniu limitu.
