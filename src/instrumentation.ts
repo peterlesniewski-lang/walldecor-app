@@ -15,7 +15,7 @@ export async function register() {
   const payroll = isPayrollSchedulerEnabledByEnv(process.env)
   const shop = process.env.LIBRARY_SHOP_SYNC === 'on' ||
     (process.env.NODE_ENV === 'production' && process.env.LIBRARY_SHOP_SYNC !== 'off' &&
-      !!process.env.LIBRARY_IDOSELL_DOMAIN && !!process.env.LIBRARY_IDOSELL_KEY)
+      (!!process.env.LIBRARY_STUDIO_TOKEN || (!!process.env.LIBRARY_IDOSELL_DOMAIN && !!process.env.LIBRARY_IDOSELL_KEY)))
   if (!ksef && !subiekt && !payroll && !shop) return
 
   const { prisma } = await import('@/lib/prisma')

@@ -184,6 +184,7 @@ export async function sync(db: PrismaClient, token: string, by: string, target?:
       await owned(tx, token)
       await write(tx, tree, nodes)
     })
+    console.info('[Biblioteka] Zapisano menu, liczba węzłów:', nodes.length)
     const allow = tagging() ? process.env.LIBRARY_SHOP_AUTO_RULES || '' : ''
     const rows =
       target && !allow
@@ -225,7 +226,9 @@ export async function sync(db: PrismaClient, token: string, by: string, target?:
       error: '',
       ...(target ? {} : { success: iso() }),
     })
+    console.info('[Biblioteka] Zakończono odczyt, liczba kolekcji:', processed)
   } catch (e) {
+    console.warn('[Biblioteka] Odczyt przerwany:', safeError(e))
     await progress(db, token, {
       token: undefined,
       error: safeError(e),

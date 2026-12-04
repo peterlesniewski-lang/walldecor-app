@@ -16,6 +16,7 @@ export type Product = {
   tags: string[]
 }
 export function configured() {
+  if (process.env.LIBRARY_STUDIO_TOKEN) return process.env.LIBRARY_STUDIO_TOKEN.length >= 32
   return !!(process.env.LIBRARY_IDOSELL_DOMAIN && process.env.LIBRARY_IDOSELL_KEY)
 }
 async function request(url: string, init: RequestInit = {}) {
@@ -35,7 +36,23 @@ async function request(url: string, init: RequestInit = {}) {
     await new Promise((resolve) => setTimeout(resolve, Math.max(wait || 0, 1000 * 2 ** i)))
   }
 }
-async function admin(path: string, params?: object): Promise<unknown> {
+type Search = { resultsPage: number; productMenuItems: { menuItemsIds: number[] }; [key: string]: unknown }
+function studioPage(params: Search) {
+  return { kind: 'products', page: params.resultsPage, nodes: params.productMenuItems.menuItemsIds }
+}
+async function admin(path: string, params?: Search): Promise<unknown> {
+  const token = process.env.LIBRARY_STUDIO_TOKEN
+  if (token) {
+    if (!configured()) throw new ShopError('Sprawdź konfigurację połączenia ze Studio.')
+    const query = params === undefined ? { kind: 'menu' } : studioPage(params)
+    const response = await request('https://pro.walldecor.pl/api/library/read', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(query),
+    })
+    if (!response.ok) throw new ShopError(`Odczyt ze Studio zwrócił HTTP ${response.status}.`)
+    return response.json()
+  }
   const host = process.env.LIBRARY_IDOSELL_DOMAIN || ''
   if (!configured() || !/^[a-z\d.-]+$/i.test(host))
     throw new ShopError('Uzupełnij domenę i klucz odczytowy IdoSell na serwerze.')
