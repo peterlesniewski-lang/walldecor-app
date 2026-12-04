@@ -19,8 +19,18 @@ export function configured() {
   if (process.env.LIBRARY_STUDIO_TOKEN) return process.env.LIBRARY_STUDIO_TOKEN.length >= 32
   return !!(process.env.LIBRARY_IDOSELL_DOMAIN && process.env.LIBRARY_IDOSELL_KEY)
 }
-async function request(url: string, init: RequestInit = {}) {
+export class StoreLimit extends ShopError {}
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+// The library holds one database lease across the whole run, including redirects.
+let nextCardRequest = 0
+async function request(url: string, init: RequestInit = {}, storefront = false) {
   for (let i = 0; ; i++) {
+    if (storefront) {
+      const pause = nextCardRequest - Date.now()
+      if (pause > 300000) throw new StoreLimit('Sklep ograniczył odczyt kart. Spróbuj później.')
+      if (pause > 0) await sleep(pause)
+      nextCardRequest = Date.now() + 2000
+    }
     const response = await fetch(url, {
       ...init,
       redirect: 'manual',
@@ -31,6 +41,11 @@ async function request(url: string, init: RequestInit = {}) {
     await response.body?.cancel()
     const retry = response.headers.get('retry-after')
     const wait = retry && !/^\d+$/.test(retry) ? Date.parse(retry) - Date.now() : Number(retry) * 1000
+    if (storefront && response.status === 429) {
+      nextCardRequest = Date.now() + Math.max(wait || 0, 60000 * 2 ** i)
+      if (i >= 2) throw new StoreLimit('Sklep ograniczył odczyt kart (HTTP 429). Spróbuj później.')
+      continue
+    }
     if (i >= 2 || wait > 60000)
       throw new ShopError(`Serwer sklepu zwrócił HTTP ${response.status}. Ponów później.`)
     await new Promise((resolve) => setTimeout(resolve, Math.max(wait || 0, 1000 * 2 ** i)))
@@ -218,7 +233,7 @@ export async function publicCard(id: number) {
   let url = new URL(`https://walldecor.pl/pl/products/produkt-${id}.html`)
   for (let i = 0; i < 5; i++) {
     if (url.origin !== 'https://walldecor.pl' || url.username || url.password) return ''
-    const res = await request(url.href)
+    const res = await request(url.href, {}, true)
     const next = res.headers.get('location')
     if (res.status >= 300 && res.status < 400 && next) {
       await res.body?.cancel()

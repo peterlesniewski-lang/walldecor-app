@@ -199,3 +199,52 @@ it('reads only the selected page through Studio and never falls back to the shop
     vi.stubEnv('LIBRARY_STUDIO_TOKEN', undefined)
   }
 })
+
+it('respects the storefront cooldown across retries and redirects', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(Date.now() + 3600000)
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'retry-after': '90' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: '/pl/products/produkt-101.html' } }))
+      .mockResolvedValueOnce(new Response(canonical))
+    vi.stubGlobal('fetch', fetcher)
+    const result = publicCard(101)
+    await vi.advanceTimersByTimeAsync(89999)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await result).toBe('https://walldecor.pl/pl/products/produkt-101.html')
+  } finally {
+    vi.useRealTimers()
+    vi.resetModules()
+  }
+})
+
+it('keeps first product evidence under a long limit and protects existing snapshots on retry', async () => {
+  vi.resetModules()
+  const service = await import('@/lib/library/shop-service')
+  await db.librarySync.deleteMany()
+  let productId = 101
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/menu/menu?'))
+      return Response.json({ result: [{ item_id: 7, lang_data: [{ lang_id: 'pol', name: 'Album' }] }] })
+    if (url.includes('/products/search')) return page([{ ...raw, productId }])
+    return new Response(null, { status: 429, headers: { 'retry-after': '600' } })
+  })
+  const row = await db.libraryCollection.create({ data: { name: 'Limited album' } })
+  const run = async () => {
+    const current = await db.libraryCollection.findUniqueOrThrow({ where: { id: row.id } })
+    await service.sync(db, (await service.claim(db, false, false))!, 'admin', {
+      id: row.id, revision: current.updatedAt.toISOString(), mapping: { nodes: [7], exclude: [], expected: [] },
+    })
+    return db.libraryCollection.findUniqueOrThrow({ where: { id: row.id } })
+  }
+  const first = await run()
+  expect(first.webStatus).toBe('REVIEW')
+  expect(readShop(first.shopData).error).toContain('Widoczność')
+  expect(readShop(first.shopData).products[0].id).toBe(101)
+  productId = 102
+  expect(readShop((await run()).shopData).products[0].id).toBe(101)
+})
