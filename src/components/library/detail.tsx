@@ -1,3 +1,4 @@
+import { parts } from '@/lib/library/names'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
@@ -91,6 +92,7 @@ export async function Detail({
     },
   })
   if (!r) notFound()
+  const label = parts(r.name, r.brand)
   const rev = { id, updatedAt: r.updatedAt }
   const shop = readShop(r.shopData)
   const vocabulary = admin
@@ -106,9 +108,9 @@ export async function Detail({
   return (
     <div key={r.id}>
       <p className={css.count}>
-        Karta {id} · {r.archived ? 'Archiwum' : r.brand || 'Wzornik'}
+        Karta {id} · {r.archived ? 'Archiwum' : label.brand || 'Producent do ustalenia'}
       </p>
-      <h2 className={css.title}>{r.name}</h2>
+      <h2 className={css.title}>{label.title}</h2>
       {r.review && <p role="alert">{r.review}</p>}
       <p>{[r.tags, ...shop.approved].filter(Boolean).join(' · ') || 'Bez tagów'}</p>
       {r.searchText && (
@@ -210,12 +212,12 @@ export async function Detail({
             <h2>Dane kolekcji</h2>
             <Form kind="edit" row={rev} button="Zapisz kartę">
               <label>
-                Pełna nazwa
-                <input name="name" required maxLength={150} defaultValue={r.name} />
+                Producent
+                <input name="brand" defaultValue={label.brand} />
               </label>
               <label>
-                Marka
-                <input name="brand" defaultValue={r.brand} />
+                Wzornik i wydanie
+                <input name="name" required maxLength={150} defaultValue={label.title} />
               </label>
               <label>
                 Inne nazwy po przecinku

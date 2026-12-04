@@ -181,3 +181,21 @@ it('requires opt-in, 100 unique human reviews and 95% exact agreement per rule, 
   data.manualOnly = [first.key]
   expect(applyRules(data, rules)).toHaveLength(0)
 })
+
+it('reads only the selected page through Studio and never falls back to the shop on error', async () => {
+  const token = 'x'.repeat(64)
+  vi.stubEnv('LIBRARY_STUDIO_TOKEN', token)
+  try {
+    const fetcher = vi.fn().mockResolvedValue(new Response('', { status: 401 }))
+    vi.stubGlobal('fetch', fetcher)
+    await expect(products([1146])).rejects.toThrow('Studio zwrócił HTTP 401')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    const [url, init] = fetcher.mock.calls[0]
+    expect(url).toBe('https://pro.walldecor.pl/api/library/read')
+    expect(init.redirect).toBe('manual')
+    expect(init.headers).toEqual({ Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' })
+    expect(JSON.parse(init.body)).toEqual({ kind: 'products', page: 0, nodes: [1146] })
+  } finally {
+    vi.stubEnv('LIBRARY_STUDIO_TOKEN', undefined)
+  }
+})

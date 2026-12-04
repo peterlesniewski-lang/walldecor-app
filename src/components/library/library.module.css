@@ -228,15 +228,15 @@
 .root th {
   background: #f2efe6;
 }
-.root td:first-child {
+.catalog td:nth-child(2) {
   width: 29%;
   min-width: 190px;
   font-size: 15px;
 }
-.root td:first-child a {
+.catalog td:nth-child(2) a {
   text-decoration: none;
 }
-.root td:first-child a:hover {
+.catalog td:nth-child(2) a:hover {
   text-decoration: underline;
 }
 .root tbody tr:hover {
@@ -271,4 +271,26 @@
   .root label input:not([type='checkbox']) {
     width: 100%;
   }
+}
+
+.catalog th button.sort {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  min-height: 28px;
+}
+.catalog th[aria-sort] button.sort,
+.catalog th button.sort:hover {
+  color: var(--rust);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.catalog td:first-child {
+  font-weight: 650;
+  min-width: 145px;
 }

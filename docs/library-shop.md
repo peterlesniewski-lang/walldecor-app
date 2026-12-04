@@ -2,7 +2,9 @@
 
 ## Konfiguracja serwera
 
-Po migracji bazy ustaw `LIBRARY_IDOSELL_DOMAIN` na samą domenę panelu oraz `LIBRARY_IDOSELL_KEY` na dedykowany klucz z prawem odczytu menu i wyszukiwania produktów. Nie używaj prefiksu `NEXT_PUBLIC_`. W produkcji skonfigurowany odczyt działa domyślnie co tydzień. Na czas pierwszej próby ustaw `LIBRARY_SHOP_SYNC=off`, aby pozostawić wyłącznie przycisk administratora. Poza produkcją harmonogram wymaga `LIBRARY_SHOP_SYNC=on`. Po zmianach uruchom ponownie proces Next.js. Usunięcie klucza i restart zatrzymują oba tryby. `LIBRARY_SHOP_TAGS=off` wstrzymuje ocenę nowych sugestii i zachowuje wcześniejsze decyzje.
+Na produkcji ustaw w obu aplikacjach tę samą losową wartość `LIBRARY_STUDIO_TOKEN` (32 bajty w zapisie hex, tylko runtime). Po restarcie Biblioteka czyta menu i produkty przez HTTPS z `pro.walldecor.pl/api/library/read`. Klucz sklepu pozostaje w Studio. Token ma pierwszeństwo, a błąd Studio zatrzymuje odczyt. Pierwszy przebieg pobiera menu. Produkty i tagi dotyczą wyłącznie potwierdzonych powiązań. Aby zatrzymać harmonogram, ustaw `LIBRARY_SHOP_SYNC=off` i uruchom aplikację ponownie.
+
+Wariant bezpośredni jest dostępny po usunięciu tokenu Studio. Po migracji bazy ustaw `LIBRARY_IDOSELL_DOMAIN` na samą domenę panelu oraz `LIBRARY_IDOSELL_KEY` na dedykowany klucz z prawem odczytu menu i wyszukiwania produktów. Nie używaj prefiksu `NEXT_PUBLIC_`. W produkcji skonfigurowany odczyt działa domyślnie co tydzień. Na czas pierwszej próby ustaw `LIBRARY_SHOP_SYNC=off`, aby pozostawić wyłącznie przycisk administratora. Poza produkcją harmonogram wymaga `LIBRARY_SHOP_SYNC=on`. Po zmianach uruchom ponownie proces Next.js. Usunięcie klucza i restart zatrzymują oba tryby. `LIBRARY_SHOP_TAGS=off` wstrzymuje ocenę nowych sugestii i zachowuje wcześniejsze decyzje.
 
 Zakres to sklep 1, menu 1, język polski i domena publiczna walldecor.pl. Klient Admin API v8 korzysta z GET menu/menu oraz odczytowego POST products/products/search. Kontrakt sprawdzono w kopii specyfikacji IdoSell Admin v8.1. Żadne zmiany Biblioteki nie trafiają do IdoSell.
 

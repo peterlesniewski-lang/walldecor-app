@@ -70,7 +70,7 @@ function Panel({ id }: { id: number | null }) {
           {view.weekly && view.configured && view.next && (
             <p>Następny pełny odczyt od {date(view.next)}. Serwer sprawdza termin co 15 minut.</p>
           )}
-          {!view.configured && <p>Na serwerze brakuje domeny lub klucza odczytowego IdoSell.</p>}
+          {!view.configured && <p>Połączenie ze Studio lub IdoSell wymaga konfiguracji na serwerze.</p>}
           {view.busy && (
             <p role="status">
               Trwa odczyt od {date(view.started)}. Gotowe {view.processed}, błędy {view.failed}.
