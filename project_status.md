@@ -1,5 +1,18 @@
 # Project Status — WallDecor App
 
+## Przychody z Subiekta — automat 9:00 i 20:00 z zapisem — 04.12.2026 (gałąź `subiekt-revenue-auto-apply`, niewdrożone)
+
+Decyzja właściciela: po kilku dniach próby odczyt i „Zastosuj” mają działać same, 2 razy dziennie, dla obu salonów; „Odczytaj teraz” zostaje.
+
+```
+[x] `subiekt-auto-sync.ts`: sloty 09:00 i 20:00 Europe/Warsaw (`SUBIEKT_AUTO_SYNC_TIMES`, klucz `RRRR-MM-DDTHH:MM`) zamiast 07:30; pominięty slot nadrabiany po starcie
+[x] `subiekt-auto-apply.ts`: zapis przychodów w tej samej transakcji co odczyt (`afterStore` w `refreshSubiektRevenue`). Bieżący i poprzedni miesiąc zawsze według Subiekta; starszy tylko, gdy zapisane kwoty były równe poprzedniemu odczytowi — kwot wpisanych ręcznie (cały 2025) automat nie zmienia. Salon bez dokumentów w odczycie zostaje bez zmian; kanał, którego dokumenty zniknęły, dostaje 0
+[x] Błąd mapy magazynów: odczyt zapisany, przychody nie, status ERROR. Zmienione kwoty z poprzednimi wartościami w `CostAuditLog` (`revenue.subiekt.auto_apply`)
+[x] Panel Subiekta na `/finance/revenue`: godziny automatu i wynik ostatniego przebiegu (gdy `SUBIEKT_BRIDGE_AUTO_SYNC=on`)
+[x] Testy: `subiekt-auto-apply.test.ts`, sloty w `subiekt-auto-sync.test.ts`, prawdziwy przebieg na SQLite w `subiekt-auto-sync-scheduler.test.ts`; próba na działającym serwerze z atrapą mostka
+[ ] Produkcja: wdrożenie i `SUBIEKT_BRIDGE_AUTO_SYNC=on` w Coolify (dziś `off`). Import faktur UE ma osobny przełącznik `SUBIEKT_PURCHASES_AUTO_IMPORT` i pozostaje wyłączony
+```
+
 ## Wypożyczenia wzorników · 03.12.2026
 
 Wdrożono 03.12.2026 z PR #62, commit `8992e94`. Szczegóły w `docs/GITHUB-ACTIONS-BUILD.md`. W menu Operacje → Wypożyczenia (`/wyp`, także po zalogowaniu z tego adresu) administrator widzi oba salony, a aktywni pracownicy i kierownicy tylko przypisany PUL lub JAG. Migracja `20261203000100_sample_loans` dodaje trzy tabele. Migrację zastosowano na produkcji po próbie na kopii bazy.

@@ -35,7 +35,7 @@ beforeAll(async () => {
   for (const key of ENV_KEYS) saved[key] = process.env[key]
   process.env.SUBIEKT_BRIDGE_URL = mock.url
   process.env.SUBIEKT_BRIDGE_TOKEN = 'scheduler-token'
-  process.env.SUBIEKT_BRIDGE_WAREHOUSE_MAP = 'PUŁ:PUL,MAG:JAG,INT:PUL:ECOMMERCE'
+  process.env.SUBIEKT_BRIDGE_WAREHOUSE_MAP = 'PUŁ:PUL,MAG:JAG,INT:PUL'
 }, 120_000)
 
 afterAll(async () => {
@@ -46,18 +46,18 @@ afterAll(async () => {
 })
 
 describe('Subiekt auto-sync scheduler tick (SQLite + HTTP mock bridge)', () => {
-  it('should run the due slot once, store snapshots with fetchedAt and log a single SUBIEKT_AUTO_SYNC line', async () => {
-    // Slot already claimed for yesterday → today's 07:30 slot is due at 08:00 Europe/Warsaw (06:00Z in November).
-    await db.appSetting.create({ data: { key: SUBIEKT_BRIDGE_KEYS.autoSyncSlot, value: '2026-11-01' } })
-    const now = new Date('2026-11-02T07:00:00Z')
+  it('should run the due slot once, store snapshots, save revenue of both salons and log a single SUBIEKT_AUTO_SYNC line', async () => {
+    // Yesterday's evening slot is claimed → today's 09:00 slot is due at 09:05 Europe/Warsaw (08:05Z in November).
+    await db.appSetting.create({ data: { key: SUBIEKT_BRIDGE_KEYS.autoSyncSlot, value: '2026-11-01T20:00' } })
+    const now = new Date('2026-11-02T08:05:00Z')
     const log = { info: vi.fn(), error: vi.fn() }
 
     const outcome = await runSubiektAutoSyncTick(db, now, log)
-    expect(outcome).toMatchObject({ ran: true, slot: '2026-11-02', status: 'OK' })
+    expect(outcome).toMatchObject({ ran: true, slot: '2026-11-02T09:00', status: 'OK' })
     expect(log.error).not.toHaveBeenCalled()
     expect(log.info).toHaveBeenCalledTimes(1)
     const line = log.info.mock.calls[0][0] as string
-    expect(JSON.parse(line)).toMatchObject({ event: 'SUBIEKT_AUTO_SYNC', ran: true, slot: '2026-11-02', status: 'OK', message: 'Odczytano 2 wierszy z Subiekta.' })
+    expect(JSON.parse(line)).toMatchObject({ event: 'SUBIEKT_AUTO_SYNC', ran: true, slot: '2026-11-02T09:00', status: 'OK', message: 'Odczytano 2 wierszy z Subiekta; zapisano zmiany: Jagiellońska 10.2026; Puławska 10.2026.' })
 
     expect(mock.calls).toHaveLength(1)
     expect(mock.calls[0].authorization).toBe('Bearer scheduler-token')
@@ -68,16 +68,47 @@ describe('Subiekt auto-sync scheduler tick (SQLite + HTTP mock bridge)', () => {
     expect(snapshots.every((s) => s.fetchedAt.getTime() === now.getTime())).toBe(true)
     const settings = Object.fromEntries((await db.appSetting.findMany()).map((s) => [s.key, s.value]))
     expect(settings[SUBIEKT_BRIDGE_KEYS.lastFetchAt]).toBe(now.toISOString())
-    expect(settings[SUBIEKT_BRIDGE_KEYS.autoSyncSlot]).toBe('2026-11-02')
+    expect(settings[SUBIEKT_BRIDGE_KEYS.autoSyncSlot]).toBe('2026-11-02T09:00')
     expect(settings[SUBIEKT_BRIDGE_KEYS.autoSyncStatus]).toBe('OK')
-    expect(await db.revenue.count()).toBe(0) // the scheduler never applies
+    const revenue = await db.revenue.findMany({ orderBy: { costCenterId: 'asc' } })
+    expect(revenue.map((r) => [r.month, r.costCenterId, r.channel, r.amount, r.asOfDate])).toEqual([
+      [10, 'JAG', 'MONTAZ', 2300, '2026-10-31'], [10, 'PUL', 'SALON', 12345.67, '2026-10-31'],
+    ])
 
     // Evidence for the proof document.
     process.stdout.write(`SCHEDULER-PROOF log: ${line}\nSCHEDULER-PROOF fetchedAt: ${snapshots[0].fetchedAt.toISOString()} last_fetch_at: ${settings[SUBIEKT_BRIDGE_KEYS.lastFetchAt]}\n`)
 
     // Second tick five minutes later: the slot is taken, nothing runs, no second bridge call.
-    expect(await runSubiektAutoSyncTick(db, new Date('2026-11-02T07:05:00Z'), log)).toEqual({ ran: false, reason: 'NOT_DUE' })
+    expect(await runSubiektAutoSyncTick(db, new Date('2026-11-02T08:10:00Z'), log)).toEqual({ ran: false, reason: 'NOT_DUE' })
     expect(mock.calls).toHaveLength(1)
     expect(log.info).toHaveBeenCalledTimes(1)
+  })
+
+  it('should keep a hand-entered older month, log previous amounts and not double-write an unchanged one', async () => {
+    // 2025 holds whole-company totals typed on Puławska; November 2025 is inside the 13-month window.
+    await db.revenue.create({ data: { year: 2025, month: 11, costCenterId: 'PUL', channel: 'SALON', amount: 452387 } })
+    mock.setRows([
+      { year: 2025, month: 11, warehouse_symbol: 'PUŁ', kind: 'TOWAR', documents: 90, net_total: 200000, gross_total: 242563.34 },
+      { year: 2026, month: 10, warehouse_symbol: 'PUŁ', kind: 'TOWAR', documents: 8, net_total: 10117.62, gross_total: 12445.67 },
+      { year: 2026, month: 10, warehouse_symbol: 'MAG', kind: 'USLUGA', documents: 2, net_total: 1869.92, gross_total: 2300 },
+    ])
+    const outcome = await runSubiektAutoSyncTick(db, new Date('2026-11-02T19:01:00Z'), { info: vi.fn(), error: vi.fn() })
+    expect(outcome).toMatchObject({ ran: true, slot: '2026-11-02T20:00', status: 'OK', message: 'Odczytano 3 wierszy z Subiekta; zapisano zmiany: Puławska 10.2026.' })
+    const revenue = await db.revenue.findMany({ orderBy: [{ year: 'asc' }, { costCenterId: 'asc' }] })
+    expect(revenue.map((r) => [r.year, r.month, r.costCenterId, r.channel, r.amount])).toEqual([
+      [2025, 11, 'PUL', 'SALON', 452387], [2026, 10, 'JAG', 'MONTAZ', 2300], [2026, 10, 'PUL', 'SALON', 12445.67],
+    ])
+    const audit = await db.costAuditLog.findFirst({ where: { action: 'revenue.subiekt.auto_apply' }, orderBy: { createdAt: 'desc' } })
+    expect(JSON.parse(audit?.beforeJson ?? '[]')).toEqual([{ year: 2026, month: 10, costCenterId: 'PUL', channel: 'SALON', amount: 12345.67 }])
+  })
+
+  it('should store the reading but leave revenue alone when the warehouse map is broken', async () => {
+    process.env.SUBIEKT_BRIDGE_WAREHOUSE_MAP = 'PUŁ:PUL,MAG:XXX'
+    mock.setRows([{ year: 2026, month: 11, warehouse_symbol: 'PUŁ', kind: 'TOWAR', documents: 1, net_total: 81.3, gross_total: 100 }])
+    const before = await db.revenue.count()
+    const outcome = await runSubiektAutoSyncTick(db, new Date('2026-11-03T08:01:00Z'), { info: vi.fn(), error: vi.fn() })
+    expect(outcome).toMatchObject({ ran: true, status: 'ERROR', message: expect.stringContaining('przychodów nie zapisano') })
+    expect(await db.revenue.count()).toBe(before)
+    process.env.SUBIEKT_BRIDGE_WAREHOUSE_MAP = 'PUŁ:PUL,MAG:JAG,INT:PUL'
   })
 })

@@ -22,7 +22,13 @@ export function formatReadAt(iso: string | null) {
   return new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', dateStyle: 'short', timeStyle: 'short' }).format(date)
 }
 
-/** Status of the Subiekt bridge read for the revenue page: last read, errors, unmapped warehouses, manual refresh. */
+/** Slot key `2026-12-04T09:00` → "04.12.2026, 9:00". */
+function formatSlot(slot: string | null) {
+  const match = slot?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/)
+  return match ? `${match[3]}.${match[2]}.${match[1]}, ${Number(match[4])}:${match[5]}` : null
+}
+
+/** Status of the Subiekt bridge read for the revenue page: last read, automatic runs, errors, unmapped warehouses, manual refresh. */
 export function SubiektRevenuePanel({ view, year, canRefresh }: SubiektRevenuePanelProps) {
   const router = useRouter()
   const [refreshing, setRefreshing] = useState(false)
@@ -35,6 +41,7 @@ export function SubiektRevenuePanel({ view, year, canRefresh }: SubiektRevenuePa
   const readAt = formatReadAt(view.fetchedAt)
   const errorAt = formatReadAt(view.lastErrorAt)
   const unmappedForYear = view.unmapped.filter((row) => row.year === year)
+  const autoSlot = formatSlot(view.autoSync.slot)
 
   async function refresh() {
     if (refreshing) return
@@ -74,6 +81,19 @@ export function SubiektRevenuePanel({ view, year, canRefresh }: SubiektRevenuePa
           </Button>
         )}
       </div>
+      {view.autoSync.enabled && (
+        <div data-testid="subiekt-auto">
+          <p className={styles.help}>
+            <span className={styles.strong}>Automat: codziennie o 9:00 i 20:00</span> pobiera sprzedaż i sam zapisuje przychody obu salonów za bieżący i poprzedni miesiąc.
+            {' '}Starszy miesiąc poprawia tylko wtedy, gdy jego kwoty pochodziły z Subiekta; kwot wpisanych ręcznie nie zmienia. „Odczytaj teraz” tylko pobiera dane — zapisuje je „Zastosuj” albo najbliższy przebieg automatu.
+          </p>
+          {autoSlot && view.autoSync.message && (
+            <p role={view.autoSync.status === 'ERROR' ? 'alert' : undefined} className={view.autoSync.status === 'ERROR' ? styles.error : styles.help}>
+              Ostatni przebieg ({autoSlot}): {view.autoSync.message}
+            </p>
+          )}
+        </div>
+      )}
       <p className={styles.help}>
         Gdy pozycje zaliczki lub faktury końcowej nie określają jej podziału, kwota jest rozdzielana proporcjonalnie do towaru i montażu w powiązanym zamówieniu.
         {' '}Odczyt korzysta z bieżących wartości zamówienia. Nierozdzielone kwoty i różnice zaokrągleń są pokazane osobno.

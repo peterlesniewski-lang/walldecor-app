@@ -176,6 +176,20 @@ describe('refreshSubiektRevenue', () => {
   })
 })
 
+describe('refreshSubiektRevenue afterStore', () => {
+  it('should hand over the rows stored before and roll the reading back when saving fails', async () => {
+    await db.subiektRevenueSnapshot.deleteMany()
+    await refreshSubiektRevenue(db, { config, env, now: NOW, fetchImpl: bridge([row(2026, 10, 'PUŁ', 'TOWAR', 1000)]) })
+    let previous: number[] = []
+    await expect(refreshSubiektRevenue(db, {
+      config, env, now: NOW, fetchImpl: bridge([row(2026, 10, 'PUŁ', 'TOWAR', 1200)]),
+      afterStore: async (_tx, rows) => { previous = rows.map((item) => item.grossAmount); throw new Error('save failed') },
+    })).rejects.toThrow('save failed')
+    expect(previous).toEqual([1000])
+    expect((await db.subiektRevenueSnapshot.findMany()).map((item) => item.grossAmount)).toEqual([1000])
+  })
+})
+
 describe('getSubiektRevenueView', () => {
   it('should aggregate per center and channel, scope to the chosen center and list unmapped warehouses', async () => {
     await refreshSubiektRevenue(db, { config, env, now: NOW, fetchImpl: bridge(fixture) })

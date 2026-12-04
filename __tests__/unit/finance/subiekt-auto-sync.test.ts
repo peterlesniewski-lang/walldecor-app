@@ -9,29 +9,28 @@ vi.mock('@/lib/finance/subiekt-revenue', async (importOriginal) => ({
 }))
 
 describe('latestDueSubiektSlot', () => {
-  it('should be today after 07:30 Warsaw time in summer (UTC+2)', () => {
-    expect(latestDueSubiektSlot(new Date('2026-06-10T05:30:00Z'))).toBe('2026-06-10')
-  })
-
-  it('should be yesterday at 07:29 Warsaw time', () => {
-    expect(latestDueSubiektSlot(new Date('2026-06-10T05:29:00Z'))).toBe('2026-06-09')
-  })
-
-  it('should respect the winter offset (UTC+1)', () => {
-    expect(latestDueSubiektSlot(new Date('2026-01-15T06:30:00Z'))).toBe('2026-01-15')
-    expect(latestDueSubiektSlot(new Date('2026-01-15T06:29:00Z'))).toBe('2026-01-14')
-  })
-
-  it('should cross the year boundary before 07:30 on 1 January', () => {
-    expect(latestDueSubiektSlot(new Date('2026-01-01T03:00:00Z'))).toBe('2025-12-31')
+  it.each([
+    ['09:00 in summer (UTC+2)', '2026-06-10T07:00:00Z', '2026-06-10T09:00'],
+    ['19:59 in summer', '2026-06-10T17:59:00Z', '2026-06-10T09:00'],
+    ['20:00 in summer', '2026-06-10T18:00:00Z', '2026-06-10T20:00'],
+    ['08:59 belongs to the previous evening', '2026-06-10T06:59:00Z', '2026-06-09T20:00'],
+    ['09:00 in winter (UTC+1)', '2026-01-15T08:00:00Z', '2026-01-15T09:00'],
+    ['20:00 in winter', '2026-01-15T19:00:00Z', '2026-01-15T20:00'],
+    ['the morning of 1 January crosses the year', '2026-01-01T03:00:00Z', '2025-12-31T20:00'],
+  ])('should resolve %s', (_name, now, slot) => {
+    expect(latestDueSubiektSlot(new Date(now))).toBe(slot)
   })
 })
 
 describe('isSubiektSlotPending', () => {
   it('should run once per slot and catch up a newer one', () => {
-    expect(isSubiektSlotPending('2026-06-10', null)).toBe(true)
-    expect(isSubiektSlotPending('2026-06-10', '2026-06-10')).toBe(false)
-    expect(isSubiektSlotPending('2026-06-11', '2026-06-10')).toBe(true)
+    expect(isSubiektSlotPending('2026-06-10T09:00', null)).toBe(true)
+    expect(isSubiektSlotPending('2026-06-10T09:00', '2026-06-10T09:00')).toBe(false)
+    expect(isSubiektSlotPending('2026-06-10T20:00', '2026-06-10T09:00')).toBe(true)
+  })
+
+  it('should treat a slot stored by the former daily schedule as older than the same day at 09:00', () => {
+    expect(isSubiektSlotPending('2026-06-10T09:00', '2026-06-10')).toBe(true)
   })
 })
 
@@ -49,7 +48,7 @@ function createDb(settings: Record<string, string>, options: { admin?: string | 
   return { db: db as unknown as PrismaClient, store }
 }
 
-const NOW = new Date('2026-06-10T05:45:00Z')
+const NOW = new Date('2026-06-10T07:15:00Z')
 
 describe('runScheduledSubiektSync', () => {
   beforeEach(() => {
@@ -58,7 +57,7 @@ describe('runScheduledSubiektSync', () => {
   })
 
   it('should skip when the slot already ran', async () => {
-    const { db } = createDb({ 'subiekt_bridge.auto_sync_slot': '2026-06-10' })
+    const { db } = createDb({ 'subiekt_bridge.auto_sync_slot': '2026-06-10T09:00' })
     await expect(runScheduledSubiektSync(db, NOW)).resolves.toEqual({ ran: false, reason: 'NOT_DUE' })
     expect(refreshMock).not.toHaveBeenCalled()
   })
@@ -66,8 +65,8 @@ describe('runScheduledSubiektSync', () => {
   it('should claim the slot, refresh and record OK', async () => {
     const { db, store } = createDb({})
     const outcome = await runScheduledSubiektSync(db, NOW)
-    expect(outcome).toMatchObject({ ran: true, slot: '2026-06-10', status: 'OK' })
-    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-10')
+    expect(outcome).toMatchObject({ ran: true, slot: '2026-06-10T09:00', status: 'OK' })
+    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-10T09:00')
     expect(store.get('subiekt_bridge.auto_sync_status')).toBe('OK')
     expect(refreshMock).toHaveBeenCalledTimes(1)
   })
@@ -83,15 +82,32 @@ describe('runScheduledSubiektSync', () => {
 
   it('should release the slot and record a generic ERROR when the refresh throws, so the next tick retries', async () => {
     refreshMock.mockRejectedValueOnce(new Error('SQLITE_BUSY: database is locked'))
-    const { db, store } = createDb({ 'subiekt_bridge.auto_sync_slot': '2026-06-09' })
+    const { db, store } = createDb({ 'subiekt_bridge.auto_sync_slot': '2026-06-09T20:00' })
     const first = await runScheduledSubiektSync(db, NOW)
-    expect(first).toMatchObject({ ran: true, slot: '2026-06-10', status: 'ERROR' })
+    expect(first).toMatchObject({ ran: true, slot: '2026-06-10T09:00', status: 'ERROR' })
     expect(first.ran && first.message).not.toContain('SQLITE')
-    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-09')
+    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-09T20:00')
     expect(store.get('subiekt_bridge.auto_sync_status')).toBe('ERROR')
     const second = await runScheduledSubiektSync(db, NOW)
     expect(second).toMatchObject({ ran: true, status: 'OK' })
-    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-10')
+    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-10T09:00')
+  })
+
+  it('should run again in the evening slot of the same day', async () => {
+    const { db } = createDb({ 'subiekt_bridge.auto_sync_slot': '2026-06-10T09:00' })
+    await expect(runScheduledSubiektSync(db, new Date('2026-06-10T18:01:00Z'))).resolves.toMatchObject({ ran: true, slot: '2026-06-10T20:00', status: 'OK' })
+  })
+
+  it('should report ERROR and say that revenue was not saved when the warehouse map is broken', async () => {
+    refreshMock.mockResolvedValue({ ok: true, fetchedAt: NOW.toISOString(), rows: 4, unmappedWarehouses: [], mapProblems: ['Nieznany kanał „X”'] })
+    const outcome = await runScheduledSubiektSync(createDb({}).db, NOW)
+    expect(outcome).toMatchObject({ status: 'ERROR', message: expect.stringContaining('przychodów nie zapisano') })
+  })
+
+  it('should name a missing warehouse but not the rounding rows present in every reading', async () => {
+    refreshMock.mockResolvedValue({ ok: true, fetchedAt: NOW.toISOString(), rows: 4, unmappedWarehouses: ['PUŁ (rodzaj INNE)', 'ZEW'], mapProblems: [] })
+    const outcome = await runScheduledSubiektSync(createDb({}).db, NOW)
+    expect(outcome.ran && outcome.message).toBe('Odczytano 4 wierszy z Subiekta; przychody były już zgodne; nieprzypisane magazyny: ZEW.')
   })
 
   it('should log one JSON line per run from the scheduler tick', async () => {
@@ -99,7 +115,7 @@ describe('runScheduledSubiektSync', () => {
     const log = { info: vi.fn(), error: vi.fn() }
     await runSubiektAutoSyncTick(db, NOW, log)
     expect(log.info).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(log.info.mock.calls[0][0] as string)).toMatchObject({ event: 'SUBIEKT_AUTO_SYNC', ran: true, slot: '2026-06-10', status: 'OK' })
+    expect(JSON.parse(log.info.mock.calls[0][0] as string)).toMatchObject({ event: 'SUBIEKT_AUTO_SYNC', ran: true, slot: '2026-06-10T09:00', status: 'OK' })
     await runSubiektAutoSyncTick(db, NOW, log)
     expect(log.info).toHaveBeenCalledTimes(1)
   })
@@ -148,7 +164,7 @@ describe('runScheduledSubiektSync purchases import', () => {
     const outcome = await runScheduledSubiektSync(db, NOW, { importPurchases: importMock })
     expect(outcome).toMatchObject({ ran: true, status: 'OK' })
     expect(store.get('subiekt_bridge.auto_sync_status')).toBe('OK')
-    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-10')
+    expect(store.get('subiekt_bridge.auto_sync_slot')).toBe('2026-06-10T09:00')
     expect(store.get(IMPORT_ERROR_MESSAGE)).toBe('Błąd: Automatyczny import faktur UE przerwany błędem aplikacji.')
   })
 

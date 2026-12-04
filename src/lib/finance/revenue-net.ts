@@ -45,22 +45,25 @@ export function resolveRevenueNet(gross: number, basis: RevenueNetBasis | null) 
   return roundMoney(basis.netAmount)
 }
 
-/**
- * Net of the Subiekt reading when every channel of the saved gross equals it to the cent
- * (a channel absent on one side counts as zero). Null when the reading and the saved revenue differ.
- */
-export function subiektRevenueNet(
+/** True when every channel of the saved gross equals the reading to the cent (a channel absent on one side counts as zero). */
+export function savedGrossMatchesSubiekt(
   rows: ReadonlyArray<{ channel?: string; amount: number }>,
-  cells: ReadonlyArray<Pick<SubiektRevenueNetCell, 'channel' | 'grossAmount' | 'netAmount'>>,
-): number | null {
-  if (rows.length === 0 || cells.length === 0) return null
+  cells: ReadonlyArray<Pick<SubiektRevenueNetCell, 'channel' | 'grossAmount'>>,
+): boolean {
+  if (rows.length === 0 || cells.length === 0) return false
   const saved = new Map<string, number>()
   for (const row of rows) saved.set(row.channel ?? '', (saved.get(row.channel ?? '') ?? 0) + cents(row.amount))
   const read = new Map<string, number>()
   for (const cell of cells) read.set(cell.channel, (read.get(cell.channel) ?? 0) + cents(cell.grossAmount))
-  for (const channel of new Set([...saved.keys(), ...read.keys()])) {
-    if ((saved.get(channel) ?? 0) !== (read.get(channel) ?? 0)) return null
-  }
+  return [...new Set([...saved.keys(), ...read.keys()])].every((channel) => (saved.get(channel) ?? 0) === (read.get(channel) ?? 0))
+}
+
+/** Net of the Subiekt reading when the saved gross matches it; null when the reading and the saved revenue differ. */
+export function subiektRevenueNet(
+  rows: ReadonlyArray<{ channel?: string; amount: number }>,
+  cells: ReadonlyArray<Pick<SubiektRevenueNetCell, 'channel' | 'grossAmount' | 'netAmount'>>,
+): number | null {
+  if (!savedGrossMatchesSubiekt(rows, cells)) return null
   const gross = roundMoney(rows.reduce((sum, row) => sum + row.amount, 0))
   const net = roundMoney(cells.reduce((sum, cell) => sum + cell.netAmount, 0))
   return isValidNetForGross(gross, net) ? net : null

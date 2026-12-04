@@ -8,6 +8,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
 const view: SubiektRevenueView = {
   configured: true, fetchedAt: '2026-11-02T06:30:00.000Z', lastError: null, lastErrorAt: null, mapProblems: [],
+  autoSync: { enabled: false, slot: null, status: null, message: null },
   cells: [
     { year: 2026, month: 10, costCenterId: 'PUL', channel: 'SALON', grossAmount: 1234.5, netAmount: 1000, documentCount: 7 },
     { year: 2026, month: 10, costCenterId: 'PUL', channel: 'MONTAZ', grossAmount: 300, netAmount: 243.9, documentCount: 2 },
@@ -50,6 +51,26 @@ describe('Subiekt column on the revenue page', () => {
   it('should not show the retired ECOMMERCE channel for Puławska', () => {
     render(<RevenueTabs year={2026} costCenterId="PUL" editable isAdmin entries={entries} subiekt={view} />)
     expect(screen.queryByTestId('subiekt-10-ECOMMERCE')).toBeNull()
+  })
+
+  it('should describe the automatic runs and keep the manual read button', () => {
+    const auto = { enabled: true, slot: '2026-11-02T09:00', status: 'OK' as const, message: 'Odczytano 4 wierszy z Subiekta; przychody były już zgodne.' }
+    render(<RevenueTabs year={2026} costCenterId="PUL" editable isAdmin entries={entries} subiekt={{ ...view, autoSync: auto }} />)
+    const panel = screen.getByTestId('subiekt-auto').textContent
+    expect(panel).toContain('codziennie o 9:00 i 20:00')
+    expect(panel).toContain('Ostatni przebieg (02.11.2026, 9:00): Odczytano 4 wierszy z Subiekta; przychody były już zgodne.')
+    expect(screen.getByRole('button', { name: 'Odczytaj teraz' })).toBeTruthy()
+  })
+
+  it('should announce a failed automatic run', () => {
+    const auto = { enabled: true, slot: '2026-11-02T20:00', status: 'ERROR' as const, message: 'Mostek Subiekt jest niedostępny.' }
+    render(<RevenueTabs year={2026} costCenterId="PUL" editable isAdmin entries={entries} subiekt={{ ...view, autoSync: auto }} />)
+    expect(screen.getByRole('alert').textContent).toContain('Mostek Subiekt jest niedostępny.')
+  })
+
+  it('should not mention the automatic runs while they are switched off', () => {
+    render(<RevenueTabs year={2026} costCenterId="PUL" editable isAdmin entries={entries} subiekt={view} />)
+    expect(screen.queryByTestId('subiekt-auto')).toBeNull()
   })
 
   it('should show company sums read-only without any apply button', () => {
