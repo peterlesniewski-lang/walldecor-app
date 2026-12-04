@@ -28,6 +28,9 @@ type Row = {
   jag: string
   pulVerified: boolean
   jagVerified: boolean
+  linked: boolean
+  matchReason: string
+  awaitingVisibility: boolean
   checked: string
   webStatus: string
   webHint: string
@@ -41,6 +44,8 @@ type Row = {
 }
 const filters = {
   all: 'Wszystkie',
+  linked: 'Powiązane z IdoSell',
+  manual: 'IdoSell · do powiązania',
   stock: 'Do spisu',
   review: 'Uwagi do importu',
   unlinked: 'Sprawdź stronę',
@@ -79,9 +84,17 @@ function status(r: Row, s: string, enabled: string[]) {
     </>
   )
 }
-export function Catalog({ rows, enabled }: { rows: Row[]; enabled: string[] }) {
+export function Catalog({
+  rows,
+  enabled,
+  review = false,
+}: {
+  rows: Row[]
+  enabled: string[]
+  review?: boolean
+}) {
   const [q, search] = useState(''),
-    [filter, set] = useState('all'),
+    [filter, set] = useState(review ? 'manual' : 'all'),
     [center, salon] = useState(''),
     [limit, more] = useState(60)
   const [sort, order] = useState<{ field: 'brand' | 'title'; desc: boolean }>({ field: 'brand', desc: false })
@@ -113,6 +126,8 @@ export function Catalog({ rows, enabled }: { rows: Row[]; enabled: string[] }) {
       if (r.archived !== (filter === 'archive')) return []
       if (center && !r.copies.some((c) => c.centerId === center && c.status === 'ready' && !c.busy)) return []
       const flags: Record<string, boolean> = {
+        linked: r.linked,
+        manual: !r.linked,
         unknownBrand: !r.brand,
         stock: !r.pulVerified || !r.jagVerified,
         review: !!r.review,
@@ -223,7 +238,11 @@ export function Catalog({ rows, enabled }: { rows: Row[]; enabled: string[] }) {
                 <td>{status(r, 'PUL', enabled)}</td>
                 <td>{status(r, 'JAG', enabled)}</td>
                 <td>
-                  {web[r.webStatus] || 'Nie sprawdzono'}
+                  {r.awaitingVisibility
+                    ? 'Powiązano · widoczność do sprawdzenia'
+                    : web[r.webStatus] || 'Nie sprawdzono'}
+                  {filter === 'manual' && <small>{r.matchReason}</small>}
+                  {r.linked && !r.awaitingVisibility && <small>Powiązano z IdoSell</small>}
                   {r.checked && (
                     <small>
                       {new Date(r.checked).toLocaleDateString('pl-PL', { timeZone: 'Europe/Warsaw' })}

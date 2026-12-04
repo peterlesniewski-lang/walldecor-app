@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { actor } from '@/lib/loans/service'
-import { claim, decide, getShop, safeError, sync } from '@/lib/library/shop-service'
+import { claim, matchCollections, decide, getShop, safeError, sync } from '@/lib/library/shop-service'
 import { ShopError } from '@/lib/library/shop-api'
 
 const id = z.number().int().positive()
@@ -13,6 +13,7 @@ const base = { id, revision: z.iso.datetime() }
 const command = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('read'), id: id.nullable() }),
   z.object({ kind: z.literal('all') }),
+  z.object({ kind: z.literal('match') }),
   z.object({
     kind: z.literal('refresh'),
     ...base,
@@ -46,6 +47,11 @@ export async function shopAction(input: unknown) {
     if (!parsed.success) throw new ShopError('Sprawdź dane formularza.')
     const c = parsed.data,
       by = user.staff.actorId
+    if (c.kind === 'match') {
+      const token = await claim(prisma, false, false)
+      if (token) after(() => matchCollections(prisma, token, by))
+      return { value: await getShop(prisma, null) }
+    }
     if (c.kind === 'all' || c.kind === 'refresh') {
       const token = await claim(prisma, false, c.kind === 'all')
       if (token) after(() => sync(prisma, token, by, c.kind === 'refresh' ? c : undefined))

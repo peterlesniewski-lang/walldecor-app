@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { shopAction } from '@/app/(dashboard)/biblioteka/shop-actions'
 import { clean, suggestions } from '@/lib/library/shop-model'
@@ -104,6 +105,30 @@ function Panel({ id }: { id: number | null }) {
               >
                 Odśwież teraz
               </button>
+              <h3>Powiąż kolekcje z IdoSell</h3>
+              <p>
+                Sprawdzimy producenta, pełną nazwę wydania, numer z arkusza i marki produktów. Pominiemy
+                konflikty i istniejące powiązania. Produkty oraz propozycje tagów pojawią się od razu po
+                dopasowaniu. Widoczność kart sprawdzi pełny odczyt.
+              </p>
+              <button
+                type="button"
+                className={button}
+                disabled={!view.configured || working || view.busy}
+                onClick={() => run({ kind: 'match' })}
+              >
+                Powiąż jednoznaczne kolekcje
+              </button>
+              {view.batch && (
+                <p>
+                  Partia z {date(view.batch.started)} · nowe powiązania {view.batch.linked} · produkty{' '}
+                  {view.batch.products} · propozycje tagów {view.batch.tags} · pozostało bez powiązania{' '}
+                  {view.batch.review} · błędy odczytu {view.batch.errors}
+                </p>
+              )}
+              <Link className="underline" href="/biblioteka?links=review">
+                Sprawdź niepowiązane kolekcje
+              </Link>
             </>
           )}
         </>
@@ -175,6 +200,12 @@ function Review({
       <p>
         Odczyt kolekcji · {date(d.checked)}. Trop z arkusza · {item.hint || 'brak'}.
       </p>
+      {d.awaitingVisibility && (
+        <p>
+          Produkty pobrano z IdoSell. Widoczność na stronie sprawdzi pełny odczyt lub ręczne odświeżenie tej
+          karty.
+        </p>
+      )}
       {d.error && <p role="alert">{d.error}</p>}
       <strong>Polskie menu · sklep 1, menu 1</strong>
       {!item.nodes.length && <p>Najpierw pobierz menu przyciskiem „Odśwież teraz” na liście Biblioteki.</p>}
