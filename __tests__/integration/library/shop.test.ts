@@ -204,9 +204,12 @@ it('respects the storefront cooldown across retries and redirects', async () => 
   vi.useFakeTimers()
   try {
     vi.setSystemTime(Date.now() + 3600000)
-    const fetcher = vi.fn()
+    const fetcher = vi
+      .fn()
       .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'retry-after': '90' } }))
-      .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: '/pl/products/produkt-101.html' } }))
+      .mockResolvedValueOnce(
+        new Response(null, { status: 301, headers: { location: '/pl/products/produkt-101.html' } }),
+      )
       .mockResolvedValueOnce(new Response(canonical))
     vi.stubGlobal('fetch', fetcher)
     const result = publicCard(101)
@@ -237,7 +240,9 @@ it('keeps first product evidence under a long limit and protects existing snapsh
   const run = async () => {
     const current = await db.libraryCollection.findUniqueOrThrow({ where: { id: row.id } })
     await service.sync(db, (await service.claim(db, false, false))!, 'admin', {
-      id: row.id, revision: current.updatedAt.toISOString(), mapping: { nodes: [7], exclude: [], expected: [] },
+      id: row.id,
+      revision: current.updatedAt.toISOString(),
+      mapping: { nodes: [7], exclude: [], expected: [] },
     })
     return db.libraryCollection.findUniqueOrThrow({ where: { id: row.id } })
   }
@@ -247,4 +252,49 @@ it('keeps first product evidence under a long limit and protects existing snapsh
   expect(readShop(first.shopData).products[0].id).toBe(101)
   productId = 102
   expect(readShop((await run()).shopData).products[0].id).toBe(101)
+})
+
+it('links only verified products, leaves conflicts for review and preserves the weekly date and human decisions', async () => {
+  const service = await import('@/lib/library/shop-service')
+  await db.librarySync.deleteMany()
+  const prior = '2026-12-01T12:00:00.000Z'
+  await db.librarySync.create({ data: { id: 'shop:run', data: JSON.stringify({ fullStarted: prior }) } })
+  const good = await db.libraryCollection.create({
+    data: { name: 'Arte Selva', tags: 'ręczny', menuHint: '71' },
+  })
+  const bad = await db.libraryCollection.create({ data: { name: 'Arte Other' } })
+  const old = await db.libraryCollection.create({
+    data: { name: 'Arte Manual', shopData: JSON.stringify({ nodes: [73] }) },
+  })
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.includes('/menu/menu?'))
+      return Response.json({
+        result: ['Selva', 'Other', 'Manual'].map((name, i) => ({
+          item_id: 71 + i,
+          lang_data: [{ lang_id: 'pol', name, item_textid: 'Tapety\\Producenci\\Arte' + '\\' + name }],
+        })),
+      })
+    const id = JSON.parse(String(init.body)).params.productMenuItems.menuItemsIds[0]
+    return page([
+      {
+        ...raw,
+        producerName: id === 71 ? 'Arte' : 'Other',
+        productMenu: [{ shopId: 1, menuId: 1, menuItemId: id }],
+      },
+    ])
+  })
+  const run = async () => service.matchCollections(db, (await service.claim(db, false, false))!, 'tester')
+  await run()
+  await run()
+  const get = (id: number) => db.libraryCollection.findUniqueOrThrow({ where: { id } })
+  const linked = await get(good.id)
+  expect(linked.tags).toBe('ręczny')
+  expect(readShop(linked.shopData)).toMatchObject({ nodes: [71], pending: 2, awaitingVisibility: true })
+  expect((await get(bad.id)).shopData).toBe('')
+  expect((await get(old.id)).shopData).toBe(old.shopData)
+  expect(
+    JSON.parse((await db.librarySync.findUniqueOrThrow({ where: { id: service.reviewKey } })).data)[bad.id],
+  ).toContain('producenta')
+  expect(await db.libraryAudit.count({ where: { action: 'shop.match' } })).toBe(1)
+  expect((await service.getShop(db, null)).next).toBe('2026-12-08T12:00:00.000Z')
 })

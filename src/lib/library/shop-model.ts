@@ -17,6 +17,7 @@ type Decision = {
 type Stock = { pulVerified: boolean; jagVerified: boolean; copies: { centerId: string; status: string }[] }
 export type Mapping = { nodes: number[]; exclude: number[]; expected: string[] }
 export type ShopData = Mapping & {
+  awaitingVisibility?: boolean
   checked: string
   error: string
   products: Product[]
@@ -52,6 +53,15 @@ function category(label: string) {
   if (/^motyw(y)?( |$)/.test(l)) return 'Motyw'
   if (/^(efekt|efekty|faktura|struktura)( |$)/.test(l)) return 'Efekt lub faktura'
   return ''
+}
+// Keep the evidence used by the library, including showroom availability.
+export function libraryProducts(list: Product[]) {
+  return list.map((p) => ({
+    ...p,
+    parameters: p.parameters.filter(
+      (e) => category(e.label) || clean(e.label) === 'wzornik dostepny w salonie',
+    ),
+  }))
 }
 export function suggestions(data: ShopData) {
   return data.products

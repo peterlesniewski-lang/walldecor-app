@@ -39,3 +39,9 @@ Wersja pilotażowa wymaga ręcznego przypięcia i oceny tagów. Nie agreguje war
 ### Limity sklepu
 
 Publiczne karty i przekierowania są sprawdzane pojedynczo, co najmniej dwie sekundy od rozpoczęcia poprzedniego żądania. Po HTTP 429 odczyt respektuje Retry-After i wydłuża przerwę. Przy trwałym limicie poprzedni odczyt pozostaje bez zmian. Przy pierwszym przypięciu można już ocenić pobrane produkty i tagi, a widoczność trafia do ponownej kontroli z ostrzeżeniem. Ponów odczyt po ustąpieniu limitu.
+
+### Zbiorcze powiązania
+
+Administrator uruchamia „Powiąż jednoznaczne kolekcje” w zakładce IdoSell. Partia pobiera bieżące menu. Wymaga jednej zgodnej pary producent i pełna nazwa wydania w polskim menu tapet, zgodnego numeru z arkusza, jeśli podano, oraz zgodnej marki wszystkich znalezionych produktów. Konflikty, wcześniejsze odpięcia, puste węzły i błędy trafiają do widoku [IdoSell · do powiązania](/biblioteka?links=review). Powód pochodzi z ostatniej partii. Ręczne przypięcie usuwa kartę z tego widoku.
+
+Partia zapisuje produkty i sugestie tagów bez potwierdzania widoczności na stronie. Widoczność sprawdza odświeżenie karty lub pełny odczyt zgodnie z dotychczasowym harmonogramem. Dotychczasowe powiązania pozostają bez zmian. Każde nowe powiązanie ma wpis shop.match w historii i można je odpiąć w karcie. Ponowienie po przerwaniu pomija już zapisane karty.

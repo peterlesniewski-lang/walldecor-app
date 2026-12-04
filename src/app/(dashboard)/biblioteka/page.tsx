@@ -6,49 +6,59 @@ import { prisma } from '@/lib/prisma'
 import { actor, LoanError } from '@/lib/loans/service'
 import { salons } from '@/lib/loans/model'
 import { readShop, derive } from '@/lib/library/shop-model'
+import { reviewKey } from '@/lib/library/shop-service'
 import { Catalog } from '@/components/library/catalog'
 import { Detail, Source } from '@/components/library/detail'
 import { Form, ImportPanel } from '@/components/library/forms'
 import { ShopPanel } from '@/components/library/shop-panel'
 import css from '@/components/library/library.module.css'
 
-async function List({ enabled }: { enabled: string[] }) {
-  const records = await prisma.libraryCollection.findMany({
-    select: {
-      id: true,
-      name: true,
-      brand: true,
-      aliases: true,
-      tags: true,
-      searchText: true,
-      archived: true,
-      pul: true,
-      jag: true,
-      pulVerified: true,
-      jagVerified: true,
-      webStatus: true,
-      webHint: true,
-      review: true,
-      editorial: true,
-      shopData: true,
-      copies: {
+async function List({ enabled, review }: { enabled: string[]; review: boolean }) {
+  const report = await prisma.librarySync.findUnique({ where: { id: reviewKey } })
+  const reasons: Record<string, string> = JSON.parse(report?.data || '{}')
+  const page = async (last: number) =>
+    (
+      await prisma.libraryCollection.findMany({
+        where: { id: { gt: last } },
+        take: 20,
+        orderBy: { id: 'asc' },
         select: {
-          code: true,
-          centerId: true,
-          status: true,
-          _count: { select: { items: { where: { returnedAtVersion: null } } } },
+          id: true,
+          name: true,
+          brand: true,
+          aliases: true,
+          tags: true,
+          searchText: true,
+          archived: true,
+          pul: true,
+          jag: true,
+          pulVerified: true,
+          jagVerified: true,
+          webStatus: true,
+          webHint: true,
+          review: true,
+          editorial: true,
+          shopData: true,
+          copies: {
+            select: {
+              code: true,
+              centerId: true,
+              status: true,
+              _count: { select: { items: { where: { returnedAtVersion: null } } } },
+            },
+          },
         },
-      },
-    },
-  })
-  const rows = records
-    .map(({ copies, shopData, ...r }) => {
+      })
+    ).map(({ copies, shopData, ...r }) => {
       const shop = readShop(shopData)
-      if (shopData) derive(shop, { ...r, copies })
+      if (shopData && (r.pulVerified || r.jagVerified)) derive(shop, { ...r, copies })
       const { approved, pending, mismatch, error } = shop
       return {
         ...r,
         editorial: /nie dodajemy/i.test(r.editorial) ? 'nie dodajemy' : '',
+        linked: shop.nodes.length > 0,
+        matchReason: shop.nodes.length ? '' : reasons[r.id] || 'Brak powiązania z menu.',
+        awaitingVisibility: !!shop.awaitingVisibility,
         checked: shop.checked,
         approved,
         pending,
@@ -57,8 +67,13 @@ async function List({ enabled }: { enabled: string[] }) {
         copies: copies.map(({ _count, ...c }) => ({ ...c, busy: !!_count.items })),
       }
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'pl', { numeric: true }))
-  return <Catalog rows={rows} enabled={enabled} />
+  const rows = await page(0)
+  while (rows.length && rows.length % 20 === 0) {
+    const next = await page(rows[rows.length - 1].id)
+    if (!next.length) break
+    rows.push(...next)
+  }
+  return <Catalog key={String(review)} rows={rows} enabled={enabled} review={review} />
 }
 async function Activation({ enabled }: { enabled: string[] }) {
   return (
@@ -184,7 +199,7 @@ async function History() {
 export default async function Library({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string; view?: string; request?: string }>
+  searchParams: Promise<{ id?: string; view?: string; request?: string; links?: string }>
 }) {
   const session = await getServerSession(authOptions)
   const access = await actor(prisma, session?.user.id).catch((e) => {
@@ -192,7 +207,7 @@ export default async function Library({
     throw e
   })
   if (!access) return <p role="alert">Dostęp wymaga przypisania do salonu lub roli administratora.</p>
-  const { id, view, request } = await searchParams
+  const { id, view, request, links } = await searchParams
   const tab = request ? 'request' : id ? 'detail' : view || 'list'
   const admin = access.role === 'ADMIN',
     center = access.centerId
@@ -230,7 +245,7 @@ export default async function Library({
           </Link>
         ))}
       </nav>
-      {tab === 'list' && <List enabled={enabled} />}
+      {tab === 'list' && <List enabled={enabled} review={links === 'review'} />}
       {tab === 'detail' && (
         <Detail
           id={Number(id)}

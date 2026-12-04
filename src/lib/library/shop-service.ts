@@ -1,7 +1,16 @@
+import { maker, plan, type Card } from './match'
 import { randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@/generated/prisma'
 import { configured, menu, products, publicCard, ShopError, StoreLimit, type NodeInfo } from './shop-api'
-import { applyRules, validatedRules, derive, readShop, suggestions, type Mapping } from './shop-model'
+import {
+  libraryProducts,
+  applyRules,
+  validatedRules,
+  derive,
+  readShop,
+  suggestions,
+  type Mapping,
+} from './shop-model'
 
 const week = 7 * 86400000,
   lease = 10 * 60000
@@ -9,6 +18,15 @@ const iso = () => new Date().toISOString()
 const lock = 'shop:run',
   tree = 'shop:menu'
 type Run = {
+  batch?: {
+    started: string
+    total: number
+    linked: number
+    review: number
+    products: number
+    tags: number
+    errors: number
+  }
   token?: string
   started?: string
   success?: string
@@ -33,6 +51,7 @@ export async function getShop(db: PrismaClient, id: number | null) {
   const run = state(row?.data)
   const expired = !!run.token && Date.now() - Number(row?.updatedAt) >= lease
   const common = {
+    batch: run.batch,
     configured: configured(),
     weekly: weekly(),
     tagging: tagging(),
@@ -167,7 +186,12 @@ async function refresh(
     if (target && current.updatedAt.toISOString() !== target.revision)
       throw new ShopError('Karta zmieniła się podczas odczytu. Ponów po odświeżeniu.')
     const previous = mapping(data)
-    Object.assign(data, selected, { products: list, checked: iso(), error: warning })
+    Object.assign(data, selected, {
+      products: libraryProducts(list),
+      awaitingVisibility: false,
+      checked: iso(),
+      error: warning,
+    })
     const automatic = applyRules(data, rules)
     const update = derive(data, current, tagging())
     if (warning) update.webStatus = 'REVIEW'
@@ -197,19 +221,22 @@ export async function sync(db: PrismaClient, token: string, by: string, target?:
     })
     console.info('[Biblioteka] Zapisano menu, liczba węzłów:', nodes.length)
     const allow = tagging() ? process.env.LIBRARY_SHOP_AUTO_RULES || '' : ''
-    const rows =
-      target && !allow
-        ? []
-        : await db.libraryCollection.findMany({
-            where: { archived: false, shopData: { not: '' } },
-            select: { id: true, shopData: true },
-          })
+    const rows = !allow
+      ? []
+      : await db.libraryCollection.findMany({
+          where: { archived: false, shopData: { not: '' } },
+          select: { id: true, shopData: true },
+        })
     const indexed = rows.map((r) => ({ id: r.id, data: readShop(r.shopData) }))
     const rules = validatedRules(
       indexed.map((r) => r.data),
       allow,
     )
-    const ids = target ? [target.id] : indexed.filter((r) => r.data.nodes.length).map((r) => r.id)
+    const ids = target
+      ? [target.id]
+      : allow
+        ? indexed.filter((r) => r.data.nodes.length).map((r) => r.id)
+        : (await inventory(db)).filter((r) => !r.archived && r.linked.length).map((r) => r.id)
     for (const id of ids) {
       try {
         await refresh(db, token, id, by, nodes, rules, target)
@@ -265,4 +292,170 @@ export function startShopScheduler(db: PrismaClient) {
   host.libraryShopTimer = setInterval(() => void tick(), 15 * 60000)
   host.libraryShopTimer.unref()
   void tick()
+}
+
+// Keep the full product payload of only one page of collections in memory.
+// A previously detached card is a human decision, even when its node list is empty.
+async function inventory(db: PrismaClient) {
+  const cards: (Card & { revision: string })[] = []
+  let last = 0
+  for (;;) {
+    const rows = await db.libraryCollection.findMany({
+      where: { id: { gt: last } },
+      orderBy: { id: 'asc' },
+      take: 12,
+      select: {
+        id: true,
+        name: true,
+        brand: true,
+        menuHint: true,
+        review: true,
+        archived: true,
+        updatedAt: true,
+        shopData: true,
+      },
+    })
+    if (!rows.length) return cards
+    for (const { shopData, updatedAt, ...r } of rows) {
+      const d = readShop(shopData)
+      cards.push({
+        ...r,
+        revision: updatedAt.toISOString(),
+        linked: d.nodes,
+        touched: !!(
+          d.checked ||
+          d.exclude.length ||
+          d.expected.length ||
+          d.products.length ||
+          Object.keys(d.decisions).length
+        ),
+      })
+      last = r.id
+    }
+  }
+}
+
+export const reviewKey = 'shop:match-review'
+export async function matchCollections(db: PrismaClient, token: string, by: string) {
+  const timer = setInterval(() => void progress(db, token, {}).catch(() => {}), 60000)
+  timer.unref()
+  try {
+    const nodes = await menu()
+    const cards = await inventory(db)
+    const candidates = plan(cards, nodes)
+    const reasons: Record<string, string> = {}
+    for (const c of candidates) reasons[c.id] = c.reason || 'Oczekuje na sprawdzenie produktów.'
+    const pending = candidates.filter((c) => c.node)
+    const result = {
+      started: iso(),
+      total: pending.length,
+      linked: 0,
+      review: candidates.length,
+      products: 0,
+      tags: 0,
+      errors: 0,
+    }
+    await db.$transaction(async (tx) => {
+      await owned(tx, token)
+      await write(tx, tree, nodes)
+      await write(tx, reviewKey, reasons)
+      await audit(tx, by, 'shop.match.start', result)
+    })
+    await progress(db, token, { batch: result })
+    for (const [i, c] of pending.entries()) {
+      const node = c.node!
+      let list: Awaited<ReturnType<typeof products>> = []
+      let reason = ''
+      try {
+        list = await products([node.id])
+        if (!list.length) reason = 'Brak produktów do potwierdzenia producenta w #' + node.id + '.'
+        else if (list.some((p) => maker(p.brand) !== maker(c.brand))) {
+          const brands = [...new Set(list.map((p) => p.brand || 'brak marki'))].join(', ').slice(0, 160)
+          reason = 'Sprawdź producenta produktów w #' + node.id + ' (' + brands + ').'
+        }
+      } catch (e) {
+        result.errors++
+        reason = 'Nie udało się sprawdzić produktów #' + node.id + '. ' + safeError(e)
+      }
+      if (!reason) {
+        const outcome = await db.$transaction(
+          async (tx) => {
+            await owned(tx, token)
+            // Shop changes share this lease. Recheck name collisions and edits made during remote reads.
+            const current = await tx.libraryCollection.findMany({
+              select: {
+                id: true,
+                name: true,
+                brand: true,
+                menuHint: true,
+                review: true,
+                archived: true,
+                updatedAt: true,
+              },
+            })
+            const previous = new Map(cards.map((r) => [r.id, r]))
+            const live = current.map((r) => ({
+              ...r,
+              linked: previous.get(r.id)?.linked || [],
+              touched: previous.get(r.id)?.touched || false,
+            }))
+            const row = await tx.libraryCollection.findUnique({ where: { id: c.id }, include: stock })
+            if (
+              !row ||
+              row.updatedAt.toISOString() !== previous.get(c.id)?.revision ||
+              plan(live, nodes).find((x) => x.id === c.id)?.node?.id !== node.id
+            )
+              return null
+            const data = readShop(row.shopData)
+            if (data.nodes.length || data.checked) return null
+            data.nodes = [node.id]
+            data.products = libraryProducts(list)
+            data.checked = iso()
+            data.error = ''
+            data.awaitingVisibility = true
+            const update = derive(data, row, tagging())
+            await tx.libraryCollection.update({ where: { id: c.id }, data: update })
+            await audit(tx, by, 'shop.match', {
+              id: c.id,
+              previous: [],
+              node: node.id,
+              path: node.path,
+              brand: c.brand,
+              hint: row.menuHint,
+              products: list.length,
+              pending: data.pending,
+            })
+            return data.pending
+          },
+          { timeout: 15000 },
+        )
+        if (outcome === null) reason = 'Karta lub dopasowanie zmieniło się podczas odczytu.'
+        else {
+          cards.find((r) => r.id === c.id)!.linked = [node.id]
+          result.linked++
+          result.review--
+          result.products += list.length
+          result.tags += outcome
+        }
+      }
+      if (reason) reasons[c.id] = reason
+      else delete reasons[c.id]
+      if (i % 10 === 0 || i === pending.length - 1)
+        await db.$transaction(async (tx) => {
+          const run = await owned(tx, token)
+          await write(tx, reviewKey, reasons)
+          await write(tx, lock, { ...run, processed: i + 1, failed: result.errors, batch: result })
+        })
+    }
+    await db.$transaction(async (tx) => {
+      const run = await owned(tx, token)
+      await write(tx, lock, { ...run, token: undefined, error: '', batch: result })
+      await audit(tx, by, 'shop.match.finish', result)
+    })
+    console.info('[Biblioteka] Dopasowanie', JSON.stringify(result))
+  } catch (e) {
+    await progress(db, token, { token: undefined, error: safeError(e) })
+  } finally {
+    clearInterval(timer)
+  }
 }
