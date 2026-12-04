@@ -1,3 +1,4 @@
+import { fullName, parts } from './names'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { PrismaClient } from '@/generated/prisma'
@@ -82,6 +83,8 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
         await tx.libraryRequest.update({ where: { id: c.id }, data: { closed: true } })
       } else if (c.kind === 'new') {
         requireThat(admin)
+        c.name = fullName(c.name, c.brand)
+        requireThat(c.name.length <= 150, 'Producent i wzornik mogą mieć łącznie do 150 znaków.')
         const names = await tx.libraryCollection.findMany({ select: { name: true } })
         requireThat(
           !names.some((n) => normalize(n.name) === normalize(c.name)),
@@ -140,6 +143,9 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
         selected = row.id
         if (c.kind === 'edit') {
           requireThat(admin)
+          const previous = parts(row.name, row.brand)
+          c.name = previous.title === c.name && previous.brand === c.brand ? row.name : fullName(c.name, c.brand)
+          requireThat(c.name.length <= 150, 'Producent i wzornik mogą mieć łącznie do 150 znaków.')
           before = {
             name: row.name,
             brand: row.brand,

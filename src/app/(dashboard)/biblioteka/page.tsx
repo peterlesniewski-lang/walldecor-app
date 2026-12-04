@@ -245,12 +245,12 @@ export default async function Library({
           <h2>Nowa kolekcja</h2>
           <Form kind="new" button="Utwórz kartę">
             <label>
-              Pełna nazwa z marką i wydaniem
-              <input name="name" required maxLength={150} />
+              Producent
+              <input name="brand" />
             </label>
             <label>
-              Marka
-              <input name="brand" />
+              Wzornik i wydanie
+              <input name="name" required maxLength={150} />
             </label>
           </Form>
         </section>

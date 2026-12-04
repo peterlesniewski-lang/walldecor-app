@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
-import { useState } from 'react'
+import { compareLabels, parts } from '@/lib/library/names'
+import { useMemo, useState } from 'react'
 import { matchCopy, salons } from '@/lib/loans/model'
 import css from './library.module.css'
 export const stockLabels: Record<string, string> = {
@@ -48,6 +49,7 @@ const filters = {
   mismatch: 'Rozbieżność salonów',
   tags: 'Tagi do oceny',
   empty: 'Bez tagów',
+  unknownBrand: 'Bez producenta',
   archive: 'Archiwum',
 }
 const tags = (r: Row) => [
@@ -82,42 +84,84 @@ export function Catalog({ rows, enabled }: { rows: Row[]; enabled: string[] }) {
     [filter, set] = useState('all'),
     [center, salon] = useState(''),
     [limit, more] = useState(60)
-  const found = rows.flatMap((r) => {
-    if (r.archived !== (filter === 'archive')) return []
-    if (center && !r.copies.some((c) => c.centerId === center && c.status === 'ready' && !c.busy)) return []
-    const flags: Record<string, boolean> = {
-      stock: !r.pulVerified || !r.jagVerified,
-      review: !!r.review,
-      unlinked: !r.webStatus || r.webStatus === 'REVIEW' || r.error,
-      absent:
-        r.webStatus === 'ABSENT' &&
-        r.copies.some((c) => ['ready', 'repair'].includes(c.status)) &&
-        !/nie dodajemy/i.test(r.editorial || r.webHint),
-      partial: r.webStatus === 'PARTIAL',
-      mismatch: r.mismatch,
-      tags: r.pending > 0,
-      empty: !tags(r).length,
-    }
-    if (flags[filter] === false) return []
-    const design = matchCopy(
-      { ...r, code: r.copies.map((c) => c.code).join('|'), centerId: '', busy: false },
-      q,
+  const [sort, order] = useState<{ field: 'brand' | 'title'; desc: boolean }>({ field: 'brand', desc: false })
+  const [producer, choose] = useState('')
+  const labelled = useMemo(() => rows.map((r) => ({ ...r, ...parts(r.name, r.brand) })), [rows])
+  const producers = useMemo(
+    () => [...new Set(labelled.map((r) => r.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl')),
+    [labelled],
+  )
+  function heading(field: 'brand' | 'title', label: string) {
+    const active = sort.field === field
+    return (
+      <th scope="col" aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+        <button
+          className={css.sort}
+          onClick={() => {
+            order({ field, desc: active && !sort.desc })
+            more(60)
+          }}
+        >
+          {label} <span aria-hidden="true">{active ? (sort.desc ? '↓' : '↑') : '↕'}</span>
+        </button>
+      </th>
     )
-    return design === undefined ? [] : [{ r, design }]
-  })
+  }
+  const found = labelled
+    .flatMap((r) => {
+      if (producer && producer !== r.brand) return []
+      if (r.archived !== (filter === 'archive')) return []
+      if (center && !r.copies.some((c) => c.centerId === center && c.status === 'ready' && !c.busy)) return []
+      const flags: Record<string, boolean> = {
+        unknownBrand: !r.brand,
+        stock: !r.pulVerified || !r.jagVerified,
+        review: !!r.review,
+        unlinked: !r.webStatus || r.webStatus === 'REVIEW' || r.error,
+        absent:
+          r.webStatus === 'ABSENT' &&
+          r.copies.some((c) => ['ready', 'repair'].includes(c.status)) &&
+          !/nie dodajemy/i.test(r.editorial || r.webHint),
+        partial: r.webStatus === 'PARTIAL',
+        mismatch: r.mismatch,
+        tags: r.pending > 0,
+        empty: !tags(r).length,
+      }
+      if (flags[filter] === false) return []
+      const design = matchCopy(
+        { ...r, code: r.copies.map((c) => c.code).join('|'), centerId: '', busy: false },
+        q,
+      )
+      return design === undefined ? [] : [{ r, design }]
+    })
+    .sort((a, b) => compareLabels(a.r, b.r, sort.field, sort.desc))
   return (
     <section className={css.catalog}>
       <div className={css.tools}>
         <input
           aria-label="Szukaj w bibliotece"
           type="search"
-          placeholder="Kolekcja, marka, kod, wzór lub tag…"
+          placeholder="Wzornik, producent, kod, wzór lub tag…"
           value={q}
           onChange={(e) => {
             search(e.target.value)
             more(60)
           }}
         />
+        <select
+          aria-label="Producent"
+          value={producer}
+          onChange={(e) => {
+            choose(e.target.value)
+            more(60)
+          }}
+        >
+          <option value="">Wszyscy producenci</option>
+          {producers.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
         <select
           aria-label="Widok"
           value={filter}
@@ -148,7 +192,8 @@ export function Catalog({ rows, enabled }: { rows: Row[]; enabled: string[] }) {
         <table>
           <thead>
             <tr>
-              <th>Kolekcja</th>
+              {heading('brand', 'Producent')}
+              {heading('title', 'Wzornik')}
               <th>Tagi</th>
               <th>Puławska</th>
               <th>Jagiellońska</th>
@@ -158,8 +203,9 @@ export function Catalog({ rows, enabled }: { rows: Row[]; enabled: string[] }) {
           <tbody>
             {found.slice(0, limit).map(({ r, design }) => (
               <tr key={r.id}>
+                <td>{r.brand || <small>Do ustalenia</small>}</td>
                 <td>
-                  <Link href={'/biblioteka?id=' + r.id}>{r.name}</Link>
+                  <Link href={'/biblioteka?id=' + r.id}>{r.title}</Link>
                   {design && <small>Pasuje · {design}</small>}
                   {r.review && <small>Wymaga decyzji</small>}
                 </td>
