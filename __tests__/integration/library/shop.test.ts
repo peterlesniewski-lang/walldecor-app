@@ -1,0 +1,183 @@
+// @vitest-environment node
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeAll, afterAll, afterEach, it, expect, vi } from 'vitest'
+import { PrismaClient } from '@/generated/prisma'
+import { claim, decide, getShop, sync } from '@/lib/library/shop-service'
+import { products, publicCard } from '@/lib/library/shop-api'
+import { applyRules, validatedRules, derive, readShop, suggestions } from '@/lib/library/shop-model'
+const dir = mkdtempSync(join(tmpdir(), 'library-shop-')),
+  file = join(dir, 'test.db'),
+  url = 'file:' + file
+const db = new PrismaClient({ datasources: { db: { url } } })
+beforeAll(() => {
+  writeFileSync(file, '')
+  execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], {
+    env: { ...process.env, DATABASE_URL: url },
+  })
+  vi.stubEnv('LIBRARY_IDOSELL_DOMAIN', 'shop.example')
+  vi.stubEnv('LIBRARY_IDOSELL_KEY', 'test')
+}, 60000)
+afterEach(() => vi.unstubAllGlobals())
+afterAll(async () => {
+  vi.unstubAllEnvs()
+  await db.$disconnect()
+  rmSync(dir, { recursive: true, force: true })
+})
+const pol = { langId: 'pol' }
+const raw = {
+  productId: 101,
+  productDisplayedCode: 'A',
+  producerName: 'Marka',
+  productIsVisible: 'y',
+  productMenu: [{ shopId: 1, menuId: 1, menuItemId: 7 }],
+  productDescriptionsLangData: [{ ...pol, productName: 'Wzór A' }],
+  productParameters: [
+    {
+      parameterId: 4,
+      parameterDescriptionsLangData: [{ ...pol, parameterName: 'Styl' }],
+      parameterValues: ['Japandi', 'Vintage'].map((parameterValueName, i) => ({
+        parameterValueId: i + 1,
+        parameterValueDescriptionsLangData: [{ ...pol, parameterValueName }],
+      })),
+    },
+  ],
+}
+const page = (results: unknown[], resultsPage = 0, resultsNumberAll = results.length) =>
+  Response.json({ resultsPage, resultsNumberAll, results })
+const canonical = '<link rel="canonical" href="https://walldecor.pl/pl/products/produkt-101.html">'
+it('rejects a category redirect and a canonical of a different variant', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 301, headers: { location: '/pl/menu/marka-7.html' } }),
+      )
+      .mockResolvedValueOnce(new Response(canonical))
+      .mockResolvedValueOnce(new Response(canonical.replace('101', '102'))),
+  )
+  expect(await publicCard(101)).toBe('')
+  expect(await publicCard(101)).toBe('')
+})
+it('checks all pages and scopes menu, language and samples', async () => {
+  const f = vi
+    .fn()
+    .mockResolvedValueOnce(page([raw], 0, 3))
+    .mockResolvedValueOnce(
+      page(
+        [
+          { ...raw, productId: 102, productMenu: [{ shopId: 2, menuId: 1, menuItemId: 7 }] },
+          { ...raw, productId: 103, productDescriptionsLangData: [{ ...pol, productName: 'Próbka A' }] },
+        ],
+        1,
+        3,
+      ),
+    )
+  vi.stubGlobal('fetch', f)
+  expect((await products([7])).map((p) => p.id)).toEqual([101])
+  expect(JSON.parse(f.mock.calls[1][1].body).params.resultsPage).toBe(1)
+})
+it('publishes atomically per collection, preserves decisions and manual tags, allows manual retries and enforces the weekly lock', async () => {
+  let broken = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.includes('/menu/menu?'))
+      return Response.json({ result: [{ item_id: 7, lang_data: [{ lang_id: 'pol', name: 'Album 7' }] }] })
+    if (url.includes('/products/search')) return broken ? page([raw], 0, 2) : page([raw])
+    expect(init.headers).toBeUndefined()
+    return new Response(canonical)
+  })
+  const row = await db.libraryCollection.create({ data: { name: 'Album 7', tags: 'ręczne' } })
+  const id = row.id
+  const token = await claim(db, false, false)
+  expect(await claim(db, true, true)).toBeNull()
+  await sync(db, token!, 'admin', {
+    id,
+    revision: row.updatedAt.toISOString(),
+    mapping: { nodes: [7], exclude: [], expected: ['A', 'B'] },
+  })
+  const item = (await getShop(db, id)).collection!
+  expect(item.data.pending).toBe(2)
+  const [a, b] = suggestions(item.data)
+  await decide(db, id, item.revision, 'admin', [
+    { key: a.key, state: 'accept', tag: 'japandi' },
+    { key: b.key, state: 'reject', tag: 'vintage' },
+  ])
+  await expect(decide(db, id, item.revision, 'admin', [])).rejects.toThrow(/zmieniła/)
+  broken = true
+  await sync(db, (await claim(db, true, true))!, 'scheduler')
+  const stale = await db.libraryCollection.findUniqueOrThrow({ where: { id } })
+  expect(stale.webStatus).toBe('PARTIAL')
+  expect(stale.tags).toBe('ręczne')
+  expect(stale.searchText).toContain('japandi')
+  expect(stale.searchText).not.toContain('vintage')
+  expect(readShop(stale.shopData).error).toMatch(/Niespójne/)
+  expect(await claim(db, true, true)).toBeNull()
+  broken = false
+  await sync(db, (await claim(db, false, true))!, 'admin')
+  expect(await claim(db, true, true)).toBeNull()
+  const fresh = (await getShop(db, id)).collection!.data
+  expect(fresh.error).toBe('')
+  expect(fresh.pending).toBe(0)
+  expect(fresh.decisions[b.key].state).toBe('reject')
+  expect(fresh.missing).toEqual(['B'])
+  fresh.products[0].parameters = []
+  const stock = { pulVerified: false, jagVerified: false, copies: [{ centerId: 'PUL', status: 'ready' }] }
+  expect(derive(fresh, stock).searchText).not.toContain('japandi')
+  expect(fresh.pending).toBe(1)
+  expect(fresh.mismatch).toBe(true)
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 7 * 86400000 + 1000)
+  try {
+    expect(await claim(db, true, true)).toBeTruthy()
+  } finally {
+    now.mockRestore()
+  }
+  fresh.products[0].visibility = 'hidden'
+  expect(derive(fresh, stock).webStatus).toBe('REVIEW')
+  fresh.expected = ['A']
+  expect(derive(fresh, stock).webStatus).toBe('ABSENT')
+})
+it('does not infer absence from an empty menu', () => {
+  expect(derive(readShop(''), { copies: [], pulVerified: false, jagVerified: false }).webStatus).toBe(
+    'REVIEW',
+  )
+})
+
+it('follows a different valid canonical slug even after HTTP 200', async () => {
+  const html = canonical.replace('produkt-101', 'tapeta-101')
+  const f = vi.fn().mockResolvedValueOnce(new Response(html)).mockResolvedValueOnce(new Response(html))
+  vi.stubGlobal('fetch', f)
+  expect(await publicCard(101)).toBe('https://walldecor.pl/pl/products/tapeta-101.html')
+  expect(f).toHaveBeenCalledTimes(2)
+})
+it('requires opt-in, 100 unique human reviews and 95% exact agreement per rule, and respects rejections and undo', async () => {
+  vi.stubGlobal('fetch', async () => page([raw]))
+  const [p] = await products([7])
+  const data = readShop('')
+  for (let i = 0; i < 101; i++) data.products.push({ ...p, id: i + 1 })
+  for (const e of suggestions(data)) {
+    if (e.product === 101 || e.source.value !== 1) continue
+    data.decisions[e.key] = {
+      state: e.product <= 95 ? 'accept' : 'reject',
+      tag: 'japandi',
+      at: '',
+      by: 'editor',
+    }
+  }
+  expect(validatedRules([data], '').size).toBe(0)
+  expect(validatedRules([data], '4=2').size).toBe(0)
+  const rules = validatedRules([data, data], '4=1')
+  expect(rules.size).toBe(1)
+  expect(applyRules(data, rules)).toHaveLength(1)
+  const a = suggestions(data).find((e) => e.product === 101 && e.source.value === 1)!
+  expect(a.decision?.automatic).toEqual({ correct: 95, total: 100, version: 1 })
+  const first = suggestions(data)[0]
+  data.decisions[first.key].state = 'reject'
+  expect(validatedRules([data], '4=1').size).toBe(0)
+  delete data.decisions[first.key]
+  expect(validatedRules([data, data], '4=1').size).toBe(0)
+  data.manualOnly = [first.key]
+  expect(applyRules(data, rules)).toHaveLength(0)
+})

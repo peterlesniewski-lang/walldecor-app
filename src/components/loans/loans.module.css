@@ -322,3 +322,28 @@
     padding-top: 2mm;
   }
 }
+
+.copies {
+  max-height: 13rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--rule);
+}
+.copies button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 1rem;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+}
+.copies button > span:last-child {
+  flex: none;
+  color: var(--pine);
+}
+.copies button:focus-visible {
+  outline-offset: -3px;
+}

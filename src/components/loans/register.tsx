@@ -6,6 +6,8 @@ import { BookOpen, Plus, Printer } from 'lucide-react'
 import {
   date,
   labels,
+  registerLabel,
+  type LoanCopy,
   money,
   normalize,
   numberOf,
@@ -27,21 +29,28 @@ const tabs = {
 }
 export function LoanRegister({
   loans,
+  enabled,
+  copies,
+  requested,
   centerId,
   staff,
   day,
 }: {
+  enabled: string[]
+  copies: LoanCopy[]
+  requested?: number
   loans: Loan[]
   centerId: string | null
   staff: string
   day: string
 }) {
   const router = useRouter()
+  const initial = copies.find((c) => c.id === requested)
   const [query, setQuery] = useState(''),
-    [center, setCenter] = useState(centerId ?? ''),
+    [center, setCenter] = useState(centerId ?? initial?.centerId ?? ''),
     [tab, setTab] = useState('active')
   const [id, setId] = useState<number>(),
-    [edit, setEdit] = useState<Edit | null>(null)
+    [edit, setEdit] = useState<Edit | null>(requested === undefined ? null : { kind: 'issue' })
   const [print, setPrint] = useState<{ loan: Loan; version: number } | null>(null)
   const detail = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -50,9 +59,8 @@ export function LoanRegister({
     return () => window.removeEventListener('afterprint', clear)
   }, [])
   useEffect(() => {
-    if (edit) return
     const refresh = () => router.refresh()
-    const timer = setInterval(refresh, 60000)
+    const timer = edit ? undefined : setInterval(refresh, 60000)
     window.addEventListener('focus', refresh)
     return () => {
       clearInterval(timer)
@@ -68,8 +76,12 @@ export function LoanRegister({
     if (window.matchMedia('(max-width: 1200px)').matches)
       requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'start' }))
   }
-  function saved(loan: Loan, printNow: boolean) {
+  function close() {
     setEdit(null)
+    if (requested !== undefined) router.replace('/wyp', { scroll: false })
+  }
+  function saved(loan: Loan, printNow: boolean) {
+    close()
     setQuery('')
     setTab(status(loan, day) === 'done' ? 'done' : 'active')
     select(loan.id)
@@ -79,7 +91,7 @@ export function LoanRegister({
   const matches = loans.filter(
     (r) =>
       (!center || center === r.centerId) &&
-      [numberOf(r), r.customer, r.phone, ...r.items.map((i) => i.name)].some((v) =>
+      [numberOf(r), r.customer, r.phone, ...r.items.map(registerLabel)].some((v) =>
         normalize(v.replaceAll('/', '')).includes(needle),
       ),
   )
@@ -148,7 +160,7 @@ export function LoanRegister({
                   </small>
                 </span>
                 <span>
-                  {(state.remaining[0] ?? x.items[0]).name}
+                  {registerLabel(state.remaining[0] ?? x.items[0])}
                   {x.items.length > 1 && ' +' + (x.items.length - 1)}
                   <small>
                     U klienta {state.remaining.length} z {x.items.length}
@@ -200,7 +212,7 @@ export function LoanRegister({
                   <div key={i.id} className={css.line}>
                     <span>
                       <BookOpen size={16} />
-                      {i.name}
+                      {registerLabel(i)}
                     </span>
                     <small>
                       {i.returnedAtVersion
@@ -236,9 +248,7 @@ export function LoanRegister({
                     <p>Nowy termin · {date(e.newDue)}</p>
                   ) : (
                     <>
-                      {snapshot(r, e.version)
-                        .returned.map((i) => i.name)
-                        .join(', ')}
+                      {snapshot(r, e.version).returned.map(registerLabel).join(', ')}
                       <p>
                         Zwrot kaucji · {money(e.refund)} {e.method}
                       </p>
@@ -271,7 +281,11 @@ export function LoanRegister({
                 .flatMap((x) => x.items.map((i) => i.name)),
             ),
           ].sort()}
-          close={() => setEdit(null)}
+          close={close}
+          enabled={enabled}
+          copies={copies}
+          requested={requested}
+          refresh={() => router.refresh()}
           saved={saved}
         />
       )}
