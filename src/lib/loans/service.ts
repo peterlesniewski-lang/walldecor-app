@@ -4,7 +4,10 @@ import { CashierCenterSchema, CashierDateSchema, CashierMoneySchema } from '@/li
 import { defaultDue, methods, normalize, numberOf, snapshot, today } from './model'
 
 export class LoanError extends Error {}
-const include = { items: { orderBy: { id: 'asc' } }, events: { orderBy: { version: 'asc' } } } as const
+const include = {
+  items: { orderBy: { id: 'asc' }, include: { copy: { select: { code: true } } } },
+  events: { orderBy: { version: 'asc' } },
+} as const
 const base = { id: z.number().int().positive(), version: z.number().int().nonnegative() }
 const command = z.discriminatedUnion('kind', [
   z
@@ -21,7 +24,10 @@ const command = z.discriminatedUnion('kind', [
       due: CashierDateSchema.optional(),
       deposit: CashierMoneySchema.positive(),
       method: z.enum(methods),
-      items: z.array(z.string().trim().min(1).max(150)).min(1).max(100),
+      items: z.union([
+        z.array(z.string().trim().min(1).max(150)).min(1).max(100),
+        z.array(z.number().int().positive().max(2147483647)).min(1).max(100),
+      ]),
     })
     .strict(),
   z.object({ ...base, kind: z.literal('deadline'), due: CashierDateSchema }).strict(),
@@ -36,7 +42,7 @@ const command = z.discriminatedUnion('kind', [
     })
     .strict(),
 ])
-async function actor(db: Prisma.TransactionClient, id?: string) {
+export async function actor(db: Prisma.TransactionClient, id?: string) {
   const denied = new LoanError(
     'Dostęp wymaga aktywnego konta administratora lub przypisania pracownika do salonu.',
   )
@@ -53,10 +59,10 @@ async function actor(db: Prisma.TransactionClient, id?: string) {
   })
   if (!user?.isActive || user.mustChangePassword) throw denied
   const staff = { actorId: id, staff: user.name }
-  if (user.role === 'ADMIN') return { staff, centerId: null }
+  if (user.role === 'ADMIN') return { staff, role: user.role, centerId: null }
   const salon = CashierCenterSchema.safeParse(user.employee?.costCenterId)
   if (!['EMPLOYEE', 'MANAGER'].includes(user.role) || !user.employee?.active || !salon.success) throw denied
-  return { staff, centerId: salon.data }
+  return { staff, role: user.role, centerId: salon.data }
 }
 
 export async function register(db: PrismaClient, userId?: string) {
@@ -66,7 +72,36 @@ export async function register(db: PrismaClient, userId?: string) {
     include,
     orderBy: { id: 'desc' },
   })
-  return { centerId, staff: staff.staff, loans, day: today() }
+  const centers = await db.libraryCenter.findMany({
+    where: { enabled: true, ...(centerId ? { id: centerId } : {}) },
+    select: { id: true },
+  })
+  const enabled = centers.map((c) => c.id)
+  const copies = enabled.length
+    ? await db.libraryCopy.findMany({
+        where: { centerId: { in: enabled }, status: 'ready', collection: { archived: false, review: '' } },
+        select: {
+          id: true,
+          code: true,
+          centerId: true,
+          collection: { select: { name: true, brand: true, aliases: true, tags: true, searchText: true } },
+          _count: { select: { items: { where: { returnedAtVersion: null } } } },
+        },
+        orderBy: [{ collection: { name: 'asc' } }, { code: 'asc' }],
+      })
+    : []
+  return {
+    centerId,
+    staff: staff.staff,
+    loans,
+    day: today(),
+    enabled,
+    copies: copies.map(({ _count, collection, ...copy }) => ({
+      ...copy,
+      ...collection,
+      busy: _count.items > 0,
+    })),
+  }
 }
 
 export async function record(db: PrismaClient, userId: string | undefined, input: unknown) {
@@ -88,23 +123,17 @@ export async function record(db: PrismaClient, userId: string | undefined, input
         const due = c.due ?? defaultDue(c.issued)
         if (c.issued > now || due < c.issued)
           throw new LoanError('Data wydania nie może być przyszła, a termin nie może poprzedzać wydania.')
-        const items = c.items.map((name) => ({ name, activeKey: c.centerId + ':' + normalize(name) }))
-        if (
-          new Set(items.map((i) => i.activeKey)).size !== items.length ||
-          items.some((i) => !normalize(i.name))
-        )
-          throw new LoanError('Podaj różne nazwy. Przy kilku egzemplarzach dopisz numer każdego z nich.')
-        const busy = await tx.sampleLoanItem.findFirst({
-          where: { activeKey: { in: items.map((i) => i.activeKey) } },
-          include: { loan: { include } },
-        })
-        if (busy)
-          throw new LoanError(
-            busy.name +
-              ' jest już wypożyczony (' +
-              numberOf(busy.loan) +
-              '). Dla innego egzemplarza dopisz numer.',
-          )
+        const salon = await tx.libraryCenter.findUnique({ where: { id: c.centerId } })
+        const ids = c.items.filter((i): i is number => typeof i === 'number')
+        if (Boolean(salon?.enabled) !== Boolean(ids.length))
+          throw new LoanError('Tryb wydawania w salonie się zmienił. Sprawdź listę wzorników.')
+        const items = ids.length
+          ? await issueCopies(tx, c.centerId, ids)
+          : await issueNames(
+              tx,
+              c.centerId,
+              c.items.filter((i): i is string => typeof i === 'string'),
+            )
         return tx.sampleLoan.create({
           data: {
             ...staff,
@@ -165,4 +194,40 @@ export async function record(db: PrismaClient, userId: string | undefined, input
       throw conflict
     throw error
   }
+}
+
+async function issueNames(tx: Prisma.TransactionClient, centerId: string, names: string[]) {
+  const items = names.map((name) => ({ name, activeKey: centerId + ':' + normalize(name) }))
+  if (new Set(items.map((i) => i.activeKey)).size !== items.length || items.some((i) => !normalize(i.name)))
+    throw new LoanError('Podaj różne nazwy. Przy kilku egzemplarzach dopisz numer każdego z nich.')
+  const busy = await tx.sampleLoanItem.findFirst({
+    where: { activeKey: { in: items.map((i) => i.activeKey) } },
+    include: { loan: { include } },
+  })
+  if (busy)
+    throw new LoanError(
+      busy.name + ' jest już wypożyczony (' + numberOf(busy.loan) + '). Dla innego egzemplarza dopisz numer.',
+    )
+  return items
+}
+
+async function issueCopies(tx: Prisma.TransactionClient, centerId: string, ids: number[]) {
+  if (new Set(ids).size !== ids.length) throw new LoanError('Wybierz każdy egzemplarz tylko raz.')
+  const copies = await tx.libraryCopy.findMany({
+    where: {
+      id: { in: ids },
+      centerId,
+      status: 'ready',
+      collection: { archived: false, review: '' },
+      items: { none: { returnedAtVersion: null } },
+    },
+    select: { id: true, code: true, collection: { select: { name: true } } },
+  })
+  const byId = new Map(copies.map((copy) => [copy.id, copy]))
+  return ids.map((copyId) => {
+    const copy = byId.get(copyId)
+    if (!copy)
+      throw new LoanError('Wybrany egzemplarz jest już zajęty lub niedostępny w tym salonie. Sprawdź listę.')
+    return { copyId, copyCode: copy.code, name: copy.collection.name, activeKey: 'copy:' + copyId }
+  })
 }

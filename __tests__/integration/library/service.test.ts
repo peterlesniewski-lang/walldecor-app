@@ -1,0 +1,299 @@
+// @vitest-environment node
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
+import { PrismaClient } from '@/generated/prisma'
+import { change } from '@/lib/library/service'
+import { record, register } from '@/lib/loans/service'
+import { itemLabel, registerLabel, snapshot } from '@/lib/loans/model'
+
+const dir = mkdtempSync(join(tmpdir(), 'wd-library-service-'))
+const file = join(dir, 'isolated.db')
+const url = 'file:' + file
+const db = new PrismaClient({ datasources: { db: { url } } })
+const issue = {
+  kind: 'issue',
+  centerId: 'PUL',
+  customer: 'Test',
+  phone: '000000000',
+  issued: '2024-04-01',
+  deposit: 40000,
+  method: 'Karta',
+  items: ['Stara nazwa 1', 'Stara nazwa 2', 'Już oddany'],
+}
+const admin = (op: unknown) => change(db, 'admin', op)
+async function revision(id: number) {
+  const row = await db.libraryCollection.findUniqueOrThrow({ where: { id } })
+  return { id, updated: row.updatedAt.toISOString() }
+}
+const create = async () => (await admin({ kind: 'new', name: 'Arte Lanai', brand: 'Arte' }))!
+const activate = (links: Record<string, number>) => ({
+  kind: 'activate',
+  center: 'PUL',
+  confirm: 'yes',
+  links,
+})
+
+beforeAll(async () => {
+  writeFileSync(file, '')
+  execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], {
+    env: { ...process.env, DATABASE_URL: url },
+  })
+  for (const id of ['PUL', 'JAG']) await db.costCenter.create({ data: { id, name: id } })
+  for (const [id, role, costCenterId] of [
+    ['admin', 'ADMIN', ''],
+    ['staff', 'EMPLOYEE', 'PUL'],
+    ['manager', 'MANAGER', 'PUL'],
+    ['other', 'MANAGER', 'JAG'],
+    ['installer', 'INSTALLER', 'PUL'],
+    ['inactive', 'MANAGER', 'PUL'],
+  ]) {
+    if (costCenterId)
+      await db.employee.create({
+        data: {
+          id,
+          firstName: 'Jan',
+          lastName: id,
+          email: id + '@employee.test',
+          position: 'Salon',
+          costCenterId,
+          startDate: new Date(),
+          active: id !== 'inactive',
+        },
+      })
+    await db.user.create({
+      data: {
+        id,
+        name: id,
+        role,
+        email: id + '@example.test',
+        passwordHash: 'unused',
+        employeeId: costCenterId ? id : null,
+      },
+    })
+  }
+}, 60000)
+beforeEach(async () => {
+  await db.sampleLoanEvent.deleteMany()
+  await db.sampleLoanItem.deleteMany()
+  await db.sampleLoan.deleteMany()
+  await db.librarySource.deleteMany()
+  await db.libraryCopy.deleteMany()
+  await db.libraryCollection.deleteMany()
+  await db.libraryCenter.deleteMany()
+  await db.libraryRequest.deleteMany()
+  await db.libraryAudit.deleteMany()
+})
+afterAll(async () => {
+  await db.$disconnect()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+async function legacy() {
+  const id = await create()
+  const r = await record(db, 'staff', issue)
+  const partial = await record(db, 'staff', {
+    kind: 'return',
+    id: r.id,
+    version: 0,
+    day: issue.issued,
+    items: [r.items[2].id],
+    refund: 10000,
+    method: 'Gotówka',
+  })
+  const [a, b, foreign, pending] = await Promise.all(
+    ['A', 'B', 'C', 'D'].map((code, i) =>
+      db.libraryCopy.create({
+        data: {
+          collectionId: id,
+          code,
+          centerId: i === 2 ? 'JAG' : 'PUL',
+          status: i === 3 ? 'pending' : 'ready',
+        },
+      }),
+    ),
+  )
+  const [one, two] = r.items
+  return { id, partial, a, b, foreign, pending, one, two, links: { [one.id]: a.id, [two.id]: b.id } }
+}
+
+it('switches only the reconciled salon, preserves historical receipts, and unlocks a returned copy', async () => {
+  const { id, partial, a, b, one, links } = await legacy()
+  const other = await record(db, 'other', { ...issue, centerId: 'JAG' })
+  await expect(change(db, 'manager', activate(links))).rejects.toThrow(/uprawnień/)
+  await admin(activate(links))
+  await expect(admin(activate(links))).rejects.toThrow(/już/)
+  const view = await register(db, 'staff')
+  expect(view.enabled).toEqual(['PUL'])
+  const current = view.loans[0]
+  expect(current.items.map((i) => i.copyId)).toEqual([a.id, b.id, null])
+  expect(current.items.map((i) => i.activeKey)).toEqual(['copy:' + a.id, 'copy:' + b.id, null])
+  expect(current.items.map(itemLabel)).toEqual(issue.items)
+  expect(registerLabel(current.items[0])).toBe('Stara nazwa 1 · A')
+  expect(current.events).toEqual(partial.events)
+  expect(snapshot(current).balance).toBe(30000)
+  expect(view.copies.filter((c) => c.busy)).toHaveLength(2)
+  expect((await register(db, 'other')).loans).toEqual([other])
+  await expect(record(db, 'staff', issue)).rejects.toThrow(/Tryb/)
+  await expect(record(db, 'staff', { ...issue, items: [a.id] })).rejects.toThrow()
+  await expect(admin({ kind: 'archive', ...(await revision(id)), archive: 'yes' })).rejects.toThrow(/zwroty/)
+  for (const [center, status] of [
+    ['JAG', 'ready'],
+    ['PUL', 'retired'],
+  ]) {
+    await expect(
+      admin({ kind: 'copy', ...(await revision(id)), copy: a.id, center, status }),
+    ).rejects.toThrow(/zwrot/)
+  }
+  await record(db, 'staff', {
+    kind: 'return',
+    id: current.id,
+    version: 1,
+    day: issue.issued,
+    items: [one.id],
+    refund: 0,
+    method: null,
+  })
+  const next = await record(db, 'staff', { ...issue, items: [a.id] })
+  expect(next.items[0]).toMatchObject({ name: 'Arte Lanai', copyCode: 'A', copyId: a.id })
+  expect(await db.libraryAudit.count({ where: { action: 'library.activate', actorId: 'admin' } })).toBe(1)
+})
+
+it('rejects stale or ambiguous links and rolls back all assignments if activation fails at the audit write', async () => {
+  const { partial, a, foreign, pending, one, two, links } = await legacy()
+  for (const invalid of [
+    { [one.id]: a.id },
+    { ...links, [two.id]: a.id },
+    { ...links, [two.id]: foreign.id },
+    { ...links, [two.id]: pending.id },
+    { ...links, [partial.items[2].id]: foreign.id },
+  ])
+    await expect(admin(activate(invalid))).rejects.toThrow()
+  // Inject a late failure after both assignments and the mode switch, in this disposable database only.
+  await db.$executeRawUnsafe(
+    "CREATE TRIGGER fail_activation BEFORE INSERT ON LibraryAudit WHEN NEW.action='library.activate' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END",
+  )
+  try {
+    await expect(admin(activate(links))).rejects.toThrow()
+  } finally {
+    await db.$executeRawUnsafe('DROP TRIGGER fail_activation')
+  }
+  expect((await register(db, 'staff')).loans).toEqual([partial])
+  expect(await db.libraryCenter.count({ where: { enabled: true } })).toBe(0)
+  expect(await db.libraryAudit.count({ where: { action: 'library.activate' } })).toBe(0)
+  await admin(activate(links))
+  expect((await register(db, 'staff')).enabled).toEqual(['PUL'])
+})
+
+it('enforces both sides of transfers, invalidates shelf checks, and restores an archived collection', async () => {
+  const id = await create()
+  const add = { kind: 'add', ...(await revision(id)), center: 'PUL', code: 'wd-1' }
+  for (const who of [undefined, 'staff', 'other', 'installer', 'inactive'])
+    await expect(change(db, who, add)).rejects.toThrow()
+  await change(db, 'manager', add)
+  const copy = await db.libraryCopy.findUniqueOrThrow({ where: { code: 'WD-1' } })
+  expect(copy.status).toBe('pending')
+  const verify = async (center: string) => ({ kind: 'verify', ...(await revision(id)), center })
+  await expect(change(db, 'manager', await verify('PUL'))).rejects.toThrow(/sztukę/)
+  const move = async (center: string, status: string) => ({
+    kind: 'copy',
+    ...(await revision(id)),
+    copy: copy.id,
+    center,
+    status,
+  })
+  for (const status of ['ready', 'repair', 'retired', 'ready']) {
+    await change(db, 'manager', await move('PUL', status))
+    expect((await db.libraryCopy.findUniqueOrThrow({ where: { id: copy.id } })).status).toBe(status)
+  }
+  await change(db, 'manager', await verify('PUL'))
+  await change(db, 'other', await verify('JAG'))
+  const read = () => db.libraryCollection.findUniqueOrThrow({ where: { id } })
+  expect(await read()).toMatchObject({ pulVerified: true, jagVerified: true })
+  const transfer = await move('JAG', 'ready')
+  for (const who of ['manager', 'other']) await expect(change(db, who, transfer)).rejects.toThrow()
+  await admin(transfer)
+  expect(await read()).toMatchObject({ pulVerified: false, jagVerified: false })
+  expect(await db.libraryCopy.findUniqueOrThrow({ where: { id: copy.id } })).toMatchObject({
+    centerId: 'JAG',
+    code: 'WD-1',
+  })
+  const archive = { kind: 'archive', ...(await revision(id)), archive: 'yes' }
+  await expect(change(db, 'other', archive)).rejects.toThrow()
+  await admin(archive)
+  await expect(admin(await move('JAG', 'ready'))).rejects.toThrow(/przywróć/)
+  await admin({ kind: 'archive', ...(await revision(id)), archive: 'no' })
+  expect((await read()).archived).toBe(false)
+})
+
+it('keeps aliases, rejects stale edits and requires resolution before confirming a disputed copy', async () => {
+  const id = await create()
+  await db.libraryCollection.update({ where: { id }, data: { review: 'Duplikat' } })
+  await admin({ kind: 'add', ...(await revision(id)), center: 'PUL', code: 'A' })
+  const copy = await db.libraryCopy.findUniqueOrThrow({ where: { code: 'A' } })
+  const ready = { kind: 'copy', ...(await revision(id)), center: 'PUL', copy: copy.id, status: 'ready' }
+  await expect(admin(ready)).rejects.toThrow(/uwagi/)
+  const edit = {
+    kind: 'edit',
+    ...(await revision(id)),
+    name: 'Arte Lanai II',
+    brand: 'Arte',
+    aliases: 'Lanai, lanai',
+    tags: 'Haft, haft',
+    editorial: 'Sprawdzono',
+    resolve: 'yes',
+  }
+  await expect(change(db, 'manager', edit)).rejects.toThrow()
+  await admin(edit)
+  await expect(admin({ ...edit, updated: '2000-01-01T00:00:00.000Z' })).rejects.toThrow(/zmieniła/)
+  expect(await db.libraryCollection.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    aliases: expect.stringMatching(/^lanai, Arte Lanai$/i),
+    tags: expect.stringMatching(/^haft$/i),
+    review: '',
+  })
+  await change(db, 'manager', { ...ready, ...(await revision(id)) })
+})
+
+it('retains source evidence and records the admin decision for linking and excluding a row', async () => {
+  const id = await create()
+  const source = await db.librarySource.create({
+    data: { key: 'row', batch: 'batch', sheet: 'Tapety ', row: 7, raw: '["Lanai"]', reason: 'Niejasne' },
+  })
+  const link = { kind: 'source', id: source.id, target: id, reason: 'Porównano wydanie' }
+  await expect(change(db, 'manager', link)).rejects.toThrow()
+  await expect(admin({ ...link, reason: ' ' })).rejects.toThrow()
+  await admin(link)
+  const read = () => db.librarySource.findUniqueOrThrow({ where: { id: source.id } })
+  expect((await read()).collectionId).toBe(id)
+  await admin({ ...link, target: null, reason: 'Inny rocznik' })
+  expect(await read()).toMatchObject({ collectionId: null, raw: source.raw, key: source.key })
+  const audit = await db.libraryAudit.findMany({
+    where: { action: 'library.source', actorId: 'admin' },
+    orderBy: { id: 'asc' },
+  })
+  expect(audit).toHaveLength(2)
+  expect(JSON.parse(audit[1].detail)).toMatchObject({
+    before: { collectionId: id },
+    change: { reason: 'Inny rocznik', target: null },
+  })
+})
+
+it('lets staff request a missing book only for their salon and logs who closed the request', async () => {
+  const request = { kind: 'request', center: 'PUL', name: 'Brakujący katalog' }
+  await expect(change(db, 'other', request)).rejects.toThrow()
+  await change(db, 'staff', request)
+  const row = await db.libraryRequest.findFirstOrThrow()
+  expect(row).toMatchObject({ centerId: 'PUL', name: request.name, closed: false })
+  const close = { kind: 'close', id: row.id }
+  await expect(change(db, 'staff', close)).rejects.toThrow()
+  await admin(close)
+  expect((await db.libraryRequest.findUniqueOrThrow({ where: { id: row.id } })).closed).toBe(true)
+  expect(
+    await db.libraryAudit.findMany({ select: { actorId: true, action: true }, orderBy: { id: 'asc' } }),
+  ).toEqual([
+    { actorId: 'staff', action: 'library.request' },
+    { actorId: 'admin', action: 'library.close' },
+  ])
+})

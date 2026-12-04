@@ -10,6 +10,7 @@ export async function saveLoan(input: unknown) {
   try {
     const loan = await record(prisma, session?.user.id, input)
     revalidatePath('/wyp')
+    revalidatePath('/biblioteka')
     return { loan }
   } catch (error) {
     return {

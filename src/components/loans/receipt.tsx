@@ -1,4 +1,4 @@
-import { date, money, numberOf, salons, snapshot, type Loan } from '@/lib/loans/model'
+import { date, itemLabel, money, numberOf, salons, snapshot, type Loan } from '@/lib/loans/model'
 import css from './loans.module.css'
 
 export function Receipt({ loan: r, version }: { loan: Loan; version: number }) {
@@ -44,14 +44,14 @@ export function Receipt({ loan: r, version }: { loan: Loan; version: number }) {
             {items.map((item, i) => (
               <tr key={item.id}>
                 <td>{i + 1}</td>
-                <td>{item.name}</td>
+                <td>{itemLabel(item)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {e && !e.newDue && (
-        <p>U klienta po zwrocie　{remaining.map((i) => i.name).join(', ') || 'brak wzorników'}</p>
+        <p>U klienta po zwrocie　{remaining.map(itemLabel).join(', ') || 'brak wzorników'}</p>
       )}
       <p>
         Kaucja zwrotna przy wydaniu　<b>{money(r.deposit)}</b> · {r.method}

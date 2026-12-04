@@ -2471,6 +2471,10 @@ model SampleLoan {
 }
 
 model SampleLoanItem {
+  copyId Int?
+  copyCode String?
+  copy LibraryCopy? @relation(fields: [copyId], references: [id], onDelete: Restrict)
+  @@index([copyId])
   id Int @id @default(autoincrement())
   loanId Int
   loan SampleLoan @relation(fields:[loanId], references:[id])
@@ -2493,4 +2497,80 @@ model SampleLoanEvent {
   refund Int @default(0)
   method String?
   @@id([loanId,version])
+}
+
+model LibraryCollection {
+  id Int @id @default(autoincrement())
+  name String
+  brand String @default("")
+  aliases String @default("")
+  tags String @default("")
+  searchText String @default("")
+  archived Boolean @default(false)
+  pul String @default("unknown")
+  jag String @default("unknown")
+  pulVerified Boolean @default(false)
+  jagVerified Boolean @default(false)
+  webHint String @default("")
+  menuHint String @default("")
+  review String @default("")
+  sourceKey String? @unique
+  webStatus String @default("")
+  shopData String @default("")
+  editorial String @default("")
+  updatedAt DateTime @updatedAt
+  copies LibraryCopy[]
+  sources LibrarySource[]
+}
+
+model LibraryCopy {
+  id Int @id @default(autoincrement())
+  code String @unique
+  centerId String
+  status String @default("pending")
+  collectionId Int
+  collection LibraryCollection @relation(fields:[collectionId], references:[id], onDelete:Restrict)
+  items SampleLoanItem[]
+  @@index([collectionId])
+  @@index([centerId,status])
+}
+
+model LibraryCenter {
+  id String @id
+  enabled Boolean @default(false)
+}
+
+model LibrarySource {
+  id Int @id @default(autoincrement())
+  key String @unique
+  batch String
+  sheet String
+  row Int
+  raw String
+  reason String @default("")
+  collectionId Int?
+  collection LibraryCollection? @relation(fields:[collectionId],references:[id],onDelete:Restrict)
+  @@index([collectionId])
+}
+
+model LibraryAudit {
+  id Int @id @default(autoincrement())
+  actorId String
+  action String
+  detail String
+  createdAt DateTime @default(now())
+}
+
+model LibrarySync {
+  id String @id
+  data String @default("")
+  updatedAt DateTime @updatedAt
+}
+
+model LibraryRequest {
+  id Int @id @default(autoincrement())
+  centerId String
+  name String
+  closed Boolean @default(false)
+  createdAt DateTime @default(now())
 }

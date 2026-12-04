@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { saveLoan } from '@/app/(dashboard)/wyp/actions'
-import { defaultDue, methods, money, numberOf, salons, snapshot, type Loan } from '@/lib/loans/model'
+import { CopyPicker } from './picker'
+import {
+  registerLabel,
+  type LoanCopy,
+  defaultDue,
+  methods,
+  money,
+  numberOf,
+  salons,
+  snapshot,
+  type Loan,
+} from '@/lib/loans/model'
 import css from './loans.module.css'
 
 export type Edit = { kind: 'issue' } | { kind: 'deadline' | 'return'; loan: Loan }
@@ -10,6 +21,10 @@ export function Editor({
   staff,
   center,
   suggestions,
+  copies,
+  enabled,
+  requested,
+  refresh,
   close,
   saved,
 }: {
@@ -18,6 +33,10 @@ export function Editor({
   staff: string
   center: string
   suggestions: string[]
+  copies: LoanCopy[]
+  enabled: string[]
+  requested?: number
+  refresh: () => void
   close: () => void
   saved: (loan: Loan, print: boolean) => void
 }) {
@@ -27,6 +46,11 @@ export function Editor({
   const [books, setBooks] = useState(['']),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
+  const [salon, setSalon] = useState(center)
+  const linked = enabled.includes(salon)
+  const [selected, setSelected] = useState(() => copies.filter((c) => c.id === requested && !c.busy))
+  const local = copies.filter((c) => c.centerId === salon)
+  const unavailable = selected.some((copy) => !local.some((c) => c.id === copy.id && !c.busy))
   const [refund, setRefund] = useState('0')
   const r = edit.kind === 'issue' ? null : edit.loan,
     s = r && snapshot(r)
@@ -44,12 +68,12 @@ export function Editor({
     const input = !r
       ? {
           kind: 'issue',
-          centerId: center || get('center'),
+          centerId: salon,
           customer: get('customer'),
           phone: get('phone'),
           issued,
           due: get('due'),
-          items: books.map((b) => b.trim()).filter(Boolean),
+          items: linked ? selected.map((copy) => copy.id) : books.map((b) => b.trim()).filter(Boolean),
           deposit: Math.round(Number(get('deposit')) * 100),
           method,
         }
@@ -72,7 +96,10 @@ export function Editor({
     try {
       const result = await saveLoan(input)
       if (result.loan) saved(result.loan, print)
-      else setError(result.error)
+      else {
+        setError(result.error)
+        refresh()
+      }
     } catch {
       setError('Nie można potwierdzić zapisu. Sprawdź połączenie i odśwież rejestr przed kolejną próbą.')
     } finally {
@@ -128,7 +155,7 @@ export function Editor({
                   {s.remaining.map((i) => (
                     <label className={css.check} key={i.id}>
                       <input type="checkbox" name="item" value={i.id} />
-                      {i.name}
+                      {registerLabel(i)}
                     </label>
                   ))}
                   <label>
@@ -181,7 +208,15 @@ export function Editor({
               ) : (
                 <label>
                   Salon
-                  <select required name="center">
+                  <select
+                    required
+                    name="center"
+                    value={salon}
+                    onChange={(e) => {
+                      setSalon(e.target.value)
+                      setSelected([])
+                    }}
+                  >
                     <option value="">Wybierz salon</option>
                     {Object.entries(salons).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -228,42 +263,59 @@ export function Editor({
               <p>
                 <b>Wzorniki i katalogi</b>
               </p>
-              <small>Przy kilku egzemplarzach dopisz numer do nazwy.</small>
-              <datalist id="copies">
-                {suggestions.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
-              {books.map((b, i) => (
-                <div className={css.line} key={i}>
-                  <input
-                    aria-label={'Wzornik ' + (i + 1)}
-                    list="copies"
-                    placeholder="Producent i kolekcja"
-                    required={books.length === 1}
-                    maxLength={150}
-                    value={b}
-                    onChange={(e) => setBooks(books.map((v, j) => (i === j ? e.target.value : v)))}
-                  />
-                  {books.length > 1 && (
-                    <button
-                      type="button"
-                      aria-label={'Usuń wzornik ' + (i + 1)}
-                      onClick={() => setBooks(books.filter((_, j) => j !== i))}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              ))}
-              <button
-                type="button"
-                className={css.link}
-                disabled={books.length >= 100}
-                onClick={() => setBooks([...books, ''])}
-              >
-                ＋ Dodaj wzornik
-              </button>
+              {requested !== undefined && !copies.some((c) => c.id === requested && !c.busy) && (
+                <p role="alert">Wskazany egzemplarz jest niedostępny. Sprawdź salon i wybierz inną sztukę.</p>
+              )}
+              {!salon ? (
+                <p>Najpierw wybierz salon.</p>
+              ) : linked ? (
+                <CopyPicker
+                  key={salon}
+                  copies={local}
+                  selected={selected}
+                  setSelected={setSelected}
+                  refresh={refresh}
+                />
+              ) : (
+                <>
+                  <small>Przy kilku egzemplarzach dopisz numer do nazwy.</small>
+                  <datalist id="copies">
+                    {suggestions.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                  {books.map((b, i) => (
+                    <div className={css.line} key={i}>
+                      <input
+                        aria-label={'Wzornik ' + (i + 1)}
+                        list="copies"
+                        placeholder="Producent i kolekcja"
+                        required={books.length === 1}
+                        maxLength={150}
+                        value={b}
+                        onChange={(e) => setBooks(books.map((v, j) => (i === j ? e.target.value : v)))}
+                      />
+                      {books.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={'Usuń wzornik ' + (i + 1)}
+                          onClick={() => setBooks(books.filter((_, j) => j !== i))}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className={css.link}
+                    disabled={books.length >= 100}
+                    onClick={() => setBooks([...books, ''])}
+                  >
+                    ＋ Dodaj wzornik
+                  </button>
+                </>
+              )}
               <div className={css.pair}>
                 <label>
                   Kaucja zwrotna (zł)
@@ -278,10 +330,14 @@ export function Editor({
           )}
           {error && <p role="alert">{error}</p>}
           <div className={css.actions}>
-            <button className={css.primary} value="print">
+            <button
+              disabled={!r && linked && (!selected.length || unavailable)}
+              className={css.primary}
+              value="print"
+            >
               Zapisz i drukuj
             </button>
-            <button>Zapisz</button>
+            <button disabled={!r && linked && (!selected.length || unavailable)}>Zapisz</button>
             <button type="button" onClick={close}>
               Anuluj
             </button>

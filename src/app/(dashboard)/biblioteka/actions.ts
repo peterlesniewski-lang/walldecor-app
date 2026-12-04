@@ -1,0 +1,31 @@
+'use server'
+import { getServerSession } from 'next-auth'
+import { revalidatePath } from 'next/cache'
+import { authOptions } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { LoanError } from '@/lib/loans/service'
+import { change } from '@/lib/library/service'
+export async function save(form: FormData) {
+  const session = await getServerSession(authOptions)
+  const data: Record<string, unknown> = Object.fromEntries(form)
+  if (data.kind === 'activate')
+    data.links = Object.fromEntries(
+      [...form].filter(([k]) => k.startsWith('item-')).map(([k, v]) => [k.slice(5), v]),
+    )
+  if (data.kind === 'source' && !data.target) data.target = null
+  try {
+    const selected = await change(prisma, session?.user.id, data)
+    revalidatePath('/biblioteka')
+    revalidatePath('/wyp')
+    return { selected }
+  } catch (e) {
+    return {
+      error:
+        e instanceof LoanError
+          ? e.message
+          : (e as { code?: string }).code === 'P2002'
+            ? 'Kod lub przypisanie już istnieje.'
+            : 'Zapis się nie powiódł. Odśwież dane i spróbuj ponownie.',
+    }
+  }
+}

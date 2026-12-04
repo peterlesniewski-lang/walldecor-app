@@ -6,7 +6,10 @@ import { join } from 'node:path'
 import { beforeAll, afterAll, it, expect } from 'vitest'
 import { PrismaClient } from '@/generated/prisma'
 import { record, register } from '@/lib/loans/service'
-import { snapshot, status, defaultDue } from '@/lib/loans/model'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { Receipt } from '@/components/loans/receipt'
+import { matchCopy, snapshot, status, defaultDue } from '@/lib/loans/model'
 
 const dir = mkdtempSync(join(tmpdir(), 'wd-loans-')),
   file = join(dir, 'test.db'),
@@ -131,3 +134,106 @@ it('keeps historical receipts, releases individual copies and closes only after 
   expect(snapshot(closed, 2).balance).toBe(30001)
   expect(snapshot(closed, 2).remaining.map((i) => i.name)).toEqual(['Arte Lanai'])
 })
+
+async function library(prefix: string) {
+  await db.libraryCenter.upsert({
+    where: { id: 'PUL' },
+    create: { id: 'PUL', enabled: true },
+    update: { enabled: true },
+  })
+  const collection = await db.libraryCollection.create({
+    data: {
+      name: 'Arte Lanai',
+      brand: 'Arte',
+      aliases: 'Dawna nazwa',
+      tags: 'roślinny',
+      searchText: 'Mauna 81510 japandi plecionka\nMaui 81530 tropikalny',
+      copies: {
+        create: ['ready', 'ready', 'pending', 'repair', 'retired', 'ready'].map((status, i) => ({
+          code: prefix + i,
+          centerId: i === 5 ? 'JAG' : 'PUL',
+          status,
+        })),
+      },
+    },
+    include: { copies: { orderBy: { code: 'asc' } } },
+  })
+  return collection
+}
+
+it('scopes the picker, matches one design and rejects stale, invalid or mixed issues atomically', async () => {
+  const { copies, id } = await library('scope')
+  const [first, second, ...excluded] = copies
+  const view = await register(db, 'PUL')
+  const visible = view.copies.filter((c) => c.code.startsWith('scope'))
+  expect(visible.map((c) => c.id)).toEqual([first.id, second.id])
+  expect(matchCopy(visible[0], 'Dawna roslinny SCOPE0 Arte 81510 japandi')).toContain('Mauna')
+  expect(matchCopy(visible[0], 'japandi + tropikalny')).toBeUndefined()
+  for (const items of [
+    issue.items,
+    [first.id, first.id],
+    [first.id, 'Lanai'],
+    ...excluded.map((c) => [first.id, c.id]),
+  ])
+    await expect(record(db, 'PUL', { ...issue, items })).rejects.toThrow()
+  await expect(
+    record(db, 'admin', { ...issue, centerId: 'JAG', items: [excluded.at(-1)!.id] }),
+  ).rejects.toThrow()
+  await record(db, 'admin', { ...issue, centerId: 'JAG', items: ['Still free text'] })
+  await db.libraryCollection.update({ where: { id }, data: { archived: true } })
+  await expect(record(db, 'PUL', { ...issue, items: [first.id] })).rejects.toThrow()
+  expect(await db.sampleLoanItem.count({ where: { copyId: first.id } })).toBe(0)
+})
+
+it('preserves the issued receipt after rename and frees only the returned ID regardless of deposit', async () => {
+  const {
+    copies: [a, b],
+    id,
+  } = await library('print')
+  const r = await record(db, 'PUL', { ...issue, items: [b.id, a.id] })
+  expect(r.items.map((i) => i.activeKey)).toEqual(['copy:' + b.id, 'copy:' + a.id])
+  const print = (loan: typeof r) => renderToStaticMarkup(createElement(Receipt, { loan, version: 0 }))
+  const before = print(r)
+  expect(before).toContain('Arte Lanai · ' + b.code)
+  await expect(
+    db.sampleLoanItem.create({
+      data: { loanId: r.id, name: 'duplicate', copyId: b.id, activeKey: 'different' },
+    }),
+  ).rejects.toMatchObject({ code: 'P2002' })
+  await db.libraryCollection.update({ where: { id }, data: { name: 'Nowa nazwa' } })
+  const ret = await record(db, 'PUL', {
+    kind: 'return',
+    id: r.id,
+    version: 0,
+    day: issue.issued,
+    items: [r.items[0].id],
+    refund: 100,
+    method: 'Karta',
+  })
+  expect(snapshot(ret).balance).toBe(issue.deposit - 100)
+  const view = await register(db, 'PUL')
+  expect(print(view.loans.find((l) => l.id === r.id)!)).toBe(before)
+  expect(view.copies.find((c) => c.id === a.id)?.busy).toBe(true)
+  expect(view.copies.find((c) => c.id === b.id)?.busy).toBe(false)
+  expect((await record(db, 'PUL', { ...issue, items: [b.id] })).items[0].name).toBe('Nowa nazwa')
+})
+
+it('allows concurrent issues of distinct copies but only one issue of the same copy', async () => {
+  const {
+    copies: [a, b],
+  } = await library('parallel')
+  const {
+    copies: [c],
+  } = await library('collision')
+  const other = new PrismaClient({ datasources: { db: { url } } })
+  try {
+    const issueOne = (client: PrismaClient, id: number) => record(client, 'PUL', { ...issue, items: [id] })
+    await Promise.all([issueOne(db, a.id), issueOne(other, b.id)])
+    const attempts = await Promise.allSettled([issueOne(db, c.id), issueOne(other, c.id)])
+    expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(attempts.find((r) => r.status === 'rejected')?.reason.message).toMatch(/zajęty|zmienił/)
+    expect(await db.sampleLoanItem.count({ where: { copyId: c.id } })).toBe(1)
+  } finally {
+    await other.$disconnect()
+  }
+}, 30000)

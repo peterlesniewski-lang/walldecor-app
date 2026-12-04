@@ -1,6 +1,9 @@
 import type { SampleLoan, SampleLoanEvent, SampleLoanItem } from '@/generated/prisma'
 
-export type Loan = SampleLoan & { items: SampleLoanItem[]; events: SampleLoanEvent[] }
+export type Loan = SampleLoan & {
+  items: (SampleLoanItem & { copy?: { code: string } | null })[]
+  events: SampleLoanEvent[]
+}
 export const salons: Record<string, string> = { PUL: 'Puławska', JAG: 'Jagiellońska' }
 export const methods = ['Karta', 'Gotówka', 'BLIK', 'Przelew'] as const
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
@@ -38,4 +41,37 @@ export function status(r: Loan, day: string): keyof typeof labels {
   const s = snapshot(r)
   if (!s.remaining.length) return s.balance ? 'money' : 'done'
   return s.due < day ? 'late' : s.due === day ? 'due' : 'open'
+}
+
+export const itemLabel = (item: Pick<SampleLoanItem, 'name' | 'copyCode'>) =>
+  item.copyCode ? item.name + ' · ' + item.copyCode : item.name
+
+// Reconciled legacy items have a current spine code, but no code on the original receipt.
+export const registerLabel = (item: Loan['items'][number]) =>
+  itemLabel({ name: item.name, copyCode: item.copyCode ?? item.copy?.code ?? null })
+
+export type LoanCopy = {
+  id: number
+  centerId: string
+  code: string
+  name: string
+  brand: string
+  aliases: string
+  tags: string
+  searchText: string
+  busy: boolean
+}
+
+// Each line describes one design. Never combine evidence from different designs.
+export function matchCopy(copy: LoanCopy, query: string) {
+  const common = normalize([copy.name, copy.brand, copy.code, copy.aliases, copy.tags].join('|'))
+  const terms = query
+    .split(/[\s+]+/)
+    .map(normalize)
+    .filter((term) => term && !common.includes(term))
+  if (!terms.length) return ''
+  return copy.searchText.split(/\r?\n/).find((line) => {
+    const text = normalize(line)
+    return terms.every((term) => text.includes(term))
+  })
 }
