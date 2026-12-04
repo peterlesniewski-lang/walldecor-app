@@ -1,5 +1,12 @@
 # Project Status — WallDecor App
 
+## Zbiorcze powiązania Biblioteki — 04.12.2026 (#67, produkcja)
+
+- Partia z 16:40 CET sprawdziła 318 kandydatów. Przypięto 317 kart i pobrano 12 858 pozycji produktowych oraz 36 506 sugestii tagów do oceny. Zero błędów odczytu. Wraz z wcześniejszą Arte Lanai powiązanych jest 318 z 1011 kart. Przykładowa kontrola Arte Alaya potwierdziła 34 produkty i 90 sugestii.
+- [Kolejka ręczna](https://app.walldecor.pl/biblioteka?links=review) zawiera 693 pozycje. Sprawdzono wszystkie powody w panelu. Brak dokładnego wydania bez numeru dotyczy 504 kart, niezgodny lub niepotwierdzony numer 102, brak marki 60, współdzielony numer 15, uwagi importowe 8, kilka pasujących węzłów 3. Cristiana Masi Aura (#975 w sklepie) nie miała produktów potwierdzających markę.
+- Pełny odczyt od 11.12.2026 po 15:35 CET sprawdzi widoczność publiczną. Przy dużej liczbie produktów może potrwać wiele godzin. Dopasowanie nie zmienia sklepu, stanów salonów ani wcześniejszych decyzji. Instrukcja w docs/library-shop.md.
+- Przeszły wymagane testy Linux, build, kontrola typów, 26 testów Biblioteki i próba kolejki w przeglądarce. Każdy zapis ma wpis w historii.
+
 ## Biblioteka i Studio — 04.12.2026 (#65, #66, Studio #101)
 
 - Produkcyjny odczyt korzysta z `https://pro.walldecor.pl/api/library/read`. Osobny `LIBRARY_STUDIO_TOKEN` jest ustawiony tylko na czas działania obu usług. Klucz IdoSell pozostaje w Studio. Anonimowy POST zwraca 401. Instrukcja w `docs/library-shop.md`.
