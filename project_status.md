@@ -1,4 +1,10 @@
 # Project Status — WallDecor App
+## Biblioteka wzorników — produkcja i import 04.12.2026 (#63)
+
+- Wdrożono `31f3912`. Kopia, próba migracji i kontrola produkcji są opisane w `docs/GITHUB-ACTIONS-BUILD.md`. Wejście na `/biblioteka` i `/wyp` wymaga logowania.
+- Po imporcie baza zawiera 1341 wierszy źródłowych, 1011 kart i 1189 egzemplarzy do potwierdzenia (Puławska 685, Jagiellońska 504). Kolejka obejmuje 22 wiersze. Późniejsze porównanie wartości obu zakładek wykazało dodatkowe „TAK” w K1023 bez nazwy. Pominięto ten wpis.
+- Oba salony nadal wydają jak dotąd. Przed przełączeniem każdego salonu potwierdzić spis i przypisać otwarte pozycje (przy imporcie cztery na Puławskiej).
+- Tagi ręczne działają. Integracja sklepu czeka na zmienne runtime `LIBRARY_IDOSELL_DOMAIN` i `LIBRARY_IDOSELL_KEY` (odczyt menu i produktów). Po uruchomieniu z konfiguracją pobrać menu i potwierdzić powiązania. Odświeżanie co 7 dni oraz na żądanie. Sugestie tagów wymagają początkowo weryfikacji.
 
 ## Przychody z Subiekta — automat 9:00 i 20:00 z zapisem — 04.12.2026 (gałąź `subiekt-revenue-auto-apply`, niewdrożone)
 
