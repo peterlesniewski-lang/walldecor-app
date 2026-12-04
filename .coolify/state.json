@@ -5,22 +5,19 @@
   "environment_uuid": "bckogwk400o8kg8ks08cs8c4",
   "server_uuid": "tgso04og4wcwk0oc0o84s8gw",
   "url": "https://app.walldecor.pl",
-  "deployed_commit": "31f3912baf38b8bff90da1c6a8f9789b7b403bb3",
-  "deployment_uuid": "gljwc93qjde45gugel5pm0qx",
+  "deployed_commit": "928351a4b76021bb5785e8f627adeafbfbfa0393",
+  "deployment_uuid": "kqqiqcnh4y5nvxblawjsflnk",
   "status": "finished",
   "verified_at": "2026-12-04",
   "verified": [
     "healthy",
-    "matching_image_layers",
-    "backup_integrity_ok",
-    "trial_loan_history_unchanged",
-    "sqlite_integrity_ok",
-    "foreign_keys_empty",
-    "60_migrations",
-    "authenticated_library_import",
-    "1011_collections_1189_pending",
-    "legacy_issue_both_centers",
-    "anonymous_login_redirect"
+    "sqlite_backup_created",
+    "no_pending_migrations",
+    "studio_read_only_api",
+    "library_menu_1024",
+    "lanai_44_products_183_pending",
+    "producer_sort_and_filter",
+    "weekly_schedule"
   ],
   "build_pipeline": {
     "workflow": ".github/workflows/build-image.yml",
@@ -35,9 +32,9 @@
     "package_visibility": "private",
     "registry_login": "verified_read_packages",
     "configured_at": "2026-10-14",
-    "image_source_commit": "31f3912baf38b8bff90da1c6a8f9789b7b403bb3",
-    "candidate_digest": "sha256:54823ac51fc80f5611d8b21971837d37e24ab0c21173f3c67da83f796b6525d9",
-    "workflow_run_id": 47325380838,
+    "image_source_commit": "928351a4b76021bb5785e8f627adeafbfbfa0393",
+    "candidate_digest": "sha256:045511a0d04b37cb12a9fb40e040e566c025efa5d5529b86cd1efc88bfa25f66",
+    "workflow_run_id": 47356042516,
     "build_status": "success",
     "package_visibility_verified": true,
     "inherit_repository_access": false,
@@ -47,17 +44,19 @@
     "registry_login_verified_at": "2026-12-03"
   },
   "previous_verification": {
-    "deployed_commit": "8992e94a75baf14d8b72b9382a54e4cd5b7a10dc",
-    "digest": "sha256:cf0370384fbba3ff7acac5b90032dc7441bd66a58ec47d2356dd6ba8f6470cf7",
-    "verified_at": "2026-12-03",
+    "deployed_commit": "cb1829a2b25365d5ca3929b525dcc13764c12f60",
+    "digest": "sha256:04cfe47e3ca1b81223aa60ee7993e125ba6ff0cf8f381fdc282643d1cbdb9bc3",
+    "verified_at": "2026-12-04",
     "verified": [
       "healthy",
-      "matching_image_layers",
-      "sqlite_integrity_ok",
-      "foreign_keys_empty",
-      "59_migrations_no_failures",
-      "authenticated_wyp_form",
-      "anonymous_login_redirect"
+      "library_menu_1024",
+      "anonymous_login_redirect",
+      "storefront_rate_limit"
     ]
+  },
+  "library_studio": {
+    "application_uuid": "gk8gocw44wkg08kk0gc0c0ow",
+    "deployed_commit": "4061673ecc69ed8ec07d85c8cfc59196bfb281df",
+    "deployment_uuid": "qawvga5wsufbsz9mxenj3dza"
   }
 }

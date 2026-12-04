@@ -1,10 +1,20 @@
 # Project Status — WallDecor App
+
+## Biblioteka i Studio — 04.12.2026 (#65, #66, Studio #101)
+
+- Produkcyjny odczyt korzysta z `https://pro.walldecor.pl/api/library/read`. Osobny `LIBRARY_STUDIO_TOKEN` jest ustawiony tylko na czas działania obu usług. Klucz IdoSell pozostaje w Studio. Anonimowy POST zwraca 401. Instrukcja w `docs/library-shop.md`.
+- Pierwszy pełny przebieg zapisał 1024 pozycje polskiego menu. Kolejne odczyty co 7 dni oraz na żądanie w zakładce IdoSell. Produkty dotyczą przypiętych kolekcji. Spisu salonów i treści sklepu nie zmieniono.
+- Osobne pola producenta i wzornika, sortowanie obu kolumn, filtr marki i widok „Bez producenta”. Przy odczycie starszych kart ręczna marka ma pierwszeństwo. Pozostałe nazwy są dzielone według słownika na początku lub końcu. Pełna nazwa nadal służy do wypożyczeń. Na kopii importu rozpoznano 951 kart, 60 wymaga uzupełnienia.
+- Po poprawce #66 przypięto kartę 388 Arte Lanai do węzła 1146 po sprawdzeniu marki, nazwy, numeru i produktów. Odczyt 04.12 o 15:56 CET zakończony bez błędów. Na produkcji potwierdzono 44 produkty, 183 propozycje tagów do oceny i status „Na stronie”, mimo dawnego „nie” w arkuszu. Kompletność wydania pozostaje nieznana. Kolejny pełny odczyt od 11.12 o 15:35 CET. Pozostałe powiązania wymagają sprawdzenia.
+- Na liście produkcyjnej zweryfikowano sortowanie malejące, wyszukanie Arte Lanai i 60 z 1011 kart w widoku „Bez producenta”. Wymagane testy Linux i publikacja obu obrazów zakończone powodzeniem. Po poprawce lokalnie przeszły 23 testy Biblioteki.
+- Studio przeszło kontrolę typów, build, 666 testów i 146 scenariuszy przeglądarkowych. Lokalna Prisma wymagała utworzenia pustych plików tymczasowych baz przed migracją. W aplikacji sprawdzono sortowanie, filtr, formularz i szerokość 375 px. Znane błędy osobnego zestawu KSeF pozostają poza zakresem.
+
 ## Biblioteka wzorników — produkcja i import 04.12.2026 (#63)
 
 - Wdrożono `31f3912`. Kopia, próba migracji i kontrola produkcji są opisane w `docs/GITHUB-ACTIONS-BUILD.md`. Wejście na `/biblioteka` i `/wyp` wymaga logowania.
 - Po imporcie baza zawiera 1341 wierszy źródłowych, 1011 kart i 1189 egzemplarzy do potwierdzenia (Puławska 685, Jagiellońska 504). Kolejka obejmuje 22 wiersze. Późniejsze porównanie wartości obu zakładek wykazało dodatkowe „TAK” w K1023 bez nazwy. Pominięto ten wpis.
 - Oba salony nadal wydają jak dotąd. Przed przełączeniem każdego salonu potwierdzić spis i przypisać otwarte pozycje (przy imporcie cztery na Puławskiej).
-- Tagi ręczne działają. Integracja sklepu czeka na zmienne runtime `LIBRARY_IDOSELL_DOMAIN` i `LIBRARY_IDOSELL_KEY` (odczyt menu i produktów). Po uruchomieniu z konfiguracją pobrać menu i potwierdzić powiązania. Odświeżanie co 7 dni oraz na żądanie. Sugestie tagów wymagają początkowo weryfikacji.
+- Późniejsze podłączenie Studio opisano powyżej.
 
 ## Przychody z Subiekta — automat 9:00 i 20:00 z zapisem — 04.12.2026 (PR #64, wdrożone 04.12.2026 15:16)
 
