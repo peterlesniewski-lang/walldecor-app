@@ -6,7 +6,7 @@
 - Oba salony nadal wydają jak dotąd. Przed przełączeniem każdego salonu potwierdzić spis i przypisać otwarte pozycje (przy imporcie cztery na Puławskiej).
 - Tagi ręczne działają. Integracja sklepu czeka na zmienne runtime `LIBRARY_IDOSELL_DOMAIN` i `LIBRARY_IDOSELL_KEY` (odczyt menu i produktów). Po uruchomieniu z konfiguracją pobrać menu i potwierdzić powiązania. Odświeżanie co 7 dni oraz na żądanie. Sugestie tagów wymagają początkowo weryfikacji.
 
-## Przychody z Subiekta — automat 9:00 i 20:00 z zapisem — 04.12.2026 (gałąź `subiekt-revenue-auto-apply`, niewdrożone)
+## Przychody z Subiekta — automat 9:00 i 20:00 z zapisem — 04.12.2026 (PR #64, wdrożone 04.12.2026 15:16)
 
 Decyzja właściciela: po kilku dniach próby odczyt i „Zastosuj” mają działać same, 2 razy dziennie, dla obu salonów; „Odczytaj teraz” zostaje.
 
@@ -16,7 +16,7 @@ Decyzja właściciela: po kilku dniach próby odczyt i „Zastosuj” mają dzia
 [x] Błąd mapy magazynów: odczyt zapisany, przychody nie, status ERROR. Zmienione kwoty z poprzednimi wartościami w `CostAuditLog` (`revenue.subiekt.auto_apply`)
 [x] Panel Subiekta na `/finance/revenue`: godziny automatu i wynik ostatniego przebiegu (gdy `SUBIEKT_BRIDGE_AUTO_SYNC=on`)
 [x] Testy: `subiekt-auto-apply.test.ts`, sloty w `subiekt-auto-sync.test.ts`, prawdziwy przebieg na SQLite w `subiekt-auto-sync-scheduler.test.ts`; próba na działającym serwerze z atrapą mostka
-[ ] Produkcja: wdrożenie i `SUBIEKT_BRIDGE_AUTO_SYNC=on` w Coolify (dziś `off`). Import faktur UE ma osobny przełącznik `SUBIEKT_PURCHASES_AUTO_IMPORT` i pozostaje wyłączony
+[x] Produkcja: obraz `sha256:3fe03b69…b5b0` (`e4e542a`), `SUBIEKT_BRIDGE_AUTO_SYNC=on` w Coolify. Pierwszy przebieg OK: zmienione tylko cztery kwoty grudnia 2026, pozostałe 57 zapisów (w tym ręczny 2025) bez zmian. Import faktur UE ma osobny przełącznik `SUBIEKT_PURCHASES_AUTO_IMPORT` i pozostaje wyłączony
 ```
 
 ## Wypożyczenia wzorników · 03.12.2026
@@ -27,9 +27,9 @@ Termin domyślny wynosi trzy dni kalendarzowe od wydania. Każda zmiana terminu 
 
 Sprawdzono migracje SQLite, testy rejestru, menu i KSeF oraz przebieg od wydania do archiwum w Chromium. Pełny build Next wymagał usunięcia domyślnego argumentu strony KSeF. Filtry faktur działają jak dotychczas.
 
-**Poprzednia aktualizacja:** 2026-11-30 (gałąź `cash-liabilities-from-ksef`, niewdrożona: „Środki po zobowiązaniach” liczone z niezapłaconych faktur skrzynki KSeF zamiast ręcznego wpisu; wcześniej: „Uzupełnij netto” dla dokumentów bez netto — gałąź `fill-invoice-net`, PR #59; dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
+**Poprzednia aktualizacja:** 2026-11-30 (zobowiązania na dashboardzie z faktur KSeF — PR #60, wdrożone 30.11.2026 22:30 obrazem `sha256:d0686f1f…1d35`; „Uzupełnij netto” — PR #59, wdrożone 30.11.2026 22:09 obrazem `sha256:df7ac2a7…ae9b4`; październik odblokowany; wcześniej dashboard „Finanse firmy”: sprzedaż netto z Subiekta GT, wygaszony kanał Ecommerce, przycisk zamykania okresu — PR #57, wdrożone na produkcję 30.11.2026 21:24 obrazem `sha256:bf8b57fb…484b` z commita `9881204`, bez migracji; rejestr: `docs/GITHUB-ACTIONS-BUILD.md`)
 
-## Dashboard — zobowiązania z faktur KSeF zamiast ręcznego wpisu — 30.11.2026 (gałąź `cash-liabilities-from-ksef`, niewdrożona)
+## Dashboard — zobowiązania z faktur KSeF zamiast ręcznego wpisu — 30.11.2026 (PR #60, wdrożone 30.11.2026 22:30)
 
 Było: „Netto” i „Środki po zobowiązaniach” w sekcji „Bieżące środki firmy” = saldo rachunków minus **ostatni ręczny wpis** w `CashLiabilitySnapshot` (przycisk „+ Aktualizuj zobowiązania” → `POST /api/cash/liabilities`; kwota przepisywana z Subiekta GT). Bez wpisu status „Brak stanu zobowiązań”.
 
@@ -49,8 +49,6 @@ Bez zmian: schemat bazy, `/api/cash/liabilities` (nieużywane przez UI), należn
 
 Decyzje właściciela (30.11.2026): faktury IGNORED i NEW liczą się do zobowiązań; płatność częściowa — pełna kwota dokumentu, bez zmiany schematu; link z dashboardu otwiera skrzynkę z filtrem niezapłaconych; `CashLiabilitySnapshot`, `/api/cash/liabilities` i `ReceivableEntry` zostają (ewentualne usunięcie osobnym, potwierdzonym krokiem). Otwarte: czy status „Dobry/…” pokazywać, gdy są faktury walutowe bez przeliczenia (teraz z ostrzeżeniem).
 
-**Następna sesja:** PR i wdrożenie (bez migracji) po akceptacji właściciela.
-
 ## Dashboard „Finanse firmy” — netto z Subiekta, Ecommerce, zamykanie okresu — 30.11.2026 (gałąź `naprawa-dashboard-finanse-dfb29f06`)
 
 Diagnoza (dane produkcyjne, tylko odczyt): słupek netto miał tylko sierpień, bo sprzedaż netto brała się wyłącznie z ręcznej podstawy `BreakEvenRevenueBasis`, unieważnianej przy każdej zmianie brutto; brutto w `Revenue` zgadzało się z Subiektem co do grosza we wszystkich miesiącach sty–lis, a netto z `SubiektRevenueSnapshot.netAmount` nie było używane. Etykieta „Niepełne” w każdym miesiącu: wymagany kanał PUL·Ecommerce bez żadnej sprzedaży w Subiekcie (INT pusty) i brak jakiegokolwiek przycisku do `POST /api/finance/period-closes`.
@@ -67,11 +65,13 @@ Diagnoza (dane produkcyjne, tylko odczyt): słupek netto miał tylko sierpień, 
 
 Bez zmian (decyzja właściciela): sty–mar 2026 zostają bez wyniku netto — koszty z arkusza (`ActualEntry`) sprzed przejścia na KSeF nie mają netto.
 
-Do zrobienia w danych (nie w kodzie): październik 2026 — faktura PL/3/10/2026 (700 zł brutto) bez netto i VAT blokuje koszty netto miesiąca.
+[x] Październik 2026: netto faktury PL/3/10/2026 uzupełnione 30.11.2026 (700 zł, VAT 0) przez szkic importu (cofnięcie → edycja → zatwierdzenie); koszty netto października 313 524,00 zł, różnica netto 86 290,17 zł. Uwaga: dokumenty ze szkicem importu poprawia się w szkicu — „Uzupełnij netto” (#59) dotyczy faktur bez szkicu.
 
 [x] „Uzupełnij netto” (30.11.2026, gałąź `fill-invoice-net`): zatwierdzonej faktury nie dało się poprawić, a netto można było podać tylko przy dodawaniu. `PATCH /api/finance/ksef/invoices/[id]/net` (ADMIN, Zod, rezerwacja zapisu przez `withAiQueueMutation`, blokada dokumentów z importu) → `src/lib/finance/invoice-net-fill.ts`: tylko PLN, tylko gdy netto brak (nigdy nie nadpisuje), VAT domyślnie brutto − netto, netto + VAT = brutto co do grosza, uzupełnia też zdarzenia kosztowe APPROVED/DRAFT z tej faktury, odmawia przy zamkniętym okresie, wpis `invoice.net.fill` w `CostAuditLog`. Przycisk „Uzupełnij netto” w wierszu skrzynki KSeF. Testy: `invoice-net-fill.test.ts`, `ksef-inbox-view.test.tsx`.
 
-**Następna sesja:** uzupełnienie netto faktury PL/3/10/2026 (odblokuje październik); zamykanie zakończonych miesięcy przyciskiem na dashboardzie po rozstrzygnięciu oczekujących dokumentów KSeF.
+[x] PR #60 (zobowiązania z KSeF, filtr `OUTSTANDING`) wdrożony 30.11.2026 22:30 obrazem `sha256:d0686f1f…1d35`: Netto 265 767,51 PLN po 146 fakturach do zapłaty (240 029,88 PLN).
+
+**Następna sesja:** zamykanie zakończonych miesięcy przyciskiem na dashboardzie po rozstrzygnięciu oczekujących dokumentów KSeF; później usunięcie ręcznych zobowiązań i należności (osobno, z potwierdzeniem skasowania danych).
 
 ## Wynagrodzenia: arkusz miesiąca, automat, stawka godzinowa, wykonawcy poza HR — plan 24.11.2026
 
