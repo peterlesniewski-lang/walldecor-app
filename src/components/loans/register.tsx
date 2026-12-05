@@ -224,9 +224,9 @@ export function LoanRegister({
               </div>
               <div className={css.block}>
                 <small>
-                  Kaucja zwrotna · {money(r.deposit)} · {r.method}
+                  {r.deposit === 0 ? 'Bez kaucji' : 'Kaucja zwrotna'} · {money(r.deposit)} · {r.method}
                 </small>
-                <b>Do oddania klientowi　{money(s.balance)}</b>
+                {r.deposit > 0 && <b>Do oddania klientowi　{money(s.balance)}</b>}
               </div>
               <div className={css.actions}>
                 {status(r, day) !== 'done' && (
@@ -249,9 +249,11 @@ export function LoanRegister({
                   ) : (
                     <>
                       {snapshot(r, e.version).returned.map(registerLabel).join(', ')}
-                      <p>
-                        Zwrot kaucji · {money(e.refund)} {e.method}
-                      </p>
+                      {r.deposit > 0 && (
+                        <p>
+                          Zwrot kaucji · {money(e.refund)} {e.method}
+                        </p>
+                      )}
                     </>
                   )}
                   <button className={css.link} onClick={() => display(r, e.version)}>

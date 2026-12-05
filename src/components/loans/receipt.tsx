@@ -54,14 +54,15 @@ export function Receipt({ loan: r, version }: { loan: Loan; version: number }) {
         <p>U klienta po zwrocie　{remaining.map(itemLabel).join(', ') || 'brak wzorników'}</p>
       )}
       <p>
-        Kaucja zwrotna przy wydaniu　<b>{money(r.deposit)}</b> · {r.method}
+        {r.deposit === 0 ? 'Bez kaucji' : 'Kaucja zwrotna przy wydaniu'}　<b>{money(r.deposit)}</b> ·{' '}
+        {r.method}
       </p>
-      {e && !e.newDue && (
+      {r.deposit > 0 && e && !e.newDue && (
         <p>
           Zwrócono tym razem　{money(e.refund)} {e.method}
         </p>
       )}
-      {e && (
+      {r.deposit > 0 && e && (
         <p>
           Pozostało do rozliczenia　<b>{money(balance)}</b>
         </p>
