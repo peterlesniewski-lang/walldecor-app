@@ -1,5 +1,10 @@
 # Project Status — WallDecor App
 
+## Wypożyczenia dla biur archi — 05.12.2026 (#68, produkcja)
+
+- W formularzu wydania wybór „Biuro archi” ustawia 0 zł. Pozostałe formy wymagają dodatniej kaucji. Po zwrocie ostatniego wzornika wpis bez kaucji trafia do archiwum.
+- Przeszły 34 testy wypożyczeń i Biblioteki oraz wymagane testy Linux. W lokalnym Chromium sprawdzono wydanie, oba wydruki A4 i zamknięcie wpisu na testowej bazie. Produkcja odpowiada poprawnie i wymaga logowania. Bez zmian schematu.
+
 ## Zbiorcze powiązania Biblioteki — 04.12.2026 (#67, produkcja)
 
 - Partia z 16:40 CET sprawdziła 318 kandydatów. Przypięto 317 kart i pobrano 12 858 pozycji produktowych oraz 36 506 sugestii tagów do oceny. Zero błędów odczytu. Wraz z wcześniejszą Arte Lanai powiązanych jest 318 z 1011 kart. Przykładowa kontrola Arte Alaya potwierdziła 34 produkty i 90 sugestii.
