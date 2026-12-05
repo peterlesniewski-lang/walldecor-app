@@ -45,7 +45,14 @@ it('preselects a copy, refreshes on conflict and keeps customer details while re
   fireEvent.change(screen.getByLabelText(/Imię/), { target: { value: 'Jan Test' } })
   fireEvent.change(screen.getByLabelText('Telefon'), { target: { value: '000000000' } })
   fireEvent.change(screen.getByLabelText(/Kaucja zwrotna/), { target: { value: '10' } })
-  fireEvent.change(screen.getByLabelText(/Forma wpłaty/), { target: { value: 'Karta' } })
+  const payment = screen.getByLabelText(/Forma płatności/)
+  const amount = screen.getByLabelText(/Kaucja zwrotna/) as HTMLInputElement
+  fireEvent.change(payment, { target: { value: 'Biuro archi' } })
+  expect(amount.value).toBe('0')
+  expect(amount.readOnly).toBe(true)
+  fireEvent.change(payment, { target: { value: 'Karta' } })
+  expect(amount.readOnly).toBe(false)
+  expect(amount.value).toBe('10')
   vi.mocked(saveLoan).mockResolvedValue({ error: 'Konflikt' })
   fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }))
   await waitFor(() => expect(props.refresh).toHaveBeenCalled())
@@ -64,5 +71,11 @@ it('preselects a copy, refreshes on conflict and keeps customer details while re
   fireEvent.click(screen.getByRole('button', { name: /P-2/ }))
   expect(screen.getByDisplayValue('Jan Test')).toBeTruthy()
   expect(screen.getByDisplayValue('000000000')).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Zapisz' }) as HTMLButtonElement).disabled).toBe(false)
+  fireEvent.change(payment, { target: { value: 'Biuro archi' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Zapisz i drukuj' }))
+  await waitFor(() =>
+    expect(saveLoan).toHaveBeenLastCalledWith(
+      expect.objectContaining({ items: [2], deposit: 0, method: 'Biuro archi' }),
+    ),
+  )
 })

@@ -6,6 +6,8 @@ export type Loan = SampleLoan & {
 }
 export const salons: Record<string, string> = { PUL: 'Puławska', JAG: 'Jagiellońska' }
 export const methods = ['Karta', 'Gotówka', 'BLIK', 'Przelew'] as const
+export const architectMethod = 'Biuro archi'
+export const issueMethods = [...methods, architectMethod] as const
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
 export function defaultDue(day: string) {
   if (!day || !Number.isFinite(Date.parse(day))) return ''

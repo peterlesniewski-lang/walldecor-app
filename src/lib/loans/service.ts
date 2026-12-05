@@ -1,7 +1,16 @@
 import { z } from 'zod'
 import { Prisma, type PrismaClient } from '@/generated/prisma'
 import { CashierCenterSchema, CashierDateSchema, CashierMoneySchema } from '@/lib/cashier/contracts'
-import { defaultDue, methods, normalize, numberOf, snapshot, today } from './model'
+import {
+  architectMethod,
+  defaultDue,
+  issueMethods,
+  methods,
+  normalize,
+  numberOf,
+  snapshot,
+  today,
+} from './model'
 
 export class LoanError extends Error {}
 const include = {
@@ -22,8 +31,8 @@ const command = z.discriminatedUnion('kind', [
         .refine((v) => v.replace(/\D/g, '').length >= 6),
       issued: CashierDateSchema,
       due: CashierDateSchema.optional(),
-      deposit: CashierMoneySchema.positive(),
-      method: z.enum(methods),
+      deposit: CashierMoneySchema,
+      method: z.enum(issueMethods),
       items: z.union([
         z.array(z.string().trim().min(1).max(150)).min(1).max(100),
         z.array(z.number().int().positive().max(2147483647)).min(1).max(100),
@@ -111,6 +120,10 @@ export async function record(db: PrismaClient, userId: string | undefined, input
       'Sprawdź daty, telefon, kwotę i wymagane pola. Podaj do 100 wzorników, każdy do 150 znaków.',
     )
   const c = parsed.data
+  if (c.kind === 'issue' && (c.method === architectMethod) !== (c.deposit === 0))
+    throw new LoanError(
+      'Dla biura archi kaucja wynosi 0 zł. Przy pozostałych formach płatności podaj kwotę większą od zera.',
+    )
   const conflict = new LoanError(
     'Wpis zmienił się na innym stanowisku. Odśwież rejestr i sprawdź stan przed ponownym zapisem.',
   )

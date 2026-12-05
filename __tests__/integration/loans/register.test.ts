@@ -135,6 +135,34 @@ it('keeps historical receipts, releases individual copies and closes only after 
   expect(snapshot(closed, 2).remaining.map((i) => i.name)).toEqual(['Arte Lanai'])
 })
 
+it('waives only architect deposits and closes after the last sample returns', async () => {
+  const input = { ...issue, method: 'Biuro archi', deposit: 0, items: ['Archi A', 'Archi B'] }
+  await expect(record(db, 'PUL', { ...input, deposit: 1 })).rejects.toThrow()
+  const loan = await record(db, 'PUL', input)
+  const ret = {
+    kind: 'return',
+    id: loan.id,
+    day: loan.issued,
+    version: 0,
+    items: [loan.items[0].id],
+    refund: 0,
+    method: null,
+  }
+  await expect(record(db, 'PUL', { ...ret, refund: 1, method: 'Karta' })).rejects.toThrow()
+  await expect(record(db, 'PUL', { ...ret, method: 'Biuro archi' })).rejects.toThrow()
+  const partial = await record(db, 'PUL', ret)
+  expect(status(partial, loan.issued)).toBe('open')
+  const closed = await record(db, 'PUL', { ...ret, version: 1, items: [loan.items[1].id] })
+  expect(status(closed, loan.issued)).toBe('done')
+  for (const version of [0, 1, 2]) {
+    const html = renderToStaticMarkup(createElement(Receipt, { loan: closed, version }))
+    expect(html).toContain('Biuro archi')
+    expect(html).toContain('Bez kaucji')
+    expect(html).toContain('0,00')
+    expect(html).not.toMatch(/Zwrócono tym razem|Pozostało do rozliczenia/)
+  }
+})
+
 async function library(prefix: string) {
   await db.libraryCenter.upsert({
     where: { id: 'PUL' },

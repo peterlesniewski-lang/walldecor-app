@@ -5,6 +5,8 @@ import {
   registerLabel,
   type LoanCopy,
   defaultDue,
+  architectMethod,
+  issueMethods,
   methods,
   money,
   numberOf,
@@ -54,6 +56,9 @@ export function Editor({
   const [refund, setRefund] = useState('0')
   const r = edit.kind === 'issue' ? null : edit.loan,
     s = r && snapshot(r)
+  const [method, setMethod] = useState('')
+  const [deposit, setDeposit] = useState('')
+  const waived = r ? r.deposit === 0 : method === architectMethod
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -64,7 +69,6 @@ export function Editor({
     if (busy) return
     const f = new FormData(event.currentTarget),
       get = (k: string) => String(f.get(k) ?? '').trim()
-    const method = get('method') || null
     const input = !r
       ? {
           kind: 'issue',
@@ -87,7 +91,7 @@ export function Editor({
                 day: get('day'),
                 items: f.getAll('item').map(Number),
                 refund: Math.round(Number(refund) * 100),
-                method,
+                method: method || null,
               }),
         }
     const print = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'print'
@@ -108,10 +112,15 @@ export function Editor({
   }
   const payment = (
     <label>
-      {r ? 'Forma zwrotu' : 'Forma wpłaty'}
-      <select name="method" required={!r || Number(refund) > 0}>
+      {r ? 'Forma zwrotu' : 'Forma płatności'}
+      <select
+        name="method"
+        value={method}
+        onChange={(e) => setMethod(e.target.value)}
+        required={!r || Number(refund) > 0}
+      >
         <option value="">Wybierz</option>
-        {methods.map((m) => (
+        {(r ? methods : issueMethods).map((m) => (
           <option key={m}>{m}</option>
         ))}
       </select>
@@ -317,15 +326,25 @@ export function Editor({
                 </>
               )}
               <div className={css.pair}>
+                {payment}
                 <label>
                   Kaucja zwrotna (zł)
-                  <input name="deposit" type="number" min=".01" step=".01" required />
+                  <input
+                    name="deposit"
+                    type="number"
+                    min={waived ? '0' : '.01'}
+                    step=".01"
+                    value={waived ? '0' : deposit}
+                    onChange={(e) => setDeposit(e.target.value)}
+                    readOnly={waived}
+                    required={!waived}
+                  />
                 </label>
-                {payment}
               </div>
             </>
           )}
-          {edit.kind !== 'deadline' && (
+          {waived && <small>Wypożyczenie bez kaucji. Przy zwrocie wystarczy przyjąć wzorniki.</small>}
+          {!waived && edit.kind !== 'deadline' && (
             <small>Wpis dotyczy rejestru wypożyczeń. Operację w kasie salonu zapisz osobno.</small>
           )}
           {error && <p role="alert">{error}</p>}
