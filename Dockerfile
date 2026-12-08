@@ -41,7 +41,7 @@ RUN npm run build -- --webpack
 
 # Stage 3: Runner
 FROM base AS runner
-RUN apk add --no-cache libc6-compat openssl sqlite wget poppler-utils
+RUN apk add --no-cache libc6-compat openssl sqlite wget poppler-utils qpdf font-dejavu
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -75,6 +75,7 @@ COPY --from=builder /app/ceo-module ./ceo-module
 COPY --from=builder /app/node_modules ./node_modules
 
 # Copy entrypoint
+COPY scripts/backup-display.mjs ./scripts/backup-display.mjs
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 

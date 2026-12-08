@@ -20,6 +20,7 @@ import {
 } from '@/lib/loans/model'
 import css from './loans.module.css'
 
+export type Destination = 'print' | 'tablet' | 'register'
 export type Edit = { kind: 'issue' } | { kind: 'deadline' | 'return'; loan: Loan }
 export function Editor({
   edit,
@@ -32,6 +33,7 @@ export function Editor({
   copies,
   enabled,
   requested,
+  displayCenters = [],
   refresh,
   close,
   saved,
@@ -46,9 +48,10 @@ export function Editor({
   copies: LoanCopy[]
   enabled: string[]
   requested?: number
+  displayCenters?: string[]
   refresh: () => void
   close: () => void
-  saved: (loan: Loan, print: boolean) => void
+  saved: (loan: Loan, destination: Destination) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [issued, setIssued] = useState(day),
@@ -108,12 +111,13 @@ export function Editor({
                 method: method || null,
               }),
         }
-    const print = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'print'
+    const submitter = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')
+    const destination = submitter === 'print' || submitter === 'tablet' ? submitter : 'register'
     setBusy(true)
     setError('')
     try {
       const result = r ? await saveLoan(input, center || undefined) : await saveLoan(input)
-      if (result.loan) saved(result.loan, print)
+      if (result.loan) saved(result.loan, destination)
       else {
         setError(result.error)
         refresh()
@@ -438,6 +442,11 @@ export function Editor({
               Zapisz i drukuj
             </button>
             <button disabled={!r && linked && (!selected.length || unavailable)}>Zapisz</button>
+            {displayCenters.includes(r?.centerId ?? salon) && (
+              <button value="tablet" disabled={!r && linked && (!selected.length || unavailable)}>
+                Zapisz i przejdź do podpisu
+              </button>
+            )}
             <button type="button" onClick={close}>
               Anuluj
             </button>

@@ -46,6 +46,9 @@ if [ -f "$DB_PATH" ]; then
     exit 1
   fi
   echo "SQLite backup verified."
+  if [ -d "${DISPLAY_FILES_ROOT:-/data/customer-display}" ]; then
+    node scripts/backup-display.mjs --snapshot "$BACKUP_FILE"
+  fi
 
   USER_TABLE_COUNT="$(sqlite3 "$DB_PATH" \
     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_prisma_migrations';")"

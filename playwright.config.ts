@@ -46,6 +46,7 @@ export default defineConfig({
       ...process.env,
       DATABASE_URL: e2eDatabaseUrl,
       E2E_DATABASE_URL: e2eDatabaseUrl,
+      DISPLAY_FILES_ROOT: path.join(path.dirname(e2eDatabaseUrl.slice('file:'.length)), 'display'),
       NEXTAUTH_URL: 'http://localhost:3000',
       NEXTAUTH_SECRET: 'e2e-installation-order-local-secret',
       // Explicit E2E-only fake adapter; production requires the authenticated

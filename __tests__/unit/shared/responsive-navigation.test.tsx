@@ -81,7 +81,7 @@ describe('responsive dashboard navigation', () => {
     await user.click(trigger)
     const dialog = screen.getByRole('dialog', { name: 'WallDecor' })
     const links = within(dialog).getAllByRole('link')
-    expect(links).toHaveLength(23)
+    expect(links).toHaveLength(24)
     for (const link of links) {
       expect(link.className).toContain('min-h-11')
       expect(link.className).toContain('lg:min-h-0')
@@ -95,6 +95,7 @@ describe('responsive dashboard navigation', () => {
     expect(within(dialog).getByRole('link', { name: 'Wynagrodzenia' }).getAttribute('href')).toBe('/hr/payroll')
     expect(within(dialog).getByRole('link', { name: 'Biblioteka wzorników' }).getAttribute('href')).toBe('/biblioteka')
     expect(within(dialog).getByRole('link', { name: 'Wypożyczenia' }).getAttribute('href')).toBe('/wyp')
+    expect(within(dialog).getByRole('link', { name: 'Ekran klienta' }).getAttribute('href')).toBe('/ekran-klienta')
     expect(within(dialog).getByRole('link', { name: 'Kasa salonu' }).getAttribute('href')).toBe('/cashier')
     expect(within(dialog).getByRole('link', { name: 'Szkolenie' }).getAttribute('href')).toBe('/training')
 
@@ -109,10 +110,11 @@ describe('responsive dashboard navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Otwórz menu główne' }))
     const dialog = screen.getByRole('dialog', { name: 'WallDecor' })
 
-    expect(within(dialog).getAllByRole('link')).toHaveLength(13)
+    expect(within(dialog).getAllByRole('link')).toHaveLength(14)
     expect(within(dialog).getByRole('link', { name: 'Szkolenie' }).getAttribute('href')).toBe('/training')
     expect(within(dialog).getByRole('link', { name: 'Biblioteka wzorników' }).getAttribute('href')).toBe('/biblioteka')
     expect(within(dialog).getByRole('link', { name: 'Wypożyczenia' }).getAttribute('href')).toBe('/wyp')
+    expect(within(dialog).getByRole('link', { name: 'Ekran klienta' }).getAttribute('href')).toBe('/ekran-klienta')
     expect(within(dialog).getByRole('link', { name: 'Kasa salonu' }).getAttribute('href')).toBe('/cashier')
     expect(within(dialog).getByRole('link', { name: 'Wynik teraz' })).toBeTruthy()
     expect(within(dialog).queryByRole('link', { name: 'KSeF Inbox' })).toBeNull()

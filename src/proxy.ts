@@ -35,6 +35,7 @@ function installerPathIsAllowed(pathname: string): boolean {
 // These APIs enforce their own fresh session/key boundaries and return JSON 401.
 // The private AI worker uses a dedicated narrow key, never a browser session.
 export function requiresProxySession(pathname: string): boolean {
+  if (/^\/(?:ekran|odbior)\/?$/.test(pathname) || /^\/api\/display\/(?:tablet|phone)(?:\/file)?\/?$/.test(pathname)) return false
   return pathname !== '/api/cashier' && pathname !== '/api/import/revenue'
     && pathname !== '/api/ai/chat' && pathname !== '/api/knowledge/ai'
     && !/^\/api\/finance\/invoice-import(?:\/|$)/.test(pathname)
@@ -55,6 +56,14 @@ export default withAuth(
     const { pathname } = req.nextUrl
     const token = req.nextauth.token
 
+    if (/^\/(?:ekran|odbior)\/?$/.test(pathname)) {
+      const response = NextResponse.next()
+      response.headers.set('Cache-Control', 'private, no-store')
+      response.headers.set('Referrer-Policy', 'no-referrer')
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+      response.headers.set('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+      return response
+    }
     const installerBoundary = installerBoundaryResponse(req, token)
     if (installerBoundary) return installerBoundary
 

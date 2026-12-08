@@ -3,6 +3,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { actor, LoanError, register } from '@/lib/loans/service'
 import { LoanRegister } from '@/components/loans/register'
+import { enabledCenters, loanSignatures } from '@/lib/display/core'
 import { SalonPicker } from '@/components/shared/salon-picker'
 
 export default async function LoansPage({
@@ -31,12 +32,19 @@ export default async function LoansPage({
       )
     }
     const selected = access.centerId ?? (combined ? undefined : salon)
-    const data = await register(prisma, session?.user.id, selected)
+    const userId = access.staff.actorId
+    const data = await register(prisma, userId, selected)
+    const [displayCenters, signatures] = await Promise.all([
+      enabledCenters(prisma, userId),
+      loanSignatures(prisma, userId, data.loans),
+    ])
     return (
       <LoanRegister
         key={(data.centerId ?? 'ALL') + ':' + (copy ?? '')}
         requested={requested}
         switchable={switchable}
+        displayCenters={displayCenters}
+        signatures={signatures}
         {...data}
       />
     )

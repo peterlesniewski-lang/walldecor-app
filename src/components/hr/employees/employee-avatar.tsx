@@ -41,7 +41,7 @@ export function EmployeeAvatar({ firstName, lastName, size = 'md', avatarUrl }: 
   if (avatarUrl) {
     return (
       <div className={`${container} rounded-full overflow-hidden flex-shrink-0`}>
-        <Image src={avatarUrl} alt={`${firstName} ${lastName}`} width={img} height={img} className="object-cover w-full h-full" />
+        <Image unoptimized={avatarUrl.startsWith('/') && avatarUrl.includes('?')} src={avatarUrl} alt={`${firstName} ${lastName}`} width={img} height={img} className="object-cover w-full h-full" />
       </div>
     )
   }

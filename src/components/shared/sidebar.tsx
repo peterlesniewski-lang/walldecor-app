@@ -20,6 +20,7 @@ import {
   WalletCards,
   FileSignature,
   GraduationCap,
+  Monitor,
   type LucideIcon,
 } from 'lucide-react'
 import { NavItem } from './nav-item'
@@ -71,6 +72,7 @@ export const NAV_SECTIONS: Array<{ label: string | null; items: NavSectionItem[]
       { href: '/cashier', label: 'Kasa salonu', icon: Banknote, roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
       { href: '/biblioteka', label: 'Biblioteka wzorników', icon: BookOpen, roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
       { href: '/wyp', label: 'Wypożyczenia', icon: BookCopy, roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
+      { href: '/ekran-klienta', label: 'Ekran klienta', icon: Monitor, roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'] },
       { href: '/operations/runs', label: 'Zamknięcie miesiąca', icon: ListChecks },
       { href: '/operations/procedures', label: 'Procedury', icon: BookOpen },
       { href: '/installations', label: 'Montaże', icon: ClipboardList },

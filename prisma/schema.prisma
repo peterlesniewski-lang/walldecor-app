@@ -2945,3 +2945,128 @@ model LibraryCount {
   collection LibraryCollection @relation(fields:[collectionId], references:[id], onDelete:Cascade)
   @@id([collectionId,centerId])
 }
+
+model DisplaySalon {
+  centerId String @id
+  enabled  Boolean @default(false)
+}
+
+model DisplayStation {
+  id              String   @id @default(uuid())
+  centerId        String
+  name            String
+  deviceTokenHash String?  @unique
+  lastSeenAt      DateTime?
+  createdAt       DateTime @default(now())
+  sessions        DisplaySession[]
+  pairings        DisplayPairing[]
+
+  @@unique([centerId, name])
+}
+
+model DisplayPairing {
+  id              String   @id @default(uuid())
+  claimHash       String   @unique
+  codeHash        String   @unique
+  expiresAt       DateTime
+  stationId       String?
+  station         DisplayStation? @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  pairedAt        DateTime?
+  redeemedAt      DateTime?
+
+  @@index([expiresAt])
+}
+
+model CustomerDocument {
+  id              String   @id @default(uuid())
+  centerId        String
+  authorId        String
+  authorName      String
+  source          String
+  title           String
+  reference       String?
+  purpose         String
+  statement       String
+  loanId          Int?
+  loanVersion     Int?
+  originalHash    String?
+  previewHash     String
+  pageCount       Int
+  createdAt       DateTime @default(now())
+  sessions        DisplaySession[]
+
+  @@index([centerId, createdAt])
+  @@index([loanId, loanVersion])
+}
+
+model DisplaySession {
+  id              String   @id @default(uuid())
+  stationId       String
+  station         DisplayStation @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  activeSlot      String?  @unique
+  documentId      String
+  document        CustomerDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  actorId         String
+  actorName       String
+  status          String
+  revision        Int      @default(1)
+  shownAt         DateTime?
+  ackRevision     Int?
+  statement       String
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime
+  closedAt        DateTime?
+  confirmation    DocumentConfirmation?
+  grants          DownloadGrant[]
+
+  @@index([stationId, createdAt])
+  @@index([documentId])
+  @@index([expiresAt])
+}
+
+model DocumentConfirmation {
+  id              String   @id @default(uuid())
+  sessionId       String   @unique
+  subject         String   @unique
+  session         DisplaySession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  signer          String
+  statement       String
+  previewHash     String
+  signedAt        DateTime @default(now())
+  signature       Bytes?
+  status          String
+  processingId    String?
+  processingUntil DateTime?
+  signedHash      String?
+}
+
+model DownloadGrant {
+  id              String   @id @default(uuid())
+  sessionId       String
+  session         DisplaySession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  tokenHash       String   @unique
+  pdfHash         String
+  purpose         String
+  expiresAt       DateTime
+  phoneTokenHash  String?  @unique
+  redeemedAt      DateTime?
+  phoneExpiresAt  DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([sessionId, createdAt])
+  @@index([expiresAt])
+}
+
+model DisplayEvent {
+  id              Int      @id @default(autoincrement())
+  centerId        String
+  stationId       String?
+  sessionId       String?
+  documentId      String?
+  actorId         String?
+  action          String
+  createdAt       DateTime @default(now())
+
+  @@index([centerId, createdAt])
+}

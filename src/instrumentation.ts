@@ -16,9 +16,14 @@ export async function register() {
   const shop = process.env.LIBRARY_SHOP_SYNC === 'on' ||
     (process.env.NODE_ENV === 'production' && process.env.LIBRARY_SHOP_SYNC !== 'off' &&
       (!!process.env.LIBRARY_STUDIO_TOKEN || (!!process.env.LIBRARY_IDOSELL_DOMAIN && !!process.env.LIBRARY_IDOSELL_KEY)))
-  if (!ksef && !subiekt && !payroll && !shop) return
+  const display = process.env.NODE_ENV === 'production' && process.env.DISPLAY_MAINTENANCE !== 'off'
+  if (!ksef && !subiekt && !payroll && !shop && !display) return
 
   const { prisma } = await import('@/lib/prisma')
+  if (display) {
+    const { startDisplayMaintenance } = await import('@/lib/display/maintenance')
+    startDisplayMaintenance(prisma)
+  }
   if (shop) {
     const { startShopScheduler } = await import('@/lib/library/shop-service')
     startShopScheduler(prisma)

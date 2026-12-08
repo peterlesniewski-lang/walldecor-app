@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { BookOpen, Plus, Printer } from 'lucide-react'
+import { BookOpen, FileCheck2, Monitor, Plus, Printer } from 'lucide-react'
+import type { Doc, Mode } from '@/lib/display/contract'
 import {
   date,
   labels,
@@ -19,7 +20,7 @@ import {
 } from '@/lib/loans/model'
 import { Thumbnail, CoverLink } from '@/components/library/cover'
 import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
-import { Editor, type Edit } from './editor'
+import { Editor, type Edit, type Destination } from './editor'
 import { Receipt } from './receipt'
 import css from './loans.module.css'
 
@@ -40,6 +41,8 @@ export function LoanRegister({
   centerId,
   staff,
   day,
+  displayCenters = [],
+  signatures = {},
 }: {
   enabled: string[]
   namedCovers?: NamedCover[]
@@ -50,6 +53,8 @@ export function LoanRegister({
   centerId: string | null
   staff: string
   day: string
+  displayCenters?: string[]
+  signatures?: Record<string, Doc>
 }) {
   const router = useRouter()
   const manual = new Map(namedCovers.map((c) => [coverName(c.name), c]))
@@ -89,12 +94,56 @@ export function LoanRegister({
     if (requested !== undefined)
       router.replace(switchable ? '/wyp?salon=' + (centerId ?? 'ALL') : '/wyp', { scroll: false })
   }
-  function saved(loan: Loan, printNow: boolean) {
+  function displayHref(loan: Loan, version: number, action: Mode) {
+    return (
+      '/ekran-klienta?' +
+      new URLSearchParams({
+        salon: loan.centerId,
+        loan: String(loan.id),
+        version: String(version),
+        action,
+      })
+    )
+  }
+  function displayLinks(loan: Loan, version: number) {
+    const signed = signatures[loan.id + ':' + version]
+    const ready = signed?.status === 'signed'
+    return (
+      <div className={css.actions}>
+        {displayCenters.includes(loan.centerId) && (
+          <>
+            {!ready && (
+              <Link href={displayHref(loan, version, 'show')}>
+                <Monitor size={15} /> Pokaż na tablecie
+              </Link>
+            )}
+            {!signed && version === loan.version && (
+              <Link href={displayHref(loan, version, 'sign')}>Do podpisu</Link>
+            )}
+          </>
+        )}
+        {signed &&
+          (ready ? (
+            <a
+              href={'/api/display/staff/file?' + new URLSearchParams({ doc: signed.id, kind: 'pdf' })}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <FileCheck2 size={15} /> Pobierz podpisany PDF
+            </a>
+          ) : (
+            <small>Podpis przyjęty · PDF w przygotowaniu</small>
+          ))}
+      </div>
+    )
+  }
+  function saved(loan: Loan, destination: Destination) {
     close()
     setQuery('')
     setTab(status(loan, day) === 'done' ? 'done' : 'active')
     select(loan.id)
-    if (printNow) display(loan, loan.version)
+    if (destination === 'print') display(loan, loan.version)
+    else if (destination === 'tablet') router.push(displayHref(loan, loan.version, 'sign'))
   }
   const needle = normalize(query.replaceAll('/', ''))
   const matches = loans.filter(
@@ -263,6 +312,7 @@ export function LoanRegister({
                   Drukuj wydanie
                 </button>
               </div>
+              {(displayCenters.includes(r.centerId) || signatures[r.id + ':0']) && displayLinks(r, 0)}
               {r.events.map((e) => (
                 <div key={e.version} className={css.block}>
                   <small>
@@ -283,6 +333,8 @@ export function LoanRegister({
                   <button className={css.link} onClick={() => display(r, e.version)}>
                     Drukuj potwierdzenie nr {e.version}
                   </button>
+                  {(displayCenters.includes(r.centerId) || signatures[r.id + ':' + e.version]) &&
+                    displayLinks(r, e.version)}
                 </div>
               ))}
             </>
@@ -314,6 +366,7 @@ export function LoanRegister({
           enabled={enabled}
           copies={copies}
           requested={requested}
+          displayCenters={displayCenters}
           refresh={() => router.refresh()}
           saved={saved}
         />
