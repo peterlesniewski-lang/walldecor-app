@@ -12,10 +12,10 @@ export async function resolveCashierActor(db: Pick<Prisma.TransactionClient, 'us
     throw new CashierError(403, 'ACCOUNT_NOT_ALLOWED', 'Konto nie ma dostępu do kasy. Sprawdź aktywność konta i wymaganą zmianę hasła.')
   }
   if (user.role === 'ADMIN') return { id: user.id, name: user.name, role: 'ADMIN', costCenterId: null }
-  if (user.role !== 'EMPLOYEE' || !user.employeeId || !user.employee?.active || !CASHIER_CENTERS.includes(user.employee.costCenterId as CashierCenterId)) {
-    throw new CashierError(403, 'SALON_NOT_ASSIGNED', 'Dostęp wymaga aktywnego konta pracownika przypisanego do salonu Puławska lub Jagiellońska.')
+  if ((user.role !== 'EMPLOYEE' && user.role !== 'MANAGER') || !user.employeeId || !user.employee?.active || !CASHIER_CENTERS.includes(user.employee.costCenterId as CashierCenterId)) {
+    throw new CashierError(403, 'SALON_NOT_ASSIGNED', 'Poproś administratora o powiązanie konta z aktywnym pracownikiem w Ustawieniach → Użytkownicy i dostęp. W karcie HR wybierz centrum kosztów Puławska lub Jagiellońska.')
   }
-  return { id: user.id, name: user.name, role: 'EMPLOYEE', costCenterId: user.employee.costCenterId as CashierCenterId }
+  return { id: user.id, name: user.name, role: user.role, costCenterId: user.employee.costCenterId as CashierCenterId }
 }
 
 export function requireCashierCenter(actor: CashierActor, center: CashierCenterId) {

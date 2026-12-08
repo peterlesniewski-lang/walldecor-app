@@ -90,7 +90,7 @@ async function closeExample() {
 }
 
 describe('cashier actor and setup on actual SQLite', () => {
-  it('denies anonymous, missing, manager, unlinked and GLOBAL users before returning data', async () => {
+  it('denies anonymous, missing, unlinked and GLOBAL users before returning data', async () => {
     await expect(readCashierBootstrap(db, null, {}, now)).rejects.toMatchObject({ status: 401 })
     for (const userId of ['missing', 'manager', 'orphan', 'user-GLOBAL']) {
       await expect(readCashierBootstrap(db, userId, {}, now)).rejects.toMatchObject({ status: 403 })
@@ -120,8 +120,25 @@ describe('cashier actor and setup on actual SQLite', () => {
   it('denies a password-change-required account and revoked employee role', async () => {
     await db.user.update({ where: { id: 'user-PUL' }, data: { mustChangePassword: true } })
     await expect(view('PUL', 'user-PUL')).rejects.toMatchObject({ status: 403 })
-    await db.user.update({ where: { id: 'user-PUL' }, data: { mustChangePassword: false, role: 'MANAGER' } })
+    await db.user.update({ where: { id: 'user-PUL' }, data: { mustChangePassword: false, role: 'INSTALLER' } })
     await expect(view('PUL', 'user-PUL')).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('limits a linked manager to everyday operations and history in their current salon', async () => {
+    await setup()
+    await setup('JAG')
+    await db.user.update({ where: { id: 'user-PUL' }, data: { role: 'MANAGER' } })
+    const actor = 'user-PUL'
+    const own = await view('PUL', actor)
+    expect(own.actor.role).toBe('MANAGER')
+    expect(own.centers.map(c => c.id)).toEqual(['PUL'])
+    expect(own.accounts).toEqual([])
+    expect(own.audit.some(entry => entry.entityType === 'CASH_ACCOUNT')).toBe(false)
+    const open = { action: 'createReport', businessDate: '2026-09-09' } as const
+    await run({ ...open, costCenterId: 'PUL' }, actor)
+    await expect(view('JAG', actor)).rejects.toMatchObject({ status: 403 })
+    await expect(run({ ...open, costCenterId: 'JAG' }, actor)).rejects.toMatchObject({ status: 403 })
+    await expect(run({ action: 'setTarget', costCenterId: 'PUL', version: own.settings!.version, targetFloatCents: 500, reason: 'Test uprawnień' }, actor)).rejects.toMatchObject({ status: 403 })
   })
 
   it('requires matching existing balance, active PLN cash and unique salon mapping', async () => {
