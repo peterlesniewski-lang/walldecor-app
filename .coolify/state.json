@@ -5,18 +5,20 @@
   "environment_uuid": "bckogwk400o8kg8ks08cs8c4",
   "server_uuid": "tgso04og4wcwk0oc0o84s8gw",
   "url": "https://app.walldecor.pl",
-  "deployed_commit": "50c5656e60d0f480e53524be313ac6bb5e47ce48",
-  "deployment_uuid": "qcjpmm2qexuto7sluoxcb7j6",
+  "deployed_commit": "fe50cb10b2bf0108780635b14df148d660b25a89",
+  "deployment_uuid": "xc4i7vkcedpvh2ghdhzkjcab",
   "status": "finished",
-  "verified_at": "2026-12-05",
+  "verified_at": "2026-12-08",
   "verified": [
     "healthy",
     "health_http_200",
     "sqlite_backup_created",
-    "no_pending_migrations",
+    "loan_office_migration_applied",
     "anonymous_login_redirect",
     "approved_image_reference",
-    "local_architect_issue_return_and_print"
+    "production_admin_new_card_and_architect_fields",
+    "local_staff_add_copy",
+    "local_architect_reuse_and_receipts"
   ],
   "build_pipeline": {
     "workflow": ".github/workflows/build-image.yml",
@@ -31,9 +33,9 @@
     "package_visibility": "private",
     "registry_login": "verified_read_packages",
     "configured_at": "2026-10-14",
-    "image_source_commit": "50c5656e60d0f480e53524be313ac6bb5e47ce48",
-    "candidate_digest": "sha256:177bc47a0fa88efc601fde20e309b73f739810e6ad1dcbb2c2291c61f97b0b56",
-    "workflow_run_id": 47520796903,
+    "image_source_commit": "fe50cb10b2bf0108780635b14df148d660b25a89",
+    "candidate_digest": "sha256:b07afa61a7e479765e16b803f010e50925245802cbe3a8ae092d239fd1e7d2dd",
+    "workflow_run_id": 48076622290,
     "build_status": "success",
     "package_visibility_verified": true,
     "inherit_repository_access": false,
@@ -43,19 +45,17 @@
     "registry_login_verified_at": "2026-12-03"
   },
   "previous_verification": {
-    "deployed_commit": "44b5139d457d4e88538552bf4357a61ff720e153",
-    "digest": "sha256:5487f8602fcf212c58823bce0558d892baf0ae942215abb99f0205380c1f22de",
-    "verified_at": "2026-12-04",
+    "deployed_commit": "50c5656e60d0f480e53524be313ac6bb5e47ce48",
+    "digest": "sha256:177bc47a0fa88efc601fde20e309b73f739810e6ad1dcbb2c2291c61f97b0b56",
+    "verified_at": "2026-12-05",
     "verified": [
       "healthy",
+      "health_http_200",
       "sqlite_backup_created",
       "no_pending_migrations",
       "anonymous_login_redirect",
-      "317_new_links",
-      "318_linked_total",
-      "693_review_reasons",
-      "alaya_product_readback",
-      "weekly_schedule_unchanged"
+      "approved_image_reference",
+      "local_architect_issue_return_and_print"
     ]
   },
   "library_studio": {

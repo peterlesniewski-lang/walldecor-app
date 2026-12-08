@@ -1,5 +1,12 @@
 # Project Status — WallDecor App
 
+## Kontakty architektów i dodawanie wzorników — 08.12.2026 (#69, #70, produkcja)
+
+- „Biuro archi” podpowiada kontakty z historii wybranego salonu, także z archiwum. Opcjonalna nazwa biura jest częścią wpisu i obu potwierdzeń.
+- Pracownik i kierownik mogą zakładać wspólne karty oraz dodawać egzemplarze w swoim salonie. Nowe sztuki wymagają potwierdzenia przez kierownika lub administratora.
+- W dniu wdrożenia oba salony prowadziły wpisy ręczne. W spisie było 1011 kart do sprawdzenia i zero potwierdzonych sztuk. Puławska miała trzy pozycje u klientów. Z IdoSell powiązano 318 kart.
+- Przeszło 35 testów Biblioteki i wypożyczeń. Zapisy sprawdzono lokalnie na kontach pracownika i administratora. Na produkcji sprawdzono oba formularze administratora.
+
 ## Wypożyczenia dla biur archi — 05.12.2026 (#68, produkcja)
 
 - W formularzu wydania wybór „Biuro archi” ustawia 0 zł. Pozostałe formy wymagają dodatniej kaucji. Po zwrocie ostatniego wzornika wpis bez kaucji trafia do archiwum.
