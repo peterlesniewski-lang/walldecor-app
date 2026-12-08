@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { AssignmentError, createCard, newEmployeeSchema } from '@/lib/accounts/hr-assignment'
 import { z } from 'zod'
 import { userSelect } from '@/lib/accounts/user-select'
 import { normalizeUsername } from '@/lib/accounts/security'
@@ -10,20 +11,33 @@ import {
   isActiveInstallerEmployeeInvariantError,
 } from '@/lib/accounts/installer-invariant'
 
-const assignmentSchema = z.object({
-  employeeId: z.string().trim().min(1),
-  previousEmployeeId: z.string().nullable(),
-}).strict()
+const previousEmployeeId = z.string().nullable()
+const assignmentSchema = z.union([
+  z.object({ employeeId: z.string().trim().min(1).nullable(), previousEmployeeId }).strict(),
+  z.object({ newEmployee: newEmployeeSchema, previousEmployeeId, expectedEmail: z.string().email() }).strict(),
+])
 
 async function assignEmployee(id: string, input: unknown) {
   const parsed = assignmentSchema.safeParse(input)
-  if (!parsed.success) return NextResponse.json({ error: 'Wybierz pracownika i odśwież dane konta.' }, { status: 400 })
-  const { employeeId, previousEmployeeId } = parsed.data
+  if (!parsed.success) return NextResponse.json({ error: 'Sprawdź dane karty HR i przypisanie.' }, { status: 400 })
+  const change = parsed.data
+  const { previousEmployeeId } = change
   try {
     return await prisma.$transaction(async tx => {
-      const employee = await tx.employee.findUnique({ where: { id: employeeId }, select: { active: true } })
-      if (!employee?.active) {
-        return NextResponse.json({ error: 'Wybierz aktywną kartę pracownika.' }, { status: 400 })
+      const account = await tx.user.findUnique({ where: { id }, select: { email: true, role: true } })
+      if (!account) throw new AssignmentError('Nie znaleziono konta.', 404)
+      let employeeId: string | null
+      if ('newEmployee' in change) {
+        if (account.email !== change.expectedEmail) throw new AssignmentError('Adres konta zmienił się. Odśwież listę.')
+        employeeId = await createCard(tx, account.email, change.newEmployee)
+      } else {
+        employeeId = change.employeeId
+        if (employeeId) {
+          const employee = await tx.employee.findUnique({ where: { id: employeeId }, select: { active: true } })
+          if (!employee?.active) throw new AssignmentError('Wybierz aktywną kartę pracownika.', 400)
+        } else if (account.role === 'INSTALLER') {
+          throw new AssignmentError('Instalator wymaga karty HR.', 400)
+        }
       }
       const updated = await tx.user.update({
         where: { id, AND: { employeeId: previousEmployeeId } },
@@ -33,6 +47,7 @@ async function assignEmployee(id: string, input: unknown) {
       return NextResponse.json(updated)
     })
   } catch (error) {
+    if (error instanceof AssignmentError) return NextResponse.json({ error: error.message }, { status: error.status })
     const code = (error as { code?: string }).code
     if (code === 'P2002') return NextResponse.json({ error: 'Ten pracownik ma już powiązane konto.' }, { status: 409 })
     if (code === 'P2025') return NextResponse.json({ error: 'Przypisanie zmieniło się. Odśwież listę użytkowników.' }, { status: 409 })
@@ -62,7 +77,7 @@ export async function PATCH(
   if (session.user.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const input = await req.json()
-  if (input && typeof input === 'object' && 'employeeId' in input) {
+  if (input && typeof input === 'object' && ('employeeId' in input || 'newEmployee' in input || 'previousEmployeeId' in input)) {
     return assignEmployee((await params).id, input)
   }
   const parsed = patchUserSchema.safeParse(input)

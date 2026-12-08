@@ -19,7 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { EmployeeSelect } from '@/components/hr/employees/employee-select'
+import { AccountHR, useAccountHR } from './account-hr'
 import {
   MoreHorizontal,
   Plus,
@@ -251,19 +251,19 @@ function AssignEmployeeDialog({ user, taken, onClose, onSuccess }: {
   onClose: () => void
   onSuccess: (updated: UserRecord) => void
 }) {
-  const [employeeId, setEmployeeId] = useState<string>()
+  const hr = useAccountHR(user.email, user.name, user.role === 'INSTALLER', user.employeeId)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   async function save() {
-    if (!employeeId || saving) return
+    if (!hr.valid || saving) return
     setSaving(true)
     setError('')
     try {
       const response = await fetch(`/api/users/${user.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ employeeId, previousEmployeeId: user.employeeId }),
+        body: JSON.stringify({ ...hr.payload, previousEmployeeId: user.employeeId }),
       })
       const data = await response.json()
       if (!response.ok) {
@@ -293,16 +293,14 @@ function AssignEmployeeDialog({ user, taken, onClose, onSuccess }: {
             </Link>
           </p>
         )}
-        <p className="text-sm text-[var(--wd-text-muted)]">
-          Wybierz wolną, aktywną kartę HR. Salon pracownika i kierownika wynika z pola „Centrum kosztów” na tej karcie.
-          {' '}<Link href="/hr/employees" className="underline">Pracownicy HR</Link>
-        </p>
-        <EmployeeSelect kind="all" showCenter excludeIds={taken} value={employeeId} onChange={setEmployeeId} />
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={saving} onClick={onClose}>Anuluj</Button>
-          <Button disabled={!employeeId || saving} onClick={save}>{saving ? 'Zapisuję…' : 'Zapisz przypisanie'}</Button>
-        </div>
+        <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save() }}>
+          <AccountHR hr={hr} taken={taken} />
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Anuluj</Button>
+            <Button type="submit" disabled={!hr.valid || saving}>{saving ? 'Zapisuję…' : 'Zapisz przypisanie'}</Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
   )
@@ -322,7 +320,7 @@ function AddUserDialog({
   onSuccess: (user: UserRecord) => void
 }) {
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'EMPLOYEE' as Role })
-  const [employeeId, setEmployeeId] = useState<string | undefined>(undefined)
+  const hr = useAccountHR(form.email, form.name, form.role === 'INSTALLER')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [tempPassword, setTempPassword] = useState('')
@@ -330,22 +328,26 @@ function AddUserDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!hr.valid || saving) return
     setSaving(true)
     setError('')
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, employeeId }),
+        body: JSON.stringify({ ...form, name: hr.mode === 'new' ? hr.fullName : form.name, ...hr.payload }),
       })
       const data = await res.json()
       if (!res.ok) {
         setError(data.error ?? 'Błąd tworzenia konta')
         return
       }
-      setTempPassword(data.temporaryPassword)
+      const { temporaryPassword, ...account } = data
+      setTempPassword(temporaryPassword)
       setShowPassword(true)
-      onSuccess(data)
+      onSuccess(account)
+    } catch {
+      setError('Nie udało się potwierdzić zapisu. Sprawdź listę kont przed ponowną próbą.')
     } finally {
       setSaving(false)
     }
@@ -353,7 +355,6 @@ function AddUserDialog({
 
   const handleClose = () => {
     setForm({ name: '', username: '', email: '', role: 'EMPLOYEE' })
-    setEmployeeId(undefined)
     setError('')
     setTempPassword('')
     setShowPassword(false)
@@ -372,13 +373,13 @@ function AddUserDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={next => { if (!next && !saving) handleClose() }}>
       <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Dodaj użytkownika</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          <div className="space-y-2">
+          {hr.mode !== 'new' && <div className="space-y-2">
             <Label htmlFor="u-name">Imię i nazwisko</Label>
             <Input
               id="u-name"
@@ -387,7 +388,7 @@ function AddUserDialog({
               placeholder="Jan Kowalski"
               required
             />
-          </div>
+          </div>}
           <div className="space-y-2">
             <Label htmlFor="u-username">Login</Label>
             <Input
@@ -405,7 +406,10 @@ function AddUserDialog({
               id="u-email"
               type="email"
               value={form.email}
-              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+              onChange={(e) => {
+                if (hr.matches?.some(m => m.id === hr.employeeId)) hr.setEmployeeId(undefined)
+                setForm((f) => ({ ...f, email: e.target.value }))
+              }}
               placeholder="jan@walldecor.pl"
               required
             />
@@ -424,27 +428,14 @@ function AddUserDialog({
               <option value="ADMIN">ADMIN</option>
             </select>
           </div>
-          <div className="space-y-2">
-            <Label>Powiąż z pracownikiem (opcjonalnie)</Label>
-            <EmployeeSelect
-              showCenter
-              excludeIds={taken}
-              value={employeeId}
-              onChange={(v) => setEmployeeId(v)}
-              kind="all"
-              placeholder="Wybierz pracownika…"
-            />
-            {['EMPLOYEE', 'MANAGER'].includes(form.role) && (
-              <p className="text-xs text-[var(--wd-text-muted)]">Aby otworzyć kasę, wybierz kartę HR z centrum kosztów Puławska lub Jagiellońska.</p>
-            )}
-          </div>
+          <AccountHR hr={hr} taken={taken} onName={name => setForm(f => ({ ...f, name }))} />
           {error && <p className="text-xs text-red-600">{error}</p>}
-          <div className="flex gap-2 pt-1">
-            <Button type="button" variant="outline" className="flex-1" onClick={handleClose}>
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
+            <Button type="button" variant="outline" className="flex-1" disabled={saving} onClick={handleClose}>
               Anuluj
             </Button>
-            <Button type="submit" className="flex-1" disabled={saving}>
-              {saving ? 'Tworzę…' : 'Utwórz konto'}
+            <Button type="submit" className="flex-1" disabled={saving || !hr.valid}>
+              {saving ? 'Tworzę…' : hr.mode === 'new' ? 'Utwórz konto i kartę HR' : 'Utwórz konto'}
             </Button>
           </div>
         </form>
@@ -736,7 +727,7 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
       {assigning && (
         <AssignEmployeeDialog user={assigning} taken={taken} onClose={() => setAssigning(null)} onSuccess={handleUpdate} />
       )}
-      <AddUserDialog
+      <AddUserDialog key={String(showAdd)}
         taken={taken}
         open={showAdd}
         onClose={() => setShowAdd(false)}

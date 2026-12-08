@@ -20,6 +20,9 @@ vi.mock('@/lib/prisma', () => ({
 }))
 import { PATCH } from '@/app/api/users/[id]/route'
 
+import { POST as createUser } from '@/app/api/users/route'
+import { POST as match } from '@/app/api/users/hr-match/route'
+
 const dir = mkdtempSync(join(tmpdir(), 'wd-assignment-'))
 const file = join(dir, 'test.db')
 writeFileSync(file, '')
@@ -85,4 +88,117 @@ it('links and moves a live account without taking another account’s card or ov
   })
   expect((await readCashierBootstrap(db, 'manager')).selectedCostCenterId).toBe('JAG')
   expect((await assign('PUL', null, 'other')).status).toBe(200)
+})
+
+const card = {
+  firstName: 'Anna',
+  lastName: 'Nowak',
+  position: 'Doradca',
+  costCenterId: 'PUL',
+  startDate: '2026-03-29',
+}
+const request = (body: object) =>
+  new NextRequest('http://localhost/api/users', { method: 'POST', body: JSON.stringify(body) })
+const edit = (id: string, body: object) => PATCH(request(body), { params: Promise.resolve({ id }) })
+
+it('creates an active salon card and account together, supports detaching without deleting HR history', async () => {
+  const email = 'Anna@Example.test'
+  const response = await createUser(
+    request({ email, username: 'anna', name: 'Anna Nowak', newEmployee: card }),
+  )
+  expect(response.status).toBe(201)
+  const user = await response.json()
+  expect(user.temporaryPassword).toBeTruthy()
+  await expect(readCashierBootstrap(db, user.id)).rejects.toMatchObject({ status: 403 })
+  // Simulate completing the mandatory first password change.
+  await db.user.update({ where: { id: user.id }, data: { mustChangePassword: false } })
+  expect((await readCashierBootstrap(db, user.id)).selectedCostCenterId).toBe('PUL')
+  expect(await db.employee.findUnique({ where: { id: user.employeeId } })).toMatchObject({
+    email: email.toLowerCase(),
+    active: true,
+    startDate: new Date(card.startDate),
+    position: card.position,
+  })
+  expect((await edit(user.id, { employeeId: null, previousEmployeeId: user.employeeId })).status).toBe(200)
+  expect(await db.employee.count({ where: { id: user.employeeId } })).toBe(1)
+  await expect(readCashierBootstrap(db, user.id)).rejects.toMatchObject({ status: 403 })
+})
+
+it('checks duplicates including inactive cards regardless of email case and restricts lookup to admins', async () => {
+  const email = 'INACTIVE@employee.test'
+  state.role = 'EMPLOYEE'
+  try {
+    expect((await match(request({ email }))).status).toBe(403)
+    expect(
+      (await createUser(request({ email, name: 'Test', username: 'blocked', newEmployee: card }))).status,
+    ).toBe(403)
+  } finally {
+    state.role = 'ADMIN'
+  }
+  expect(await (await match(request({ email }))).json()).toMatchObject([{ id: 'inactive', active: false }])
+  expect(
+    (await createUser(request({ email, name: 'Test', username: 'blocked', newEmployee: card }))).status,
+  ).toBe(409)
+  expect(await db.user.count({ where: { email } })).toBe(0)
+})
+
+it('rolls back stale assignments and creates a JAG card on an existing account', async () => {
+  const email = 'edit@example.test'
+  const { id } = await db.user.create({
+    data: { email, name: 'Test', role: 'EMPLOYEE', passwordHash: 'unused' },
+  })
+  const body = {
+    previousEmployeeId: null,
+    expectedEmail: email,
+    newEmployee: { ...card, costCenterId: 'JAG' },
+  }
+  expect((await edit(id, { ...body, previousEmployeeId: 'stale' })).status).toBe(409)
+  expect((await edit(id, { ...body, expectedEmail: 'old@example.test' })).status).toBe(409)
+  expect(await db.employee.count({ where: { email } })).toBe(0)
+  expect((await edit(id, body)).status).toBe(200)
+  expect((await readCashierBootstrap(db, id)).selectedCostCenterId).toBe('JAG')
+  expect((await edit(id, body)).status).toBe(409)
+  expect(await db.employee.count({ where: { email } })).toBe(1)
+})
+
+it('rejects invalid salons, dates, mixed modes and unlinking installers', async () => {
+  for (const diff of [{ costCenterId: 'GLOBAL' }, { startDate: '2026-02-30' }, { position: ' ' }]) {
+    expect(
+      (
+        await createUser(
+          request({
+            username: 'invalid',
+            name: 'Test',
+            email: 'bad@example.test',
+            newEmployee: { ...card, ...diff },
+          }),
+        )
+      ).status,
+    ).toBe(400)
+  }
+  expect(
+    (
+      await createUser(
+        request({
+          username: 'mixed',
+          name: 'Test',
+          email: 'mixed@example.test',
+          employeeId: 'JAG',
+          newEmployee: card,
+        }),
+      )
+    ).status,
+  ).toBe(400)
+  const res = await createUser(
+    request({
+      username: 'installer',
+      name: 'Test',
+      email: 'install@example.test',
+      role: 'INSTALLER',
+      newEmployee: card,
+    }),
+  )
+  expect(res.status).toBe(201)
+  const user = await res.json()
+  expect((await edit(user.id, { previousEmployeeId: user.employeeId, employeeId: null })).status).toBe(400)
 })
