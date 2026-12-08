@@ -18,6 +18,13 @@
     repeating-linear-gradient(118deg, #c7c4af 0 1px, #e4dfd1 1px 9px);
   border-left: 5px solid var(--ink);
 }
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .root h1,
 .root .title {
   font:

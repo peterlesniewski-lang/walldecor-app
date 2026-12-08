@@ -1,0 +1,1 @@
+ALTER TABLE "SampleLoan" ADD COLUMN "office" TEXT NOT NULL DEFAULT '';

@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## Zasady obsługi klienta i szkolenie nowej osoby — 08.12.2026 (gałąź `feature/knowledge-training`, lokalnie, niewdrożone)
+## Zasady obsługi klienta i szkolenie nowej osoby — 08.12.2026 (PR #71, gałąź `feature/knowledge-training`, niewdrożone)
 
 ```
 [x] Migracja 20261208090000_knowledge_rules_training: wyłącznie nowe tabele (zasady z historią, dostawcy, wersje artykułów, quizy, pytania, propozycje, podejścia, plan szkolenia, postęp, oceny, cele, informacje o zmianie zasady)
@@ -22,7 +22,13 @@ Testy: nowe 111 PASS (dane importu 16, plan i quizy 42, integracja na prawdziwym
 
 Zastane, poza zakresem: model `ContentVisibilityGrant` jest w `schema.prisma`, ale nie ma go w migracjach SQL — na świeżej bazie z samych migracji `/knowledge` zwraca 500 dla EMPLOYEE. Do sprawdzenia na produkcji i osobnej migracji.
 
-**Następna sesja:** zgoda właściciela na push i wdrożenie; na produkcji migracja, import przyciskiem, zatwierdzenie pytań, zapisanie osoby na plan i odhaczenie etapów już zrobionych; klucz `ANTHROPIC_API_KEY` w Coolify, jeśli propozycje mają działać.
+**Następna sesja:** odbiór PR #71 i zgoda właściciela na wdrożenie; na produkcji migracja, import przyciskiem, zatwierdzenie pytań, zapisanie osoby na plan i odhaczenie etapów już zrobionych; klucz `ANTHROPIC_API_KEY` w Coolify, jeśli propozycje mają działać.
+## Kontakty architektów i dodawanie wzorników — 08.12.2026 (#69, #70, produkcja)
+
+- „Biuro archi” podpowiada kontakty z historii wybranego salonu, także z archiwum. Opcjonalna nazwa biura jest częścią wpisu i obu potwierdzeń.
+- Pracownik i kierownik mogą zakładać wspólne karty oraz dodawać egzemplarze w swoim salonie. Nowe sztuki wymagają potwierdzenia przez kierownika lub administratora.
+- W dniu wdrożenia oba salony prowadziły wpisy ręczne. W spisie było 1011 kart do sprawdzenia i zero potwierdzonych sztuk. Puławska miała trzy pozycje u klientów. Z IdoSell powiązano 318 kart.
+- Przeszło 35 testów Biblioteki i wypożyczeń. Zapisy sprawdzono lokalnie na kontach pracownika i administratora. Na produkcji sprawdzono oba formularze administratora.
 
 ## Wypożyczenia dla biur archi — 05.12.2026 (#68, produkcja)
 

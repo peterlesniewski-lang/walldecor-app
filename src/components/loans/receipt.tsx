@@ -22,6 +22,11 @@ export function Receipt({ loan: r, version }: { loan: Loan; version: number }) {
               ? 'Potwierdzenie zwrotu'
               : 'Rozliczenie kaucji'}
       </h1>
+      {r.office && (
+        <p>
+          Biuro　<b>{r.office}</b>
+        </p>
+      )}
       <p>
         Klient　<b>{r.customer}</b>　 ·　 tel. {r.phone}
       </p>

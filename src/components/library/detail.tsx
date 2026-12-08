@@ -176,10 +176,14 @@ export async function Detail({
                   )}
                 </article>
               ))}
-              {own && !r.archived && (
+              {(admin || s === center) && !r.archived && (
                 <>
                   <details>
                     <summary>Dodaj egzemplarz</summary>
+                    <p>
+                      Nowa sztuka trafi do sprawdzenia. Kierownik salonu lub administrator może ją potem
+                      potwierdzić.
+                    </p>
                     <Form kind="add" row={rev} button="Dodaj sztukę">
                       <input type="hidden" name="center" value={s} />
                       <label>
@@ -188,7 +192,7 @@ export async function Detail({
                       </label>
                     </Form>
                   </details>
-                  {!verified && (
+                  {own && !verified && (
                     <Form
                       kind="verify"
                       row={rev}

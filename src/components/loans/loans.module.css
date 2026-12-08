@@ -214,6 +214,22 @@
 .editor .line {
   flex-wrap: nowrap;
 }
+.contacts {
+  margin-top: 16px;
+  padding: 1px 14px 12px;
+  background: #eeefe8;
+  border-radius: 6px;
+}
+.contacts button {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.contacts button small {
+  margin: 0;
+}
 .editor .check {
   display: flex;
   align-items: center;
