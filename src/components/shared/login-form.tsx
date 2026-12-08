@@ -13,7 +13,15 @@ import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { LoginSchema, type LoginInput } from '@/lib/validations/auth'
 
-export function LoginForm() {
+function loginDestination() {
+  const callback = new URLSearchParams(window.location.search).get('callbackUrl')
+  const loans = ['/wyp', '/loans'].some(
+    (path) => callback === path || callback === window.location.origin + path
+  )
+  return loans ? '/wyp' : '/dashboard'
+}
+
+export function LoginForm({ googleEnabled = false }: { googleEnabled?: boolean }) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
 
@@ -40,11 +48,7 @@ export function LoginForm() {
     }
 
     // Only the two known internal paths may override the normal landing page.
-    const callback = new URLSearchParams(window.location.search).get('callbackUrl')
-    const loans = ['/wyp', '/loans'].some(
-      (path) => callback === path || callback === window.location.origin + path
-    )
-    router.push(loans ? '/wyp' : '/dashboard')
+    router.push(loginDestination())
     router.refresh()
   }
 
@@ -54,6 +58,19 @@ export function LoginForm() {
         <CardTitle className="text-lg">Zaloguj się</CardTitle>
       </CardHeader>
       <CardContent>
+        {googleEnabled && (
+          <div className="mb-5 space-y-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => signIn('google', { callbackUrl: loginDestination() })}
+            >
+              Zaloguj się przez Google
+            </Button>
+            <p className="text-center text-sm text-muted-foreground">Lub zaloguj się hasłem</p>
+          </div>
+        )}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {error && (
             <Alert variant="destructive">
