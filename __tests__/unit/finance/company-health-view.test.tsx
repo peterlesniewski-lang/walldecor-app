@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { CompanyHealthView } from '@/components/shared/company-health-view'
 import { buildCompanyHealth } from '@/lib/finance/company-health'
+import { buildPeriodHealth } from '@/lib/finance/health-periods'
 
 const health = buildCompanyHealth({
   year: 2026,
@@ -14,7 +15,6 @@ describe('CompanyHealthView finance summaries', () => {
   it('shows admin-only KSeF and unpaid summaries beside warning amount', () => {
     render(
       <CompanyHealthView
-        role="ADMIN"
         health={health}
         cashByCurrency={[{ currency: 'PLN', amount: 123_000 }]}
         ksefInboxCount={4}
@@ -41,45 +41,16 @@ describe('CompanyHealthView finance summaries', () => {
     expect(screen.getByText('10 GBP · 1 dokument')).toBeTruthy()
   })
 
-  it('shows only aggregate finance cards to managers', () => {
-    render(
-      <CompanyHealthView
-        role="MANAGER"
-        health={health}
-        cashByCurrency={[]}
-        ksefInboxCount={4}
-        unpaidInvoiceAmount={1250}
-        unclassifiedWarningAmount={350}
-      />
-    )
+  it('shows period totals instead of the month when a longer period is selected', () => {
+    const periodHealth = buildPeriodHealth({
+      period: '3m', endMonth: 7, health,
+      previous: buildCompanyHealth({ year: 2025, currentMonth: 12, revenue: [], expenses: [] }),
+    })
 
-    expect(screen.queryByText('KSeF Inbox')).toBeNull()
-    expect(screen.queryByRole('link', { name: /Koszty/ })).toBeNull()
-    expect(screen.queryByRole('link', { name: /Zdarzenia kosztowe/ })).toBeNull()
-    expect(screen.queryByRole('link', { name: /Break-even/ })).toBeNull()
-    expect(screen.queryByText('Koszty oczekujące')).toBeNull()
-    expect(screen.queryByText('Kasa')).toBeNull()
-    expect(screen.queryByText('Kasa i alerty')).toBeNull()
-  })
+    render(<CompanyHealthView health={health} periodHealth={periodHealth} cashByCurrency={[]} />)
 
-  it('shows only aggregate finance cards to employees', () => {
-    render(
-      <CompanyHealthView
-        role="EMPLOYEE"
-        health={health}
-        cashByCurrency={[]}
-        ksefInboxCount={4}
-        unpaidInvoiceAmount={1250}
-        unclassifiedWarningAmount={350}
-      />
-    )
-
-    expect(screen.queryByText('KSeF Inbox')).toBeNull()
-    expect(screen.queryByRole('link', { name: /Koszty/ })).toBeNull()
-    expect(screen.queryByRole('link', { name: /Zdarzenia kosztowe/ })).toBeNull()
-    expect(screen.queryByRole('link', { name: /Break-even/ })).toBeNull()
-    expect(screen.queryByText('Koszty oczekujące')).toBeNull()
-    expect(screen.queryByText('Kasa')).toBeNull()
-    expect(screen.queryByText('Kasa i alerty')).toBeNull()
+    expect(screen.getByText('Maj – lipiec 2026')).toBeTruthy()
+    expect(screen.getByText('Przychody okresu')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'JAG: pokrycie kosztów' }).getAttribute('aria-valuetext')).toBe('125% progu')
   })
 })

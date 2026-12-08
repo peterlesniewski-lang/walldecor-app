@@ -1,5 +1,14 @@
 # Project Status — WallDecor App
 
+## „Wynik teraz”: okresy i paski bez kwot — 08.12.2026 (zbudowane, niewdrożone)
+
+- `/finance` ma widoki Miesiąc / 3 miesiące / 6 miesięcy (liczone wstecz od bieżącego) / Rok (od stycznia), parametr `?period=`.
+- Admin: miesiąc bez zmian; dłuższe okresy pokazują sumy, pasek progu i procenty poszczególnych miesięcy.
+- Kierownik i pracownik: tylko paski Firma, JAG, PUL w procentach, bez kwot, YTD i GLOBAL (`company-progress-view.tsx`). Serwer wysyła same procenty i liczy w nich też koszty poufne.
+- Cel bieżącego miesiąca dla nie-adminów: większa z liczb — koszty zaksięgowane albo średnia z 3 poprzednich miesięcy (`src/lib/finance/health-periods.ts`). Dlatego ich procent może być niższy niż u admina. Tempo: dni robocze pon.–sob. bez świąt.
+- Niezatwierdzone faktury z poprzednich miesięcy zaniżają średnią (pasek zbyt optymistyczny).
+- Moduł Break-even bez zmian (brak zdefiniowanych kosztów stałych na produkcji).
+
 ## Zasady obsługi klienta i szkolenie nowej osoby — 08.12.2026 (PR #71, gałąź `feature/knowledge-training`, niewdrożone)
 
 ```
@@ -23,6 +32,7 @@ Testy: nowe 111 PASS (dane importu 16, plan i quizy 42, integracja na prawdziwym
 Zastane, poza zakresem: model `ContentVisibilityGrant` jest w `schema.prisma`, ale nie ma go w migracjach SQL — na świeżej bazie z samych migracji `/knowledge` zwraca 500 dla EMPLOYEE. Do sprawdzenia na produkcji i osobnej migracji.
 
 **Następna sesja:** odbiór PR #71 i zgoda właściciela na wdrożenie; na produkcji migracja, import przyciskiem, zatwierdzenie pytań, zapisanie osoby na plan i odhaczenie etapów już zrobionych; klucz `ANTHROPIC_API_KEY` w Coolify, jeśli propozycje mają działać.
+
 ## Karta HR przy tworzeniu i edycji konta — 08.12.2026 (#74, produkcja)
 
 - W Ustawieniach → Użytkownicy i dostęp administrator wybiera nową kartę, istniejącą kartę lub konto bez HR. Przy istniejącym koncie użyj „Przypisz pracownika” lub „Zmień pracownika”. Odłączenie zachowuje kartę i historię. Instalator musi mieć kartę.

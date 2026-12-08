@@ -159,6 +159,7 @@ Zastąpienie arkusza Excel webową aplikacją do zarządzania budżetem firmowym
 
 ### MODUŁ 3 — Dashboard KPI (live)
 - **Break-even per lokal** — ile trzeba sprzedać żeby lokal "wyszedł na zero"
+- **Wynik teraz (2026-12-08):** widoki miesiąc, 3 i 6 miesięcy, rok. Kierownik i pracownik widzą wyłącznie procent pokrycia kosztów (Firma, JAG, PUL), bez kwot; ADMIN widzi kwoty.
 - **Plan vs Wykonanie** per kategoria per lokal
 - **Rentowność per lokal** (marża)
 - **Porównanie rok do roku** (poprzedni rok pełny + wcześniejsze lata jako zagregowany wynik)
