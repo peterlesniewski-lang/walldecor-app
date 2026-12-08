@@ -1,5 +1,29 @@
 # Project Status — WallDecor App
 
+## Zasady obsługi klienta i szkolenie nowej osoby — 08.12.2026 (gałąź `feature/knowledge-training`, lokalnie, niewdrożone)
+
+```
+[x] Migracja 20261208090000_knowledge_rules_training: wyłącznie nowe tabele (zasady z historią, dostawcy, wersje artykułów, quizy, pytania, propozycje, podejścia, plan szkolenia, postęp, oceny, cele, informacje o zmianie zasady)
+[x] /knowledge: nowa kategoria „Obsługa klienta” (widoczność PUBLIC) i zakładki Artykuły / Zasady / Dostawcy / Pytania; istniejące artykuły i procedury bez zmian
+[x] /knowledge/rules: zasada = temat, treść, opcjonalna wartość z jednostką, źródło, powiązane procedury, historia zmian z autorem i datą (edycja ADMIN i MANAGER)
+[x] /knowledge/suppliers: 36 dostawców z arkusza, pola edytowalne przez każdego, kto widzi bazę wiedzy
+[x] Jednorazowy import (przycisk na /knowledge/rules, ADMIN): 30 typów spraw jako procedury z szablonem odpowiedzi do skopiowania, 236 zasad, 12 quizów, 256 pytań, plan 30 dni (98 kroków). Ponowny import nie nadpisuje zmian zrobionych w aplikacji
+[x] /knowledge/questions (ADMIN zatwierdza, MANAGER podgląd): lista „do sprawdzenia”; przy imporcie aktywne są tylko pytania liczbowe z zatwierdzonych zasad, pozostałe 191 czeka na zatwierdzenie
+[x] Zmiana wartości zasady zmienia poprawną odpowiedź pytania liczbowego; pytanie opisowe schodzi z quizów na listę „do sprawdzenia” (to samo po zmianie kroku procedury)
+[x] Propozycja nowej treści pytania z Claude API (src/lib/knowledge/proposals.ts, ANTHROPIC_API_KEY, opcjonalnie KNOWLEDGE_AI_MODEL); bez klucza pytanie trafia na listę bez propozycji; do quizu wchodzi tylko po zatwierdzeniu przez człowieka
+[x] /training: plan 6 tygodni dzień po dniu, odhaczanie kroków, postęp, odnośniki do Biblioteki wzorników, quizy Q1–Q7 (80%, 2 próby dziennie), cztery sprawdziany zasad obsługi w tygodniach 3–6 (10 pytań, 80%), quiz końcowy 40 pytań (85%) z historią podejść
+[x] Widok opiekuna (ADMIN, MANAGER): postęp, wyniki, ocena 10 odpowiedzi mailowych i 3 ofert, formularz symulacji (8 punktów, zalicza 7, dwa obowiązkowe), cele po 30, 40, 60 i 90 dniach, status gotowości
+[x] „Etapy zrobione przed aplikacją”: opiekun odhacza zakres dni albo pojedynczy krok z datą faktyczną i adnotacją „poza aplikacją”; quizy z tych dni zostają do zrobienia w aplikacji bez blokowania planu albo opiekun wpisuje zaliczenie z wynikiem; quiz końcowy i symulacja zaliczają się wyłącznie w aplikacji
+[x] Po zmianie zasady osoba, która zaliczyła temat, widzi informację o zmianie i jedno pytanie kontrolne
+[x] Menu: pozycja „Szkolenie” w sekcji Wiedza
+```
+
+Testy: nowe 111 PASS (dane importu 16, plan i quizy 42, integracja na prawdziwym pliku SQLite 53); cały Vitest 4655 PASS, 15 FAIL — `ksef-sync.test.ts` (11) i `document-processor.test.ts` (4, brak Popplera na Macu), oba padają tak samo na czystym `main` 67e5a12. Typecheck PASS, `next build --webpack` PASS, lint zmienionych plików czysty. W przeglądarce na testowej bazie: logowanie EMPLOYEE → plan → Q1 (niezaliczony, potem zaliczony) → quiz końcowy zaliczony; EMPLOYEE dostaje 404 na artykule MANAGER i na liście pytań; zmiana wartości zasady 1200 → 1440; odhaczanie wstecz, symulacja, ocena odpowiedzi. Dni 2–28 w tym przejściu odhaczył opiekun; mechanikę wszystkich quizów sprawdza test integracyjny. Propozycji z Claude API nie wywołano na żywo (brak potwierdzonego klucza) — test używa podstawionego wywołania.
+
+Zastane, poza zakresem: model `ContentVisibilityGrant` jest w `schema.prisma`, ale nie ma go w migracjach SQL — na świeżej bazie z samych migracji `/knowledge` zwraca 500 dla EMPLOYEE. Do sprawdzenia na produkcji i osobnej migracji.
+
+**Następna sesja:** zgoda właściciela na push i wdrożenie; na produkcji migracja, import przyciskiem, zatwierdzenie pytań, zapisanie osoby na plan i odhaczenie etapów już zrobionych; klucz `ANTHROPIC_API_KEY` w Coolify, jeśli propozycje mają działać.
+
 ## Wypożyczenia dla biur archi — 05.12.2026 (#68, produkcja)
 
 - W formularzu wydania wybór „Biuro archi” ustawia 0 zł. Pozostałe formy wymagają dodatniej kaucji. Po zwrocie ostatniego wzornika wpis bez kaucji trafia do archiwum.

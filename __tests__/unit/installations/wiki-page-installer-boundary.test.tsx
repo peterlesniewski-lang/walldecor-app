@@ -19,7 +19,7 @@ describe('Business Wiki page installer boundary', () => {
   it('does not render the general Wiki shell for an installer', async () => {
     mocks.notFound.mockImplementation(() => { throw new Error('not-found') })
 
-    await expect(KnowledgePage()).rejects.toThrow('not-found')
+    await expect(KnowledgePage({ searchParams: Promise.resolve({}) })).rejects.toThrow('not-found')
     expect(mocks.getArticles).not.toHaveBeenCalled()
   })
 })

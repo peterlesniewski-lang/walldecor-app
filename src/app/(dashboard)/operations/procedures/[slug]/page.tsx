@@ -7,6 +7,7 @@ import { getArticle, getReadingTime, parseTags } from '@/lib/wikipedia/actions'
 import { ArticleViewer } from '@/components/wikipedia/ArticleViewer'
 import { VisibilityBadge } from '@/components/wikipedia/VisibilityBadge'
 import { CATEGORY_COLORS, CATEGORY_LABELS } from '@/components/wikipedia/constants'
+import { ProcedureExtras } from '@/components/knowledge/ProcedureExtras'
 
 export default async function OperationProcedurePage({ params }: { params: Promise<{ slug: string }> }) {
   const session = await getServerSession(authOptions)
@@ -73,6 +74,8 @@ export default async function OperationProcedurePage({ params }: { params: Promi
       <div className="rounded-xl border border-gray-200 bg-white p-6">
         <ArticleViewer content={article.content} />
       </div>
+
+      <ProcedureExtras article={article} viewer={{ role }} />
     </div>
   )
 }

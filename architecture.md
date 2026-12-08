@@ -2,6 +2,33 @@
 
 **ORM:** Prisma | **Baza:** SQLite | **Plik:** `walldecor.db`
 
+## Zasady obsługi klienta, pytania i szkolenie — 08.12.2026 (gałąź `feature/knowledge-training`, lokalnie)
+
+Migracja `20261208090000_knowledge_rules_training` dodaje wyłącznie nowe tabele. Tabela `Article` nie zmienia się; kategoria `customer-service` jest nową wartością istniejącego pola tekstowego, a procedury obsługi klienta to zwykłe rekordy `Article` typu procedura (widoczność PUBLIC).
+
+Wiedza:
+- `KnowledgeRule`: jedna zasada — klucz, temat (`src/lib/knowledge/topics.ts`), tytuł, treść, opcjonalna wartość `value`/`valueTo` z jednostką, źródło, widoczność `public | manager`, stan `active | archived`, numer wersji i autor ostatniej zmiany. Zasada dostawcy ma `supplierId` + `supplierField` (jedno pole na dostawcę).
+- `KnowledgeRuleVersion`: pełny stan zasady w danej wersji z autorem, datą i opisem zmiany. Każdy zapis zasady dopisuje wiersz.
+- `KnowledgeRuleArticle`: powiązanie zasady z procedurą (wiele do wielu).
+- `KnowledgeSupplier`: dostawca z listy „Dostawcy”; jego pola są zasadami.
+- `ArticleVersion`: stan artykułu lub procedury sprzed zmiany treści, z autorem i datą.
+
+Pytania i quizy:
+- `Quiz`: klucz (Q1–Q7, cztery sprawdziany zasad obsługi, FINAL), tematy, liczba pytań, próg, limit prób na dzień.
+- `QuizQuestion`: `choice | multi | numeric`; wskazuje zasadę (`ruleId`) albo procedurę i numer kroku (`articleId`, `stepNo`). Pytanie liczbowe ma `answerExpr` liczone z wartości zasady w chwili losowania i oceniania, więc zmiana wartości zmienia poprawną odpowiedź bez edycji pytania. Stan `active | review | retired`; losowane są tylko `active`.
+- `QuizQuestionProposal`: propozycja nowej treści pytania zdjętego z quizów (z Claude API albo wpisana ręcznie). Do quizu trafia wyłącznie przez zatwierdzenie przez ADMIN.
+- `QuizAttempt`: podejście z wylosowanym zestawem, odpowiedziami i wynikiem; `attemptDay` (dzień w strefie Europe/Warsaw) pilnuje limitu dwóch prób dziennie; `source = manual` to zaliczenie wpisane przez opiekuna.
+- `KnowledgeChangeNotice`: informacja o zmianie zasady dla osoby, która zaliczyła już temat, z jednym pytaniem kontrolnym.
+
+Szkolenie:
+- `TrainingPlan` + `TrainingPlanStep`: plan dzień po dniu; krok może wskazywać quiz (`quizKey`), a dzień wymagać zaliczonych quizów (`gateQuizKeys`).
+- `TrainingEnrollment`: osoba na planie, opiekun, salon, data startu, stan `active | ready | stopped`.
+- `TrainingStepProgress`: odhaczony krok — `done` albo `waived` (quiz zostawiony do zrobienia w aplikacji, nie blokuje planu), data faktyczna, znacznik `outsideApp`, kto zapisał.
+- `TrainingAssessment`: ocena odpowiedzi mailowej, oferty albo symulacji (lista 8 punktów w `checklistJson`).
+- `TrainingGoal`: cele po 30, 40, 60 i 90 dniach.
+
+Niezmienniki po stronie serwera: quiz końcowy i krok symulacji nie dają się odhaczyć ręcznie ani zbiorczo (`isAppOnlyStep`); krok symulacji zalicza tylko zapis zdanej symulacji; próg liczony bez zaokrągleń (33/40 nie zalicza 85%).
+
 ## Wspólne AI i import faktur — 10.09.2026 (w trakcie, lokalnie)
 
 Migracja `20260910180000_shared_ai_queue` dodaje wyłącznie dwie tabele; nie zmienia istniejących kwot ani dokumentów:

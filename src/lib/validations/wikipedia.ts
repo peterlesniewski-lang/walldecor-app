@@ -9,6 +9,7 @@ export const CATEGORIES = [
   'psychology',
   'strategy',
   'company',
+  'customer-service',
 ] as const
 
 export const TYPES = ['knowledge', 'procedure', 'note'] as const
