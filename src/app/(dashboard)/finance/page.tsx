@@ -3,42 +3,32 @@ import { redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { CompanyHealthView } from '@/components/shared/company-health-view'
+import { CompanyProgressView } from '@/components/shared/company-progress-view'
+import { buildPeriodHealth, buildPeriodProgress, parseHealthPeriod, salesPace } from '@/lib/finance/health-periods'
+import { getWarsawBusinessDate } from '@/lib/hr/business-date'
 import { buildCompanyHealth, type FinanceCostCenterId } from '@/lib/finance/company-health'
 import { buildCostWarningSummary } from '@/lib/finance/cost-reporting'
 import { buildRealizedCostSummary, costEventYearDateRange } from '@/lib/finance/realized-costs'
 import { employerCostMonthsInScope, loadEmployerCostsForYear, maskEmployerCostsForRole, missingPeopleInMonth } from '@/lib/finance/employer-costs'
 import { loadContractCostsForMonths } from '@/lib/finance/cost-contracts-data'
-import { visibleContractCosts } from '@/lib/finance/cost-contracts'
 import { summarizeInvoicePayments } from '@/lib/finance/invoice-money'
 import { isActiveInvoiceMoneyRow } from '@/lib/finance/invoice-money-scope'
 
 interface PageProps {
-  searchParams: Promise<{ year?: string; costCenterId?: string }>
+  searchParams: Promise<{ year?: string; period?: string }>
 }
 
-export default async function FinancePage({ searchParams }: PageProps) {
-  const session = await getServerSession(authOptions)
-  if (!session) redirect('/login')
-
-  const role = session.user.role ?? 'EMPLOYEE'
-  const isAdmin = role === 'ADMIN'
-  const canViewCostReports = isAdmin
-  const { year: yearParam } = await searchParams
-  const year = yearParam ? parseInt(yearParam, 10) : new Date().getFullYear()
-  const currentMonth = year === new Date().getFullYear() ? new Date().getMonth() + 1 : 12
-
-  const [revenueActuals, actualCosts, costEvents, cashAccounts, ksefInboxCount, unpaidInvoices, warningInvoices, employerCosts, contractCosts] = await Promise.all([
+/** Monthly revenue and realized costs of one year. */
+async function loadYearHealth(year: number, currentMonth: number, role: string) {
+  const [revenueActuals, actualCosts, costEvents, employerCosts, contractCosts] = await Promise.all([
     prisma.revenue.findMany({ where: { year } }),
     prisma.actualEntry.findMany({
       where: { year },
       include: { subCategory: { select: { isFixed: true } } },
     }),
+    // Confidential costs count for every role: non-admins only ever receive percentages.
     prisma.costEvent.findMany({
-      where: {
-        status: 'APPROVED',
-        eventDate: costEventYearDateRange(year),
-        ...(!isAdmin ? { isConfidential: false } : {}),
-      },
+      where: { status: 'APPROVED', eventDate: costEventYearDateRange(year) },
       include: {
         parts: {
           include: {
@@ -48,40 +38,6 @@ export default async function FinancePage({ searchParams }: PageProps) {
         },
       },
     }),
-    isAdmin
-      ? prisma.cashAccount.findMany({ where: { isActive: true }, orderBy: { order: 'asc' } })
-      : Promise.resolve([]),
-    isAdmin
-      ? prisma.ksefInvoice.count({ where: {
-          status: { in: ['NEW', 'MAPPED'] }, invoiceImportDraft: { is: null },
-        } })
-      : Promise.resolve(0),
-    isAdmin
-      ? prisma.ksefInvoice.findMany({
-          where: { paymentStatus: { not: 'PAID' } },
-          select: {
-            currency: true,
-            grossAmount: true,
-            reportingGrossAmount: true,
-            paymentStatus: true,
-            dueDate: true,
-            documentStatus: true,
-            invoiceImportDraft: { select: { state: true } },
-          },
-        })
-      : Promise.resolve([]),
-    canViewCostReports
-      ? prisma.ksefInvoice.findMany({
-          select: {
-            status: true,
-            documentStatus: true,
-            currency: true,
-            grossAmount: true,
-            reportingGrossAmount: true,
-            invoiceImportDraft: { select: { state: true } },
-          },
-        })
-      : Promise.resolve([]),
     loadEmployerCostsForYear(prisma, year),
     loadContractCostsForMonths(prisma, year, employerCostMonthsInScope(year)),
   ])
@@ -91,7 +47,7 @@ export default async function FinancePage({ searchParams }: PageProps) {
     actualEntries: actualCosts,
     costEvents,
     employerCosts: maskEmployerCostsForRole(employerCosts.rows, role),
-    contractCosts: visibleContractCosts(contractCosts, role),
+    contractCosts,
   })
 
   const health = buildCompanyHealth({
@@ -105,6 +61,74 @@ export default async function FinancePage({ searchParams }: PageProps) {
     expenses: realizedCosts.monthlyRows,
   })
 
+  return { health, realizedCosts, employerCosts }
+}
+
+export default async function FinancePage({ searchParams }: PageProps) {
+  const session = await getServerSession(authOptions)
+  if (!session) redirect('/login')
+
+  const role = session.user.role ?? 'EMPLOYEE'
+  const isAdmin = role === 'ADMIN'
+  const { year: yearParam, period: periodParam } = await searchParams
+  const today = getWarsawBusinessDate()
+  const year = yearParam ? parseInt(yearParam, 10) : today.year
+  const inProgress = year === today.year
+  const currentMonth = inProgress ? today.month : 12
+  const period = parseHealthPeriod(periodParam)
+
+  const [current, previous] = await Promise.all([
+    loadYearHealth(year, currentMonth, role),
+    loadYearHealth(year - 1, 12, role),
+  ])
+  const { health, employerCosts } = current
+  const periodInput = { period, endMonth: currentMonth, health, previous: previous.health }
+
+  if (!isAdmin) {
+    return (
+      <CompanyProgressView
+        year={year}
+        progress={buildPeriodProgress({ ...periodInput, inProgress })}
+        pace={inProgress && period === 'month' ? salesPace(today) : null}
+        inProgress={inProgress}
+      />
+    )
+  }
+
+  const [cashAccounts, ksefInboxCount, unpaidInvoices, warningInvoices] = await Promise.all([
+    prisma.cashAccount.findMany({ where: { isActive: true }, orderBy: { order: 'asc' } }),
+    prisma.ksefInvoice.count({ where: {
+      status: { in: ['NEW', 'MAPPED'] }, invoiceImportDraft: { is: null },
+    } }),
+    prisma.ksefInvoice.findMany({
+      where: { paymentStatus: { not: 'PAID' } },
+      select: {
+        currency: true,
+        grossAmount: true,
+        reportingGrossAmount: true,
+        paymentStatus: true,
+        dueDate: true,
+        documentStatus: true,
+        invoiceImportDraft: { select: { state: true } },
+      },
+    }),
+    prisma.ksefInvoice.findMany({
+      select: {
+        status: true,
+        documentStatus: true,
+        currency: true,
+        grossAmount: true,
+        reportingGrossAmount: true,
+        invoiceImportDraft: { select: { state: true } },
+      },
+    }),
+  ])
+
+  const periodHealth = period === 'month' ? undefined : buildPeriodHealth(periodInput)
+  const shownMonths = periodHealth?.months ?? [{ year, month: currentMonth }]
+  const summaryOf = (monthYear: number) => (monthYear === year ? current : previous).realizedCosts
+  const employerStatuses = shownMonths.map((row) => summaryOf(row.year).employerCostStatusByMonth[row.month - 1] ?? 'NONE')
+
   const cashByCurrency = Object.values(
     cashAccounts.reduce<Record<string, { currency: string; amount: number }>>((acc, account) => {
       acc[account.currency] ??= { currency: account.currency, amount: 0 }
@@ -113,14 +137,12 @@ export default async function FinancePage({ searchParams }: PageProps) {
     }, {})
   )
   const unpaidSummary = summarizeInvoicePayments(unpaidInvoices.filter(isActiveInvoiceMoneyRow))
-  const warningSummary = canViewCostReports
-    ? buildCostWarningSummary(warningInvoices.filter(isActiveInvoiceMoneyRow))
-    : { plnAmount: 0, unconvertedCount: 0, unconvertedByCurrency: [] }
+  const warningSummary = buildCostWarningSummary(warningInvoices.filter(isActiveInvoiceMoneyRow))
 
   return (
     <CompanyHealthView
-      role={role === 'INSTALLER' ? 'EMPLOYEE' : role}
       health={health}
+      periodHealth={periodHealth}
       cashByCurrency={cashByCurrency}
       ksefInboxCount={ksefInboxCount}
       unpaidInvoiceAmount={unpaidSummary.unpaid.plnAmount}
@@ -130,10 +152,10 @@ export default async function FinancePage({ searchParams }: PageProps) {
       unclassifiedWarningAmount={warningSummary.plnAmount}
       unclassifiedWarningSummary={warningSummary}
       employerCost={{
-        amount: realizedCosts.employerCostsByMonth[currentMonth - 1] ?? 0,
-        status: realizedCosts.employerCostStatusByMonth[currentMonth - 1] ?? 'NONE',
-        missingCount: isAdmin ? employerCosts.missingByMonth[currentMonth - 1] ?? 0 : 0,
-        missingPeople: isAdmin ? missingPeopleInMonth(employerCosts, currentMonth) : [],
+        amount: shownMonths.reduce((total, row) => total + (summaryOf(row.year).employerCostsByMonth[row.month - 1] ?? 0), 0),
+        status: employerStatuses.includes('ESTIMATE') ? 'ESTIMATE' : employerStatuses.includes('APPROVED') ? 'APPROVED' : 'NONE',
+        missingCount: employerCosts.missingByMonth[currentMonth - 1] ?? 0,
+        missingPeople: missingPeopleInMonth(employerCosts, currentMonth),
       }}
     />
   )

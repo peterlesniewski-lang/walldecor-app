@@ -1,5 +1,14 @@
 # Project Status — WallDecor App
 
+## „Wynik teraz”: okresy i paski bez kwot — 08.12.2026 (zbudowane, niewdrożone)
+
+- `/finance` ma widoki Miesiąc / 3 miesiące / 6 miesięcy (liczone wstecz od bieżącego) / Rok (od stycznia), parametr `?period=`.
+- Admin: miesiąc bez zmian; dłuższe okresy pokazują sumy, pasek progu i procenty poszczególnych miesięcy.
+- Kierownik i pracownik: tylko paski Firma, JAG, PUL w procentach, bez kwot, YTD i GLOBAL (`company-progress-view.tsx`). Serwer wysyła same procenty i liczy w nich też koszty poufne.
+- Cel bieżącego miesiąca dla nie-adminów: większa z liczb — koszty zaksięgowane albo średnia z 3 poprzednich miesięcy (`src/lib/finance/health-periods.ts`). Dlatego ich procent może być niższy niż u admina. Tempo: dni robocze pon.–sob. bez świąt.
+- Niezatwierdzone faktury z poprzednich miesięcy zaniżają średnią (pasek zbyt optymistyczny).
+- Moduł Break-even bez zmian (brak zdefiniowanych kosztów stałych na produkcji).
+
 ## Karta HR przy tworzeniu i edycji konta — 08.12.2026 (#74, produkcja)
 
 - W Ustawieniach → Użytkownicy i dostęp administrator wybiera nową kartę, istniejącą kartę lub konto bez HR. Przy istniejącym koncie użyj „Przypisz pracownika” lub „Zmień pracownika”. Odłączenie zachowuje kartę i historię. Instalator musi mieć kartę.

@@ -1,3 +1,5 @@
+import { render, screen } from '@testing-library/react'
+import { getServerSession } from 'next-auth'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import FinancePage from '@/app/(dashboard)/finance/page'
 
@@ -79,5 +81,23 @@ describe('Finance page invoice money summaries', () => {
       unconvertedCount: 1,
       unconvertedByCurrency: [{ currency: 'EUR', amount: 10, count: 1 }],
     })
+  })
+
+  it.each(['MANAGER', 'EMPLOYEE'])('sends %s percentages only, without amounts or admin queries', async (role) => {
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: 'staff-1', role } })
+    prismaMock.revenue.findMany.mockImplementation(async ({ where }: { where: { year: number } }) =>
+      where.year === 2025 ? [{ costCenterId: 'JAG', month: 12, amount: 61_234 }] : [])
+    prismaMock.actualEntry.findMany.mockImplementation(async ({ where }: { where: { year: number } }) =>
+      where.year === 2025 ? [{ year: 2025, costCenterId: 'JAG', month: 12, amount: 98_765, subCategory: { isFixed: true } }] : [])
+
+    const view = await FinancePage({ searchParams: Promise.resolve({ year: '2025' }) })
+    const { container } = render(view)
+
+    expect(JSON.stringify(view.props)).not.toMatch(/61234|98765/)
+    expect(container.textContent).not.toMatch(/PLN|\d{2}\s?\d{3}/)
+    expect(screen.getByRole('progressbar', { name: 'JAG: pokrycie kosztów' }).getAttribute('aria-valuetext')).toBe('61% progu')
+    expect(screen.queryByText('Kasa')).toBeNull()
+    expect(prismaMock.cashAccount.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.ksefInvoice.findMany).not.toHaveBeenCalled()
   })
 })
