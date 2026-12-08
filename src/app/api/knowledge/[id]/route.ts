@@ -3,6 +3,10 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { updateArticle, deleteArticle } from '@/lib/wikipedia/actions'
 import { ArticleUpdateSchema } from '@/lib/validations/wikipedia'
+import { after } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { recordArticleChange } from '@/lib/knowledge/articles'
+import { generateProposals, proposalsEnabled } from '@/lib/knowledge/proposals'
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions)
@@ -17,7 +21,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: 'Invalid input', details: parsed.error.flatten() }, { status: 400 })
   }
 
+  const before = await prisma.article.findUnique({ where: { id }, select: { id: true, title: true, content: true } })
   const article = await updateArticle(id, parsed.data)
+  if (before) {
+    // Knowledge base: keep the previous wording and take questions about changed steps out of quizzes.
+    const actor = { id: session.user.id, name: session.user.name ?? session.user.username ?? 'Użytkownik', role: session.user.role }
+    const proposalIds = await recordArticleChange(prisma, before, article, actor)
+    if (proposalIds.length > 0 && proposalsEnabled()) after(() => generateProposals(prisma, proposalIds))
+  }
   return NextResponse.json(article)
 }
 

@@ -9,6 +9,7 @@ import { VisibilityBadge } from '@/components/wikipedia/VisibilityBadge'
 import { CATEGORY_LABELS, CATEGORY_COLORS } from '@/components/wikipedia/constants'
 import { ArticleActions } from '@/components/wikipedia/ArticleActions'
 import { AiAssistant } from '@/components/wikipedia/AiAssistant/AiPanel'
+import { ProcedureExtras } from '@/components/knowledge/ProcedureExtras'
 
 export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const session = await getServerSession(authOptions)
@@ -91,6 +92,10 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       {/* Content */}
       <div className="bg-white border border-gray-200 rounded-xl p-6 mb-6">
         <ArticleViewer content={article.content} />
+      </div>
+
+      <div className="mb-6">
+        <ProcedureExtras article={article} viewer={{ role }} />
       </div>
 
       {/* Author Note (manager only) */}

@@ -4,8 +4,11 @@ import { BookOpen } from 'lucide-react'
 import { authOptions } from '@/lib/auth'
 import { getArticles } from '@/lib/wikipedia/actions'
 import { ArticleList } from '@/components/wikipedia/ArticleList'
+import { KnowledgeTabs } from '@/components/knowledge/ui'
+import { CATEGORIES } from '@/lib/validations/wikipedia'
+import { prisma } from '@/lib/prisma'
 
-export default async function KnowledgePage() {
+export default async function KnowledgePage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect('/login')
   // Keep the generic Wiki sealed for installers independently of proxy rules.
@@ -15,7 +18,13 @@ export default async function KnowledgePage() {
   const role = session.user.role as 'ADMIN' | 'MANAGER' | 'EMPLOYEE'
   const isManager = role === 'ADMIN' || role === 'MANAGER'
 
-  const articles = await getArticles({}, role, session.user.id)
+  // A link such as /knowledge?category=customer-service opens the list on that category.
+  const { category } = await searchParams
+  const initialCategory = (CATEGORIES as readonly string[]).includes(category ?? '') ? (category as (typeof CATEGORIES)[number]) : undefined
+  const [articles, reviewCount] = await Promise.all([
+    getArticles(initialCategory ? { category: initialCategory } : {}, role, session.user.id),
+    isManager ? prisma.quizQuestion.count({ where: { status: 'review' } }) : 0,
+  ])
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
@@ -29,7 +38,9 @@ export default async function KnowledgePage() {
         </div>
       </div>
 
-      <ArticleList initialArticles={articles} isManager={isManager} />
+      <KnowledgeTabs active="articles" isManager={isManager} reviewCount={reviewCount} />
+
+      <ArticleList initialArticles={articles} isManager={isManager} initialCategory={initialCategory ?? 'all'} />
     </div>
   )
 }

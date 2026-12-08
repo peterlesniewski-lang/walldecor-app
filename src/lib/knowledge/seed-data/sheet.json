@@ -1,0 +1,607 @@
+{
+ "source": "Arkusz „Decyzje do onboardingu obsługi klienta”, zakładki „Typy spraw i szablony” i „Dostawcy”, odczyt 08.12.2026",
+ "caseTypes": [
+  {
+   "no": 1,
+   "title": "Fototapeta na wymiar: kadr do akceptacji",
+   "before": "Wzór i jego numer. Wymiary ściany: szerokość × wysokość. Zapas (zwykle 5 cm z każdej strony). Zdjęcie lub projekt ściany. Struktura materiału. Czy to pomieszczenie mokre (łazienka, prysznic).",
+   "steps": "1. Sprawdź wymiary z zamówienia (konfigurator sklepu albo mail klienta) i zapytaj, czy zawierają zapas.\n2. Wyślij producentowi (dział grafiki) wzór, wymiary z zapasem i projekt.\n3. Kadr od producenta prześlij klientowi w wątku „kadr tapety do akceptacji [Zamówienie numer …]” (WallCraft: 1–3 dni robocze, Wall Art: ok. 2 dni).\n4. Zapytaj, czy klient chce próbkę przed wydrukiem.\n5. Poprawki klienta zbierz w jednym mailu i cytuj je dosłownie.\n6. Po pisemnej akceptacji poproś producenta o proformę i sprawdź na niej wymiary docelowe i z zapasem (dwa razy była pomyłka w wysokości).\n7. Wpłata 100% od klienta, dopiero potem zlecenie druku. Potwierdź klientowi, że kadr idzie do druku.",
+   "template": "Temat: kadr tapety do akceptacji [Zamówienie numer …]\nDzień dobry,\nw załączniku przesyłam kadr tapety [wzór] dopasowany do ściany [szer.] × [wys.] cm. Wydruk będzie miał [szer. z zapasem] × [wys. z zapasem] cm.\nCzy podane wymiary zawierają zapas? Czy przed wydrukiem życzy Pan/Pani sobie próbkę?\nProszę o sprawdzenie układu wzoru i wymiarów. Jeśli wszystko się zgadza, proszę o odpowiedź „akceptuję kadr”. Uwagi proszę opisać w jednej wiadomości, przekażę je grafikowi.\nTapeta jest drukowana na wymiar, dlatego po akceptacji i wpłacie nie podlega zwrotowi.\nPozdrawiam,\n[imię i nazwisko]\n\nPo akceptacji: „Dziękuję, przekazuję zatem do druku. Termin realizacji: [liczba] dni roboczych.”",
+   "escalation": "Spór o kadr po akceptacji albo żądanie zwrotu tapety na wymiar."
+  },
+  {
+   "no": 2,
+   "title": "Próbka fototapety przed zamówieniem",
+   "before": "Wzór i struktura. Format próbki (A4, A5 albo fragment 1:1). Adres i telefon do wysyłki. Docelowe wymiary ściany.",
+   "steps": "1. Sprawdź koszt u producenta (One Wall Design: próbki bezpłatne, wysyłka 18 zł brutto do 3 próbek; WallCraft: 30×60 cm, 15 zł + dostawa, 3 dni robocze).\n2. Zamów z wysyłką prosto do klienta.\n3. Proformę producenta przekaż Piotrowi (typ 9).\n4. Zadzwoń do klienta 5–7 dni po dostawie próbki.",
+   "template": "Dzień dobry,\npróbkę tapety [wzór] w strukturze [struktura] zamówiłam(-em) dziś u producenta. Koszt: [kwota] zł ([próbka / sama wysyłka]).\nPaczka trafi prosto na adres [adres], zwykle w ciągu [liczba] dni roboczych. Odezwę się po dostawie, żeby dobrać wymiar i kadr.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 3,
+   "title": "Zmiana wzoru po złożeniu zamówienia",
+   "before": "Numer zamówienia u producenta. Nowy wzór. Czy poprzedni poszedł już do druku.",
+   "steps": "1. Zadzwoń do producenta i sprawdź, czy da się jeszcze zatrzymać druk.\n2. Potwierdź zmianę mailem z numerem zamówienia i nowym kadrem.\n3. Klient ponownie akceptuje wszystkie karty projektu.\n4. Dopłata albo zwrot różnicy: proforma lub korekta.",
+   "template": "Dzień dobry,\nproducent potwierdził, że zamówienie nie trafiło jeszcze do druku, więc zmiana na wzór [nowy wzór] jest możliwa.\nW załączniku nowy kadr, proszę o akceptację. Różnica w cenie: [dopłata / zwrot] [kwota] zł.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Towar jest już wydrukowany lub wysłany, a klient chce zmiany."
+  },
+  {
+   "no": 4,
+   "title": "Produkt wycofany lub niedostępny: zamienniki",
+   "before": "Co klient zamówił i ile zapłacił. Na jakim stylu i kolorze mu zależy. Liczba rolek.",
+   "steps": "1. Zadzwoń do klienta, potem wyślij 3–6 linków ze sklepu.\n2. Napisz, w którym salonie leżą wzorniki.\n3. Po wyborze: korekta faktury i nowa faktura w Subiekcie GT.\n4. Różnica do zwrotu: mail do Piotra (typ 8).\n5. Zamów nowy towar i podaj klientowi termin.",
+   "template": "Dzień dobry,\nw nawiązaniu do rozmowy przesyłam zamienniki niedostępnej tapety [wzór]:\n[linki]\nWzorniki można obejrzeć w salonie [adres]. Po wyborze skoryguję fakturę, a różnicę w cenie zwrócimy przelewem.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Klient nie chce zamiennika i żąda zwrotu całej kwoty."
+  },
+  {
+   "no": 5,
+   "title": "Pytanie o dostępność i termin",
+   "before": "Dokładny symbol i wymiar. Ilość. Czy to dokupienie do wcześniejszego zamówienia, czy nowe. Adres dostawy.",
+   "steps": "1. Sprawdź u dostawcy (B2B, mail lub telefon: zakładka Dostawcy).\n2. Przy dokupieniu zapytaj o partię produkcyjną.\n3. Odpisz klientowi tego samego dnia, nawet jeśli jeszcze czekasz na dostawcę.\n4. Po potwierdzeniu przekaż proformę Piotrowi; rezerwacja bywa krótka (Meister: 7 dni od proformy).",
+   "template": "Dzień dobry,\n[produkt] w ilości [ilość] jest dostępny u producenta. Dostawa ok. [data].\nAby zarezerwować towar, proszę o potwierdzenie zamówienia do [data].\n[Przy dokupieniu: towar będzie z innej partii produkcyjnej, odcień może się minimalnie różnić.]\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 6,
+   "title": "Oferta po wizycie w salonie",
+   "before": "Wybrane modele i ilości (sztukateria z zapasem ok. 10%). Dane do faktury. Adres dostawy. Telefon dla kuriera.",
+   "steps": "1. Tego samego lub następnego dnia wyślij linki do wybranych produktów z cenami.\n2. Po decyzji klienta wyślij zamówienie z Subiekta GT do sprawdzenia.\n3. Wpłata 100% za towar na konto, z numerem zamówienia w tytule; montaż rozliczamy po wykonaniu.\n4. Po wpłacie: zamówienie u dostawcy, faktura, link do śledzenia przesyłki.\n5. Gdy klient milczy: przypomnienie po 7 dniach.",
+   "template": "Dzień dobry,\nw nawiązaniu do spotkania przesyłam wybrane produkty:\n[nazwa, link, cena brutto, ilość]\nRazem: [kwota] zł brutto. Oferta jest ważna 30 dni.\nJeśli zestawienie się zgadza, proszę o dane do faktury, adres dostawy i numer telefonu dla kuriera, a przygotuję zamówienie. Czas realizacji od wpłaty: [liczba] dni roboczych.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Rabat powyżej 10% albo prośba o rabat przy zamówieniu poniżej 3000 zł."
+  },
+  {
+   "no": 7,
+   "title": "Zwrot albo wymiana towaru",
+   "before": "Co i ile wraca. Czy towar i opakowanie są nienaruszone. Co klient chce w zamian. Numer faktury.",
+   "steps": "1. Sprawdź, czy towar podlega zwrotowi (bez zwrotu: fototapety na wymiar, farby mieszane na kolor, tkaniny cięte z metra).\n2. Klient dostarcza towar do salonu.\n3. Po przyjęciu towaru wystaw fakturę korygującą.\n4. Klient potwierdza mailem odbiór korekty i podaje numer konta albo nowe zamówienie.\n5. Zwrot pieniędzy: mail do Piotra (typ 8).",
+   "template": "Dzień dobry,\n[produkt] można zwrócić, jeśli jest nienaruszony. Proszę o dostarczenie [ilość] szt. do salonu [adres].\nPo przyjęciu towaru wystawię fakturę korygującą na [kwota] zł. Proszę o informację, czy środki zwrócić na konto (wtedy poproszę o numer rachunku), czy zaliczyć na poczet nowego zamówienia.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Towar wyłączony ze zwrotu albo uszkodzony. Każda rekompensata."
+  },
+  {
+   "no": 8,
+   "title": "Zwrot pieniędzy klientowi (mail wewnętrzny)",
+   "before": "Kwota. Numer korekty albo powód nadpłaty. Imię i nazwisko odbiorcy. Numer konta. Numer zamówienia.",
+   "steps": "1. Najpierw korekta w Subiekcie GT.\n2. Jeden mail z kompletem danych (w próbie Piotr musiał dopytywać o numer korekty).\n3. Po odpowiedzi „zrobione” potwierdź klientowi, że zwrot wyszedł.",
+   "template": "Temat: Zwrot [kwota] zł, [nazwisko klienta], korekta [numer]\nKwota: [kwota] zł\nPodstawa: korekta nr [numer] / nadpłata do zamówienia nr [numer]\nOdbiorca: [imię i nazwisko]\nNumer konta: [numer]\nKlient wie, że zwrot dotrze do [data].",
+   "escalation": "Zawsze: przelewy robi Piotr."
+  },
+  {
+   "no": 9,
+   "title": "Proforma dostawcy do opłacenia (mail wewnętrzny)",
+   "before": "Dostawca. Klient. Kwota. Termin płatności lub rezerwacji. Czy klient już nam zapłacił.",
+   "steps": "1. Sprawdź proformę: dane, wzór, wymiary, ilość, ceny, stawkę VAT, adres dostawy.\n2. Przekaż Piotrowi z opisem w temacie zamiast samego „do opłacenia”: dostawca, kwota, termin, którego klienta dotyczy.\n3. Przelewy wychodzą na bieżąco: przelew za towar idzie tego samego albo następnego dnia (decyzja z 07.12). Jeśli rezerwacja albo termin płatności kończy się wcześniej, napisz to w pierwszym zdaniu maila.\n4. Po opłaceniu potwierdź termin u dostawcy i daj znać klientowi.",
+   "template": "Temat: Do opłacenia, [dostawca], [kwota] zł, klient [nazwisko], termin [data]\nKlient wpłacił: [tak, kwota / nie]\nProforma sprawdzona: wzór, wymiary, ilość, adres.",
+   "escalation": "Zawsze: płatności robi Piotr."
+  },
+  {
+   "no": 10,
+   "title": "Zamówienie u dostawcy mailem",
+   "before": "Marka, numer wzoru, liczba rolek lub m². Adres dostawy: salon czy klient. Nazwisko klienta do tematu maila.",
+   "steps": "1. Zamawiaj dopiero po wpłacie klienta.\n2. Mail do dostawcy: marka, numer wzoru, ilość.\n3. Poczekaj na potwierdzenie i termin.\n4. Wpisz termin do zamówienia w Subiekcie GT i podaj go klientowi.",
+   "template": "Dzień dobry,\ndziękuję za wpłatę. Zamówienie na [produkt, ilość] złożyłam(-em) dziś u producenta. Przewidywana dostawa: [data].\nDam znać, gdy towar będzie do odbioru w salonie [albo: wyślę numer przesyłki].\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 11,
+   "title": "Realizacja niestandardowa (tapicer, panele, dekoracje na zamówienie)",
+   "before": "Projekt lub rysunek z wymiarami. Materiał. Termin, na który liczy klient.",
+   "steps": "1. Zapytaj wykonawcę o wykonalność, cenę i ilość materiału (w próbie robocizna była podana netto, a materiały brutto).\n2. Ofertę dla klienta podaj w całości brutto.\n3. Wpłata 100% (towar na indywidualne zamówienie).\n4. Podaj realny termin: w próbie 2–3 miesiące od decyzji klienta.",
+   "template": "Dzień dobry,\nwykonawca potwierdził realizację według projektu. Koszt: wykonanie [kwota] zł brutto oraz materiał [kwota] zł brutto. Termin: ok. [miesiąc].\nTo realizacja na indywidualne zamówienie, dlatego wymaga wpłaty 100% i nie podlega zwrotowi. Czy przygotować zamówienie?\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Do Twojej decyzji: czy wyceny niestandardowe zatwierdzasz przed wysłaniem do klienta."
+  },
+  {
+   "no": 12,
+   "title": "Architekt: wycena do projektu albo pytanie o prowizję",
+   "before": "Link do produktu. Powierzchnia ścian w m². Nazwisko klienta końcowego. Na kogo ma być proforma: klient końcowy czy biuro.",
+   "steps": "1. Wycenę z zapasem przygotuj tak jak dla klienta; to ceny dla klienta, osobnej ceny dla architekta nie ma.\n2. Jeśli biuro o to prosi, przygotuj dwie wersje: dla klienta i dla biura. Rabat biura to 10% zamiast prowizji, nigdy jedno i drugie (decyzja z 07.12).\n3. Proformę wystaw na dane, które poda architekt (zwykle klient końcowy).\n4. Nazwisko architekta wpisz w uwagach zamówienia w Subiekcie GT.\n5. Nowe biuro pyta o współpracę: wyślij firmowy mail „Warunki współpracy” z aktualnym programem partnerskim.\n6. Pytania o prowizję i rozliczenia obsługujesz samodzielnie (decyzja z 07.12): typ 28.",
+   "template": "Dzień dobry,\nw załączniku wycena [produkt] dla powierzchni [liczba] m² z zapasem ([liczba] rolek). Oferta jest ważna 30 dni.\nPrzesyłam też warunki współpracy z biurami projektowymi; chętnie odpowiem na pytania o rozliczenia.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Stawka prowizji inna niż w programie. Rabat biura ponad zasady. Każdy spór o prowizję."
+  },
+  {
+   "no": 13,
+   "title": "Status zamówienia i termin dostawy",
+   "before": "Numer zamówienia albo nazwisko i e-mail klienta. Cały wątek: co już obiecano i kto to obiecał.",
+   "steps": "1. Przeczytaj cały wątek, zanim odpiszesz. Wątek prowadzi do końca osoba, która odpisała pierwsza (decyzja z 07.12); jeśli to nie Ty, przekaż jej sprawę zamiast odpisywać równolegle.\n2. Sprawdź status w IdoSell albo w Subiekcie GT, a termin u dostawcy.\n3. Odpisz z konkretną datą albo przedziałem; jeśli jej nie znasz, podaj datę następnej informacji.\n4. O opóźnieniu napisz pierwszy, zanim klient zapyta.\n5. Jeśli jest zamiennik dostępny od ręki, zaproponuj go.\n6. Ustaw przypomnienie na dzień obiecanej informacji.\nUwaga: powiadomienie sklepu „Jesteśmy w trakcie kompletowania Twojego zamówienia” klienci czytają jako opóźnienie.",
+   "template": "Dzień dobry,\nzamówienie nr [numer] ma status: [status]. [Towar zamówiliśmy u producenta, dostawa do nas ok. [data], wysyłka do Pana/Pani następnego dnia roboczego.]\n[Przy opóźnieniu: producent przesunął termin na [data]. Przepraszam za zmianę. Jeśli ten termin jest zbyt odległy, mogę zaproponować [zamiennik dostępny od ręki].]\nNumer przesyłki wyślę zaraz po nadaniu.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Zmiana statusu, anulowanie lub zwrot w IdoSell: przez 30–40 dni wdrożenia poproś o to doradcę, potem robisz to samodzielnie (decyzja z 07.12)."
+  },
+  {
+   "no": 14,
+   "title": "Prośba o rabat albo „w internecie jest taniej”",
+   "before": "Wartość zamówienia. Link do tańszej oferty. Czy porównanie dotyczy tego samego produktu, ilości i dostawy.",
+   "steps": "1. Pierwsza oferta bez rabatu.\n2. Poniżej 3000 zł: bez rabatu. Od 3000 zł: do 10% samodzielnie. Powyżej 10%: na Puławskiej najpierw kierownik salonu, potem Piotr; na Jagiellońskiej od razu Piotr.\n3. Rabat wiąż z terminem płatności („jeśli zamówienie zostanie opłacone do…”).\n4. Odpowiedz na każde pytanie o cenę, także odmownie (w mailach pytania o rabat, promocję i wyrównanie ceny bywały pomijane).\n5. „W internecie taniej” (decyzja z 07.12): wyrównujemy tylko przy zamówieniu powyżej 3000 zł i po sprawdzeniu, że to ten sam produkt, ilość i dostawa. Różnica do 10%: wyrównujesz samodzielnie. 10–20%: decyduje Piotr po sprawdzeniu opłacalności. Powyżej 20%: nie wyrównujemy.\n6. Promocje (np. Black Week): tylko te, które ogłosił Piotr.",
+   "template": "Rabat:\nDzień dobry,\nprzy zamówieniu na [kwota] zł możemy udzielić rabatu [liczba]% (cena [kwota] zł brutto), jeśli zamówienie zostanie opłacone do [data]. Oferta jest ważna 30 dni.\nPozdrawiam,\n[imię i nazwisko]\n\nOdmowa:\nDzień dobry,\ndziękuję za pytanie. Przy tym zamówieniu nie mamy możliwości obniżenia ceny. W cenie jest wyliczenie ilości, sprawdzenie partii i obsługa ewentualnej reklamacji u producenta.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Rabat powyżej 10% albo poniżej progu 3000 zł (zasada potwierdzona 07.12 dla obu salonów). Wyrównanie ceny przy różnicy 10–20%."
+  },
+  {
+   "no": 15,
+   "title": "Reklamacja towaru (wada produktu)",
+   "before": "Numer zamówienia lub faktury. Zdjęcia: wada z bliska, cały produkt, karton z każdej strony, etykieta z numerem partii. Ilu sztuk lub rolek dotyczy. Przy tapecie już położonej: data montażu, grunt, klej, ile brytów położono i ile rolek zostało.",
+   "steps": "1. Reklamacje obu salonów prowadzimy ze skrzynki info@ (decyzja z 07.12). Zgłoszenie, które przyszło na pulawska@, przenieś tam i daj znać klientowi.\n2. Odpisz tego samego dnia i od razu poproś o komplet danych.\n3. Klient dostaje tylko to, co producent potwierdził: liczbę sztuk, termin, cenę. Nie obiecuj wymiany przed decyzją producenta.\n4. Poproś klienta, żeby nie montował reszty i nie zamawiał towaru na nowo na własną rękę.\n5. Zgłoś kanałem dostawcy (zakładka Dostawcy, kolumna G): formularz B2B, portal albo mail.\n6. Prowadź sprawę w jednym wątku, z numerem zgłoszenia. Pytania dostawcy zadane w portalu sprawdzaj w portalu.\n7. Sprawdź, czy mail ze zdjęciami doszedł (duże załączniki wysyłaj linkiem).\n8. Informuj klienta co kilka dni, nawet jeśli nadal czekasz na producenta. Każda obietnica ma datę i przypomnienie.\n9. Gdy klient ma wstrzymany remont, zapytaj Piotra o natychmiastowe domówienie towaru.\n10. Wpisz sprawę do zakładki „Reklamacje” w dniu zgłoszenia i aktualizuj ją po każdym kroku; otwarte sprawy przeglądamy raz w tygodniu.\n11. Cele (decyzja z 07.12): sztukateria 7–10 dni; tapety: pierwsza odpowiedź producenta w 5 dni, zamknięcie do 4 tygodni. Po 5 dniach bez rozwiązania albo bez odpowiedzi producenta: Piotr.\n12. Rekompensata (rabat, zwrot części kwoty): przedstaw, co dał dostawca; decyduje kierownik salonu albo Piotr.",
+   "template": "Dzień dobry,\nprzykro mi z powodu tej sytuacji. Przyjęłam(-em) zgłoszenie do zamówienia nr [numer].\nAby przekazać je producentowi, proszę o zdjęcia wady z bliska, całego produktu, kartonu z każdej strony i etykiety z numerem partii oraz o informację, ilu sztuk dotyczy wada. [Tapeta już położona: proszę też o datę montażu, nazwę gruntu i kleju oraz liczbę położonych brytów.]\nProszę nie montować pozostałej części towaru. Decyzję podejmuje producent; wrócę z informacją najpóźniej [data].\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Reklamacja montażu. Żądanie zwrotu pieniędzy. Każda rekompensata (Puławska: najpierw kierownik, Jagiellońska: od razu Piotr). Odmowa producenta. Brak rozwiązania po 5 dniach."
+  },
+  {
+   "no": 16,
+   "title": "Pytanie o montaż",
+   "before": "Rodzaj tapety lub sztukaterii. Powierzchnia w m² albo wymiary ścian. Drzwi ukryte i skrzydła drzwi do oklejenia, zabudowy, skosy. Adres. Osoba prywatna czy firma (VAT 8% albo 23%). Czy towar jest kupiony w WallDecor.",
+   "steps": "1. Montaż umawiamy tylko dla towaru kupionego w WallDecor (decyzja z 07.12, bez wyjątków); nie przekazujemy klientowi danych wykonawców.\n2. Stawkę weź z kalkulatora na stronie („Tapetowanie Warszawa”): standardowe 70–80 zł netto/m², szerokie 80, specjalistyczne 90, obiektowe 95; naturalne i fototapety WET wyceniamy indywidualnie.\n3. Dodatki z cennika: gruntowanie 12 zł/m² (minimum 200 zł netto), usunięcie starej tapety 35 zł/m², drzwi na płasko 250 zł i z wywinięciem 450 zł za sztukę, pomiar 150–250 zł zależnie od liczby ścian. Dojazd (decyzja z 07.12): w Warszawie w cenie, poza Warszawą kilometrówka 2 zł netto za km; pusty podjazd kosztuje 250 zł netto.\n4. Minimum zlecenia: 500 zł netto (decyzja z 07.12). Na stronie jest jeszcze 450 zł, do poprawienia.\n5. Przygotuj dwie wyceny: sam materiał oraz materiał z montażem. Wycenę przed pomiarem nazwij wstępną. Klientowi prywatnemu podaj kwoty brutto i oznacz każdą kwotę. VAT (decyzja z 07.12): usługa z materiałem trwale związanym z lokalem dla osoby prywatnej 8%, dla firmy 23%.\n6. Zapytaj wprost o drzwi, zabudowy i skosy; poproś o zdjęcie ściany i telefon dla wykonawcy.\n7. Dołącz PDF „Przygotowanie ścian”. Prace dodatkowe wyceń przed montażem, nie dopiero na fakturze.\n8. Materiał: wpłata 100% przed zamówieniem. Montaż rozliczamy po wykonaniu; przy projektach powyżej 10 000 zł netto zaliczka 50% (decyzja z 07.12).\n9. Termin podaj po rozmowie z wykonawcą i wpłacie za materiał; kolejka to 3–7 tygodni, powiedz o niej już przy wycenie. Przy umawianiu terminu uprzedź o opłacie 250 zł za odwołanie na mniej niż 24 godziny przed montażem (decyzja z 07.12).\n10. Tydzień przed montażem sprawdź, czy towar dotarł; o przesunięciu napisz od razu.\n11. Ustalenia telefoniczne potwierdź mailem. Fakturę końcową wystaw po zakończeniu prac. Brak płatności 7 dni po terminie: typ 24.\n12. Rezygnacja z montażu po opłaceniu materiału: anuluj usługę, towar do odbioru albo wysyłka, faktura końcowa.",
+   "template": "Dzień dobry,\nmontaż tapety [rodzaj] kosztuje [stawka] zł brutto za m² ([stawka] zł netto); w cenie są kleje, materiały montażowe i zabezpieczenie podłogi. Minimalna wartość zlecenia to 500 zł netto. Orientacyjny koszt można też policzyć w kalkulatorze na naszej stronie (Tapetowanie Warszawa). W załączniku przesyłam dwie wyceny: sam materiał oraz materiał z montażem.\nZa montaż rozliczamy się po wykonanej pracy; materiał wymaga wpłaty przed zamówieniem. [Projekt powyżej 10 000 zł netto: prosimy o zaliczkę 50%.] Na usługę udzielamy 24 miesięcy gwarancji.\nProszę o informację, czy na ścianach są drzwi do oklejenia, zabudowy albo skosy, oraz o adres, zdjęcie ściany i preferowany termin. W załączniku także instrukcja „Przygotowanie ścian”.\n[Przy potwierdzeniu terminu: montaż można odwołać albo przełożyć najpóźniej 24 godziny przed terminem; późniejsze odwołanie kosztuje 250 zł.]\n[Dla towaru spoza WallDecor: niestety nie montujemy produktów kupionych poza naszym salonem.]\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Reklamacja montażu albo spór o zakres prac. Wycena indywidualna (tapety naturalne, WET, nietypowe powierzchnie). Prośba o przepisanie faktury z VAT 8% na firmę (nie da się)."
+  },
+  {
+   "no": 17,
+   "title": "Zapytanie z formularza lub reklamy",
+   "before": "Dane są w formularzu: sprawdź, czego dotyczy zapytanie i z którego salonu klient chce skorzystać.",
+   "steps": "1. Telefon w ciągu 1 godziny (po godzinach: do 1 godziny po otwarciu salonu).\n2. Po rozmowie mail z podsumowaniem i terminem bezpłatnej konsultacji.\n3. Kontakt po 7 dniach, jeśli klient był w salonie i nie kupił.",
+   "template": "Dzień dobry,\ndziękuję za rozmowę. Potwierdzam bezpłatną konsultację w salonie [adres] w dniu [data] o godz. [godzina]. Spotkanie trwa ok. 30–60 minut.\nProszę zabrać wymiary ścian i zdjęcia wnętrza, dobierzemy wzory i wyliczymy ilości na miejscu.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 18,
+   "title": "Zapytanie o wycenę mailem",
+   "before": "Produkt, symbol lub link. Wymiary ścian albo ilość. Czy z montażem. Osoba prywatna czy firma (NIP). Adres wysyłki i telefon dla kuriera. Termin, na który liczy klient.",
+   "steps": "1. Odpisz tego samego dnia roboczego; na maile z wieczora i weekendu następnego dnia rano. Kto odpisał pierwszy, prowadzi wątek do końca; przy pierwszej odpowiedzi popraw temat na rodzaj sprawy i numer zamówienia (decyzja z 07.12).\n2. Wylicz ilość z zapasem według zasad (decyzje 6–7).\n3. Ofertę (ZK z Subiekta GT w PDF) wyślij z krótkim opisem: co zawiera, termin realizacji, ważność 30 dni. Termin realizacji weź z zakładki Dostawcy (kolumna E), nie z pamięci.\n4. Klientowi prywatnemu podawaj kwoty brutto i oznacz każdą kwotę; firmie i biuru projektowemu zaznacz, czy kwota jest netto, czy brutto (klient, który dostał ceny netto bez oznaczenia, odłożył zamówienie).\n5. Odpowiedz na każde pytanie z maila klienta, także o rabat, promocje i termin.\n6. Lista kontrolna przed wysłaniem proformy: dane, ilości, ceny, stawka VAT, wymiary (w obu skrzynkach były błędy w ZK i proformach).\n7. Poprawioną wycenę wyślij z dopiskiem „wersja 2” i datą, bo numer ZK się nie zmienia.\n8. Towar zamawiamy po wpłacie 100% (decyzja z 07.12); montaż i szycie rozliczamy po wykonaniu.\n9. Brak odpowiedzi po 7 dniach: typ 25.",
+   "template": "Dzień dobry,\ndziękuję za zapytanie. W załączniku przesyłam ofertę na [produkt, ilość]. Czas realizacji: [liczba] dni roboczych od wpłaty. Oferta jest ważna 30 dni.\nW celu złożenia zamówienia bardzo proszę o podanie numeru NIP lub danych do proformy na osobę fizyczną. Proszę także o podanie adresu do wysyłki i numeru telefonu dla kuriera.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Rabat poza zasadami (typ 14). Wycena dla biura projektowego (typ 12). Wycena niestandardowa (typ 11)."
+  },
+  {
+   "no": 19,
+   "title": "Podsumowanie spotkania: tapety",
+   "before": "Wzory wybrane do każdego pomieszczenia. Wymiary ścian (jeśli klient ich nie podał, poproś). Czy fototapeta wymaga zmiany kadru, skali lub koloru.",
+   "steps": "1. Wyślij tego samego albo następnego dnia.\n2. Układ: pomieszczenie po pomieszczeniu, przy każdym wzorze link do sklepu.\n3. Przy fototapecie dopisz, co można zmienić (kadr, skala, kolor).\n4. Poproś o wymiary ścian, żeby przygotować wycenę.\n5. Przeczytaj mail przed wysłaniem: w używanych dziś szablonach są literówki.\n6. Brak odpowiedzi po 7 dniach: typ 25.",
+   "template": "Temat: Podsumowanie spotkania - tapety WallDecor\nDzień dobry,\ndziękuję za wizytę w naszym salonie. Poniżej tapety wybrane podczas spotkania:\n[Pomieszczenie 1]: [wzór, link]\n[Pomieszczenie 2]: [wzór, link]\n[Fototapeta: wzór dopasujemy do wymiaru ściany, można zmienić kadr lub skalę.]\nAby przygotować wycenę, proszę o wymiary ścian (szerokość × wysokość).\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 20,
+   "title": "Podsumowanie spotkania: sztukateria",
+   "before": "Modele według rodzaju elementu (listwy przysufitowe, ścienne, przypodłogowe, rozety). Wymiary pomieszczeń albo rzut. Czy klient chce montaż.",
+   "steps": "1. Wyślij listę modeli według rodzaju elementu, z linkami.\n2. Poproś o wymiary albo rzut, żeby policzyć ilości (zapas 10%).\n3. Ofertę przygotuj w dwóch wariantach, w osobnych PDF: same materiały oraz materiały z montażem.\n4. Przypomnienie po 7 dniach (w mailach bywało po 6 tygodniach, a po ofercie po 6 i 9 dniach).\n5. Po decyzji klienta: typ 18 albo 16.",
+   "template": "Temat: Podsumowanie spotkania w salonie WallDecor - sztukateria\nDzień dobry,\ndziękuję za wizytę w naszym salonie. Poniżej modele wybrane podczas spotkania:\nListwy przysufitowe: [model, link]\nListwy ścienne: [model, link]\nListwy przypodłogowe: [model, link]\nAby policzyć ilości, proszę o wymiary pomieszczeń albo rzut mieszkania. Przygotuję dwie oferty: same materiały oraz materiały z montażem.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 21,
+   "title": "Uszkodzenie w transporcie albo brak w dostawie",
+   "before": "Data dostawy. Zdjęcia towaru i kartonu z każdej strony, z etykietą przewoźnika. Numer faktury, symbol, liczba sztuk uszkodzonych lub brakujących. Czy klient spisał protokół z kurierem.",
+   "steps": "1. Uszkodzony karton: protokół szkody DPD online w ciągu 24 godzin od dostawy, także gdy paczka poszła prosto do klienta (pomóż klientowi go wypełnić).\n2. Zgłoś sprawę kanałem dostawcy (zakładka Dostawcy, kolumna G) z kompletem danych.\n3. Przy braku: przyjmij zgłoszenie i od razu przekaż je dostawcy; nie zaczynaj od prośby o ponowne przeliczenie.\n4. Klientowi podawaj tylko to, co dostawca potwierdził (liczba sztuk, termin).\n5. Uprzedź klienta o odbiorze uszkodzonego towaru przez kuriera (Mardom: listwy spakowane w karton, ktoś musi być na miejscu).\n6. Zapisz obietnicę i ustaw przypomnienie (obiecana listwa czekała 10 dni, bo nikt jej nie pilnował).\n7. Gdy producent wysyła towar prosto do klienta w kilku paczkach, wyślij klientowi wszystkie numery przesyłek i poproś o przeliczenie kartonów przy odbiorze.\n8. Paczka zostawiona bez odbiorcy albo zaginiona: sprawę u przewoźnika i nadawcy prowadzi salon (decyzja z 07.12). Nie odsyłaj klienta do formularza przewoźnika; poproś go tylko o zdjęcia i opis sytuacji.",
+   "template": "Dzień dobry,\nprzykro mi z powodu uszkodzonej przesyłki. Aby producent wysłał nowy towar, proszę jeszcze dziś o zdjęcia uszkodzonych elementów i kartonu z każdej strony (z etykietą kuriera) oraz o liczbę uszkodzonych [brakujących] sztuk.\nPonieważ karton jest uszkodzony, potrzebny jest też protokół szkody DPD; można go spisać online w ciągu 24 godzin od dostawy. Chętnie pomogę go wypełnić.\nProszę zachować uszkodzony towar i karton do odbioru przez kuriera. Termin nowej dostawy podam po potwierdzeniu producenta, najpóźniej [data].\nPozdrawiam,\n[imię i nazwisko]\n\nPaczka zaginiona albo zostawiona bez odbioru:\nDzień dobry,\nprzykro mi z powodu tej sytuacji. Sprawę wyjaśnimy z przewoźnikiem i nadawcą po naszej stronie. Proszę tylko o zdjęcie miejsca, w którym zostawiono paczki [informację, których paczek brakuje], oraz o datę, kiedy to Pan/Pani zauważył(a). Wrócę z informacją najpóźniej [data].\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Dostawca odmawia. Klient żąda zwrotu pieniędzy albo rekompensaty. Sprawa trwa ponad 5 dni."
+  },
+  {
+   "no": 22,
+   "title": "Próbka tapety z katalogu, farby albo sztukaterii",
+   "before": "Produkt i symbol. Adres albo paczkomat. Czy wzornik jest w salonie.",
+   "steps": "1. Sprawdź w zakładce Dostawcy (kolumna F), czy dostawca daje próbki i w jakim czasie (Casadeco: ok. 7 dni; Wall Art: wydruk ok. tygodnia).\n2. Benjamin Moore: próbka koloru jest płatna (69 zł), na proformę, wysyłka także do paczkomatu.\n3. Sztukateria: próbkę wysyłamy do klienta.\n4. Novacolor: wzorniki kolorów są tylko w salonie, zaproś klienta.\n5. Jeśli wzornika nie ma w salonie, napisz to wprost i zaproponuj próbkę od producenta.\n6. Telefon albo mail 5–7 dni po dostawie próbki.",
+   "template": "Dzień dobry,\npróbkę [produkt] zamówiłam(-em) dziś u producenta, dotrze do [nas / Pana/Pani] w ciągu ok. [liczba] dni. [Próbka koloru Benjamin Moore kosztuje 69 zł; w załączniku proforma, wysyłka możliwa do paczkomatu.]\n[Wzorniki Novacolor można obejrzeć w salonie [adres], zapraszam w godz. 11–19.]\nOdezwę się po dostawie.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 23,
+   "title": "Porada techniczna (podłoże, klej, kolejność prac)",
+   "before": "Produkt. Podłoże (tynk, płyta g-k, stara farba). Pomieszczenie suche czy mokre. Etap remontu.",
+   "steps": "1. Wyślij instrukcję producenta albo PDF „Przygotowanie ścian”.\n2. Grunt pod tapetę: w mailach doradcy polecają np. Ceresit CT 17 (sprawdź z instrukcją producenta tapety).\n3. Kolejność prac: sztukateria, malowanie, tapeta.\n4. Strefa mokra: sprawdź, czy producent dopuszcza ten wzór do łazienki lub pod prysznic.\n5. Nie zgaduj: zapytaj montażystę albo producenta i przekaż odpowiedź z informacją, od kogo pochodzi.",
+   "template": "Dzień dobry,\nw załączniku przesyłam instrukcję przygotowania ścian. Najważniejsze: [podłoże gładkie, suche, zagruntowane; grunt: …].\nKolejność prac: najpierw sztukateria, potem malowanie, na końcu tapeta.\n[Pana/Pani pytanie o … przekazałam(-em) montażyście / producentowi, odpowiedź prześlę do [data].]\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Pytanie dotyczy wady po montażu: to reklamacja (typ 15)."
+  },
+  {
+   "no": 24,
+   "title": "Przypomnienie o płatności",
+   "before": "Numer faktury lub proformy, kwota, termin. Czy wpłata nie przyszła innym kanałem (karta w salonie, przelew z innego konta).",
+   "steps": "1. Zanim napiszesz, potwierdź u Piotra, że wpłaty nie ma (jedna płatność kartą czekała ok. 10 miesięcy na przypisanie do faktury).\n2. Pierwsze przypomnienie 7 dni po terminie.\n3. Przy montażu: faktura końcowa dopiero po zakończeniu prac i protokole odbioru (raz wyszła wcześniej).\n4. Brak reakcji po drugim przypomnieniu: Piotr.",
+   "template": "Dzień dobry,\nprzypominam o płatności za [proformę / fakturę] nr [numer] na kwotę [kwota] zł; termin minął [data]. Jeśli przelew został już wysłany, proszę o krótką informację, a sprawdzimy księgowanie.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Klient kwestionuje kwotę. Brak płatności po drugim przypomnieniu."
+  },
+  {
+   "no": 25,
+   "title": "Oferta bez odpowiedzi: przypomnienie",
+   "before": "Data oferty. Co było w ofercie. Czy klient o coś pytał i nie dostał odpowiedzi.",
+   "steps": "1. Przy wysyłce oferty ustaw przypomnienie na 7 dni.\n2. Jedno krótkie przypomnienie mailem albo telefonem.\n3. Jeśli oferta traci ważność (30 dni), napisz to.\n4. Wynik zapisz (docelowo w CRM).",
+   "template": "Dzień dobry,\nczy udało się Panu/Pani zapoznać z ofertą z [data]? Chętnie odpowiem na pytania albo zmienię zestawienie. Oferta jest ważna do [data].\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  },
+  {
+   "no": 26,
+   "title": "Dekoracje okienne: tkaniny, szycie, karnisze",
+   "before": "Wymiary okien i wysokość pomieszczenia. Tkanina (marka, symbol). Rodzaj szycia. Karnisz lub szyna (prosta czy gięta). Czy z montażem. Termin, na który liczy klient.",
+   "steps": "1. Wyceń osobno: tkaniny, szycie, karnisze lub szyny, montaż.\n2. W mailu podawaj kwoty brutto i wyraźnie to zaznacz.\n3. VAT (decyzja z 07.12): stawka 8% dotyczy tylko materiałów trwale związanych z lokalem. Tkaniny i szycie mają zawsze 23%, także dla klienta prywatnego. Karnisze i szyny z montażem: 8% dla osoby prywatnej, 23% dla firmy. Dlatego wystawiasz dwa dokumenty.\n4. Wpłata za materiał przed zamówieniem tkaniny; usługa rozliczana po wykonaniu.\n5. Tkaninę wyślij do szwalni ze specyfikacją mailem, a termin potwierdź telefonicznie (na maile pracownia nie odpowiadała).\n6. Podaj klientowi realny termin: ok. miesiąca od wpłaty; szyna gięta do tygodnia od podania wymiarów.\n7. Po montażu: faktura końcowa z podziękowaniem.",
+   "template": "Dzień dobry,\nw załączniku przesyłam wycenę: tkaniny i szycie [kwota] zł brutto, karnisze z montażem [kwota] zł brutto. Czas realizacji: ok. [liczba] tygodni od wpłaty za materiał; montaż rozliczamy po wykonaniu. Oferta jest ważna 30 dni.\nPozdrawiam,\n[imię i nazwisko]\n\nPo montażu: „W związku z zakończonym montażem w załączniku faktura końcowa. Dziękujemy, że powierzyli nam Państwo dekorację swoich okien.”",
+   "escalation": "Rabat na tkaniny (w mailach ok. 15%, poza zasadą). Reklamacja szycia lub montażu."
+  },
+  {
+   "no": 27,
+   "title": "Tynk dekoracyjny i mikrocement z wykonaniem",
+   "before": "Powierzchnia ścian w m². Podłoże i rodzaj pomieszczenia. Efekt i kolor. Sam materiał czy z wykonaniem. Termin.",
+   "steps": "1. Wycena jest wstępna, potwierdzana po obejrzeniu ścian przez wykonawcę.\n2. Próbka efektu: 250 zł brutto, przy zaliczce w cenie.\n3. W usłudze nie odlicza się powierzchni okien i drzwi: napisz to w wycenie.\n4. Podaj od razu najbliższy wolny termin wykonawcy (jesienią 2026 były to terminy styczniowe; jeden klient zrezygnował z usługi przez odległy termin).\n5. VAT 8% przy usłudze dla osoby prywatnej, 23% po zmianie danych na firmę.\n6. Pytania techniczne (grubość warstwy, przygotowanie podłoża) przekaż wykonawcy albo producentowi; nie zostawiaj ich bez odpowiedzi.",
+   "template": "Dzień dobry,\nprzesyłam wstępną wycenę [produkt] z wykonaniem na [liczba] m²; potwierdzimy ją po obejrzeniu ścian przez wykonawcę. W usłudze nie odliczamy powierzchni okien i drzwi. Próbka wybranego efektu kosztuje 250 zł brutto; przy zamówieniu wliczamy ją w cenę.\nNajbliższy wolny termin wykonania: [data]. Realizacja trwa do [liczba] tygodni.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Ocena materiału po zdjęciach (np. czy tynk nadaje się jeszcze do użycia). Reklamacja wykonania."
+  },
+  {
+   "no": 28,
+   "title": "Architekt: zamówienie jego klienta i prowizja",
+   "before": "Nazwisko klienta końcowego i architekta. Kto płaci i na kogo faktura (zwykle klient). Adres dostawy. Czy towar ma czekać na sygnał architekta.",
+   "steps": "1. Wycena to ceny dla klienta; osobnej ceny dla architekta nie ma.\n2. Architekt zamawia w imieniu klienta, płaci klient, faktura na klienta.\n3. Nazwisko architekta wpisz w uwagach zamówienia w Subiekcie GT.\n4. Architekt przysyła listę klientów: potwierdź ją i oznacz ich zamówienia.\n5. Opłacony towar wstrzymaj na prośbę architekta; poproś o sygnał 3 dni przed wysyłką.\n6. Rabat dla klienta, który zmniejsza prowizję architekta: tylko po pisemnym potwierdzeniu architekta (spór o 5% zamiast 10% wziął się z ustalenia w rozmowie).\n7. Prowizje rozliczasz samodzielnie (decyzja z 07.12): na koniec miesiąca wysyłasz architektowi tabelę (zamówienie, faktura, netto, zapłacone, prowizja). Prowizja liczona jest od netto, po zwrotach, po opłaceniu i dostarczeniu towaru.\n8. Architekt wystawia fakturę, przelew robi Piotr: przekaż mu ją z kwotą i terminem i sprawdź po tygodniu, czy wyszła.",
+   "template": "Dzień dobry,\nw załączniku wycena dla [klient / projekt]; to ceny dla klienta. Po wpłacie zamówimy towar, czas realizacji: [liczba] dni. Jeśli dostawa ma poczekać na etap prac, proszę o sygnał 3 dni przed wysyłką.\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Prowizja inna niż 10%. Spór o prowizję. Wypłata opóźniona ponad 7 dni."
+  },
+  {
+   "no": 29,
+   "title": "Wypożyczenie wzorników za kaucją",
+   "before": "Które wzorniki i na jak długo. Kaucja: 400 zł. Forma wpłaty. Numer konta do zwrotu.",
+   "steps": "1. Zapisz, które wzorniki wyszły i kiedy mają wrócić.\n2. Kaucję 400 zł potwierdź dokumentem.\n3. Po zwrocie wzorników: korekta i zwrot całej kaucji w ciągu 3 dni roboczych (decyzja z 07.12). Przelew zleca Piotr: wyślij mu dane tego samego dnia (typ 8) i podaj klientowi jedną datę.\n4. Z kaucji niczego nie potrącamy. Inne należności rozliczamy osobną fakturą.",
+   "template": "Przy wypożyczeniu:\nDzień dobry,\npotwierdzam wypożyczenie wzorników [nazwy] do [data]. Kaucja wynosi 400 zł; zwracamy ją w całości w ciągu 3 dni roboczych od oddania wzorników.\nPozdrawiam,\n[imię i nazwisko]\n\nPo zwrocie:\nDzień dobry,\ndziękuję za zwrot wzorników. W załączniku korekta; kaucję 400 zł zwrócimy w całości przelewem na rachunek [numer] najpóźniej [data].\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Wzorniki uszkodzone albo niezwrócone. Klient kwestionuje rozliczenie."
+  },
+  {
+   "no": 30,
+   "title": "Zmiana wzoru lub kolorystyki muralu u producenta",
+   "before": "Wzór i jego numer. Co dokładnie klient chce zmienić (kolor, usunięcie elementu). Wymiary ściany.",
+   "steps": "1. Najpierw zapytaj producenta mailem; ceny nie podawaj klientowi przed jego odpowiedzią (w mailach padło 400 zł netto, a producent wycenił 739,84 zł).\n2. Zmiana to płatna usługa graficzna (XI 2026: 739,84 zł Sandberg, 369,92 zł Rebel Walls).\n3. Zamówienie składasz na stronie producenta z wymaganym dopiskiem i numerem zgłoszenia; potem przychodzi link do płatności za projekt.\n4. Projekt idzie do akceptacji klienta; produkcja rusza po akceptacji i płatności.\n5. W okresach promocji producent odpowiada wolniej: uprzedź klienta.",
+   "template": "Dzień dobry,\nproducent potwierdził, że zmiana [opis] jest możliwa. To usługa graficzna płatna dodatkowo [kwota] zł. Po jej opłaceniu otrzyma Pan/Pani projekt do akceptacji; druk rusza po akceptacji. Czy zamówić projekt?\nPozdrawiam,\n[imię i nazwisko]",
+   "escalation": "Nie trzeba."
+  }
+ ],
+ "suppliers": [
+  {
+   "name": "Orac Decor",
+   "category": "Sztukateria",
+   "availability": "Większość modeli z magazynu producenta; elementy na zamówienie (np. narożniki) do 2 tygodni. Dostępność sprawdź ponownie w dniu zamówienia, nie tylko przy wycenie. (pulawska@, IX–XII 2026)",
+   "ordering": "Wysyłka DPD z magazynu producenta prosto do klienta, w cenie zakupu. Orac nie przyjmuje uwag typu „telefon przed dostawą”: klient dostaje SMS w dniu doręczenia. (pulawska@, IX–XII 2026)",
+   "leadTime": "2–3 dni robocze, bywa następnego dnia; zamówienie do 12:00; kurier DPD (z maili, IX–XII 2026)",
+   "samples": "",
+   "complaint": "Mail do polskiego biura Orac. Uszkodzenie w transporcie: protokół szkody DPD online w ciągu 24 godzin od dostawy (także przy dostawie prosto do klienta), zdjęcia towaru i opakowania, numer faktury, liczba sztuk. Braki: numer faktury, symbol, ilość, zdjęcia. Termin do 14 dni roboczych, w praktyce ok. 1 dnia. Wysłanej wymiany nie da się cofnąć. (z maili, IX–XII 2026)",
+   "contact": "polska@oracdecor.com"
+  },
+  {
+   "name": "Mardom Decor",
+   "category": "Sztukateria",
+   "availability": "Platforma B2B dostawcy (z maili, IX–XII 2026)",
+   "ordering": "",
+   "leadTime": "2–3 dni robocze od wpłaty; wysyłka od producenta prosto do klienta (z maili, IX 2026)",
+   "samples": "",
+   "complaint": "Tylko formularz reklamacyjny na platformie B2B (zgłoszenie dostaje numer B2B/RE/…, odpowiedzi przychodzą mailem z formularza). Potrzebne: faktura, zdjęcia uszkodzeń, zawsze zdjęcia kartonu; przy uszkodzonym kartonie protokół szkody DPD. Jedna osoba i jeden wątek z numerem zgłoszenia. Decyzja ok. 7 dni, wysyłka z nowej partii ok. 2 dni później. Kurier odbiera uszkodzony towar: po 5 listew w kartonie, ktoś musi być na miejscu. (z maili, IX–XII 2026)",
+   "contact": ""
+  },
+  {
+   "name": "NMC (Noël & Marquet)",
+   "category": "Sztukateria",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Creativa",
+   "category": "Sztukateria",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "Listwy 2–3 dni; szyna karniszowa gięta do tygodnia od podania wymiarów (pulawska@, IX–XII 2026)",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Lamelli",
+   "category": "Sztukateria (lamele)",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Benjamin Moore",
+   "category": "Farby ścienne",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "2–3 dni robocze (z maili, IX–XII 2026)",
+   "samples": "Próbka koloru 69 zł (według strony)",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Novacolor",
+   "category": "Farby dekoracyjne i tynki",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "Materiał: 2–3 dni robocze (info@). Z wykonaniem: realizacja do 3 tygodni, wolne terminy wykonawcy odległe, w X 2026 dopiero styczeń (pulawska@).",
+   "samples": "Wzorniki kolorów tylko w salonach (info@). Próbka efektu tynku lub mikrocementu: 250 zł brutto, przy zaliczce w cenie (pulawska@).",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Wall&Deco",
+   "category": "Tapety i fototapety",
+   "availability": "",
+   "ordering": "Kadr muralu do akceptacji klienta. Przed wyceną ustal podłoże: winyl czy WET (pod prysznic). W mailach: bryty 47 cm, WET 94 cm, do wysokości 10 cm zapasu. (pulawska@, IX–XII 2026; potwierdź)",
+   "leadTime": "4–8 tygodni; linia Essential ok. 2 tygodni (według strony)",
+   "samples": "2 bezpłatne próbki na projekt (według strony)",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "London Art",
+   "category": "Tapety i fototapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "Ok. 3 tygodni od wpłaty (mail z 2023 r. w skrzynce pulawska@; potwierdź)",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Inkiostro Bianco",
+   "category": "Tapety i fototapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Tecnografica",
+   "category": "Tapety i fototapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "Mural na wymiar: projekt od producenta ok. 7 dni, potem ok. 3 tygodni od akceptacji (pulawska@, IX–XII 2026)",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "TapLab",
+   "category": "Tapety i fototapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "WallArt",
+   "category": "Tapety i fototapety",
+   "availability": "Platforma zamówień dostawcy; zmiany mailem i telefonicznie (z maili, X 2026)",
+   "ordering": "Zamówienie na platformie. Zmiana wzoru: mail z numerem zamówienia i nowym kadrem, potem ponowna akceptacja wszystkich kart projektu. Dopłata na osobną proformę.",
+   "leadTime": "Kadr od grafika ok. 2 dni; termin druku do uzupełnienia (z maili, IX–XII 2026)",
+   "samples": "Próbka drukowana: ok. 1 tygodnia (z maili, IX–XII 2026)",
+   "complaint": "",
+   "contact": "biuro@wallart.com.pl"
+  },
+  {
+   "name": "WallCraft",
+   "category": "Tapety i fototapety",
+   "availability": "Mail (z maili, X–XI 2026)",
+   "ordering": "Mail: wzór, struktura, wymiary ściany, kadr. Wizualizacja z wyceną w 1–3 dni robocze, numer zamówienia nadawany od razu. Po akceptacji proforma. Bezpłatny zapas 5 cm na szerokość i wysokość; wycena zaokrąglana do 10 cm.",
+   "leadTime": "7–10 dni roboczych od zaksięgowania wpłaty; tryb przyspieszony 3 dni robocze za dopłatą 20%",
+   "samples": "Próbka 30×60 cm: 15 zł brutto + dostawa, 3 dni robocze + wysyłka",
+   "complaint": "",
+   "contact": "biuro@wallcraft.com.pl"
+  },
+  {
+   "name": "RebelWalls",
+   "category": "Tapety i fototapety",
+   "availability": "",
+   "ordering": "Zamówienia i pytania przez operatora marki (Gimmersta). Zmiana wzoru to płatna usługa graficzna (369,92 zł w XI 2026): zapytanie mailem, zamówienie na stronie z dopiskiem i numerem zgłoszenia, link do płatności, projekt do akceptacji. (z maila dostawcy, XI 2026)",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": "hello@rebelwalls.pl"
+  },
+  {
+   "name": "Coordonne",
+   "category": "Tapety i fototapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Khroma",
+   "category": "Tapety",
+   "availability": "Przez dystrybutora Magic Home (z maili, IX–XII 2026)",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "Mail do dystrybutora (Magic Home). Zdjęcia wysyłaj linkiem, bo duże załączniki nie dochodzą. Potrzebne: symbol, liczba rolek, zdjęcia, data montażu, grunt, klej, czy klient woli zwrot czy wymianę. Wady tapety zgłoszone po montażu dystrybutor zwykle przypisuje podłożu: odmowa i rabat handlowy. (z maili, IX–XII 2026)",
+   "contact": "biuro@magic-home.pl"
+  },
+  {
+   "name": "Arte",
+   "category": "Tapety",
+   "availability": "Mail do dystrybutora Decodore (z maili, XI 2026)",
+   "ordering": "Mail do opiekunki w Decodore: numer wzoru i liczba rolek; potwierdzenie zlecenia mailem, potem proforma.",
+   "leadTime": "Ok. 2 tygodni; w próbie przesyłka po 9–10 dniach (pulawska@, IX–XII 2026)",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Casadeco",
+   "category": "Tapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "Próbkę zamawia salon, ok. 7 dni (z maili, IX–XII 2026)",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Borastapeter",
+   "category": "Tapety",
+   "availability": "Dystrybutor: Impresje (cenniki i premiery kolekcji przychodzą mailem na pulawska@)",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": "biuro@impresje.pl"
+  },
+  {
+   "name": "WallQuest",
+   "category": "Tapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Sandberg",
+   "category": "Tapety",
+   "availability": "Sklep internetowy operatora marki (Gimmersta); potwierdzenia przychodzą na pulawska@",
+   "ordering": "Zmiana kolorystyki muralu to płatna usługa graficzna (739,84 zł w XI 2026): zapytanie mailem, zamówienie na stronie z dopiskiem i numerem zgłoszenia, link do płatności, projekt do akceptacji; produkcja po akceptacji i płatności. Nie podawaj klientowi ceny przed odpowiedzią producenta. (z maila dostawcy, XI 2026)",
+   "leadTime": "5–7 dni (z maili, IX–XII 2026)",
+   "samples": "Nie ma wzornika murali; próbki zamawia się pojedynczo (pulawska@)",
+   "complaint": "",
+   "contact": "support@gimmersta.com"
+  },
+  {
+   "name": "Cole & Son",
+   "category": "Tapety",
+   "availability": "Dystrybutor: Impresje (pulawska@)",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": "biuro@impresje.pl"
+  },
+  {
+   "name": "Elitis",
+   "category": "Tapety, poduszki, dywany",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "Ok. 2 tygodni (z maili, IX–XII 2026)",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Vinylpex",
+   "category": "Tapety obiektowe",
+   "availability": "Sklep B2B producenta (konto firmowe); statusy przychodzą mailem na pulawska@",
+   "ordering": "Zamówienie w sklepie B2B, płatność przelewem. Wysyłka DPD prosto do klienta, często w kilku paczkach: przekaż klientowi wszystkie numery przesyłek. Koszt wysyłki doliczany do zamówienia. Do tapet zamawiaj dedykowany klej producenta. (pulawska@, IX–XII 2026)",
+   "leadTime": "5–7 dni (pulawska@, IX–XII 2026)",
+   "samples": "",
+   "complaint": "Portal reklamacyjny dostawcy (zgłoszenie RMA). Pytania dostawcy pojawiają się w portalu, mail tylko o nich powiadamia: odpowiadaj w portalu i zaglądaj tam co 2 dni, aż sprawa się zamknie. (z maili, IX–XII 2026)",
+   "contact": "kontakt@vinylpex.com.pl"
+  },
+  {
+   "name": "Wallfix",
+   "category": "Kleje do tapet",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Casamance",
+   "category": "Tkaniny",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "Tapety: 7–14 dni według pulawska@ (w próbie 12 dni), ok. 3 tygodni według info@. Ustal jedną wersję.",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Camengo",
+   "category": "Tkaniny",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "Tkaniny z szyciem i montażem: ok. miesiąca od wpłaty (pulawska@, XI–XII 2026)",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Meister",
+   "category": "Podłogi",
+   "availability": "Mail do dystrybutora M-Market Decoration. Dostawca pyta, czy to dokupienie, czy nowe zamówienie (partia produkcyjna). (z maili, XI 2026)",
+   "ordering": "Potwierdzenie mailem z adresem dostawy, potem proforma. Rezerwacja towaru 7 dni od wystawienia proformy.",
+   "leadTime": "Ok. tygodnia na sprowadzenie od producenta, potem wysyłka",
+   "samples": "Próbka jedzie od producenta, ponad tydzień (pulawska@, IX–XII 2026)",
+   "complaint": "",
+   "contact": "zamowienia@meister.pl"
+  },
+  {
+   "name": "JAB Anstoetz",
+   "category": "Wykładziny",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "One Wall Design",
+   "category": "Tapety i fototapety",
+   "availability": "Mail (z maili, XI 2026)",
+   "ordering": "Mail: numer wzoru, wymiary ściany i wymiary z zapasem, projekt ściany, struktura. Kadr zwykle następnego dnia roboczego. Potem potwierdzenie zamówienia z proformą; druk po wpłacie. Do łazienek dostawca zaleca system DigiWet.",
+   "leadTime": "",
+   "samples": "Próbki bezpłatne; wysyłka 18 zł brutto (do 3 próbek w paczce). Formaty: A4, A5 albo fragment 1:1. Wysyłka prosto do klienta.",
+   "complaint": "",
+   "contact": "zamowienia@onewalldesign.pl"
+  },
+  {
+   "name": "Mebeltap (pracownia tapicerska)",
+   "category": "Realizacje na zamówienie: panele tapicerowane, dekoracje",
+   "availability": "Mail (z maili, VI–XI 2026)",
+   "ordering": "Zapytanie mailem z projektem. Wycena: robocizna netto, tkaniny i skóry brutto. Zaliczka na materiał na podstawie proformy.",
+   "leadTime": "2–3 miesiące od decyzji (stan z XI 2026)",
+   "samples": "Próbki skór i tkanin do odbioru kurierem na nasze zlecenie",
+   "complaint": "",
+   "contact": ""
+  },
+  {
+   "name": "Texdecor (dystrybutor; dopisz marki, które przez niego zamawiamy)",
+   "category": "Tapety",
+   "availability": "",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "Mail do biura dystrybutora. Potrzebne: numer artykułu, numer partii z etykiety, zdjęcia ściany i etykiet, ile rolek jest wadliwych i ile już położono. Rejestracja zgłoszenia tego samego dnia, decyzja działu jakości ok. 3 dni, potem zamówienie wymiany i korekta faktury. (z maili, IX–XII 2026)",
+   "contact": "biuro@texdecor.com"
+  },
+  {
+   "name": "Omexco (dystrybutor Upgrade Partners)",
+   "category": "Tapety",
+   "availability": "Cenniki detaliczne i cennik wzorników od dystrybutora mailem (pulawska@, X 2026)",
+   "ordering": "",
+   "leadTime": "",
+   "samples": "Wzorniki dla salonu płatne: 464–679 zł brutto za sztukę, przedpłata na proformę, dostawa po zapłacie (z maila dostawcy, X 2026)",
+   "complaint": "",
+   "contact": "biuro@upgradepartners.pl"
+  },
+  {
+   "name": "Wall and more (nowy dostawca, XI 2026)",
+   "category": "Tapety i fototapety",
+   "availability": "Konto na stronie dostawcy z przypisanym rabatem handlowym; konto założone na adres info@ (z maila dostawcy, XI 2026)",
+   "ordering": "Wyceny dla klienta rób na stronie bez logowania: po zalogowaniu ceny są już po rabacie handlowym. (z maila dostawcy, XI 2026)",
+   "leadTime": "",
+   "samples": "Katalogi płatne, na proformę (z maila dostawcy, XI 2026)",
+   "complaint": "",
+   "contact": "kontakt@wallandmore.pl"
+  },
+  {
+   "name": "Pracownia szycia (podwykonawca; wpisz nazwę)",
+   "category": "Szycie zasłon i firan",
+   "availability": "Wycena szycia mailem, z opisem projektu (pulawska@, IX–XII 2026)",
+   "ordering": "Tkanina wysyłana do pracowni ze specyfikacją szycia mailem. Termin potwierdzaj telefonicznie: na pytania mailowe o termin pracownia nie odpowiadała. (pulawska@, IX–XII 2026)",
+   "leadTime": "",
+   "samples": "",
+   "complaint": "",
+   "contact": ""
+  }
+ ]
+}

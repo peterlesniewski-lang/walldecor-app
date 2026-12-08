@@ -19,6 +19,7 @@ import {
   BookCopy,
   WalletCards,
   FileSignature,
+  GraduationCap,
   type LucideIcon,
 } from 'lucide-react'
 import { NavItem } from './nav-item'
@@ -79,6 +80,7 @@ export const NAV_SECTIONS: Array<{ label: string | null; items: NavSectionItem[]
     label: 'Wiedza',
     items: [
       { href: '/knowledge', label: 'Encyklopedia', icon: BookOpen },
+      { href: '/training', label: 'Szkolenie', icon: GraduationCap },
     ],
   },
   {

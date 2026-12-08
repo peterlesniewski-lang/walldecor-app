@@ -24,7 +24,10 @@ COPY . .
 RUN npx prisma generate
 
 # Type-check in its own bounded process so its heap is released before bundling.
-RUN NODE_OPTIONS=--max-old-space-size=2560 npm run typecheck:app
+# A full check needs about 2.9 GB (the googleapis typings alone are ~176 MB of
+# declarations); the earlier 2560 MB bound dated from builds on the VPS. Images
+# are now built on GitHub-hosted runners, which have the memory for 4096 MB.
+RUN NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck:app
 
 # Build Next.js (dummy env values for build time)
 ENV NEXT_TELEMETRY_DISABLED=1
