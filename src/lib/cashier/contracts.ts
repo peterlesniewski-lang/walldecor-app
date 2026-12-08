@@ -100,7 +100,7 @@ export type CashierDepositStatus = 'WAITING' | 'RECEIVED' | 'VERIFIED' | 'DISCRE
 export interface CashierActor {
   id: string
   name: string
-  role: 'ADMIN' | 'EMPLOYEE'
+  role: 'ADMIN' | 'MANAGER' | 'EMPLOYEE'
   costCenterId: CashierCenterId | null
 }
 

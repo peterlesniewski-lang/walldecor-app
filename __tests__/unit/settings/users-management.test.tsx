@@ -18,10 +18,10 @@ describe('installer account management UI', () => {
     render(<UsersManagement users={[{
       id: 'installer-user', username: 'installer', email: 'installer@example.com', name: 'Jan Instalator', role: 'INSTALLER', isActive: true,
       mustChangePassword: false, passwordChangedAt: null, createdAt: new Date(), employeeId: 'employee-1',
-      employee: { firstName: 'Jan', lastName: 'Instalator', position: 'Monter', divisionId: null },
+      employee: { firstName: 'Jan', lastName: 'Instalator', position: 'Monter', divisionId: null, costCenterId: 'GLOBAL', active: true },
     }]} />)
 
-    expect(screen.getByText('INSTALATOR')).toBeTruthy()
+    expect(screen.getAllByText('INSTALATOR').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj użytkownika' }))
     expect(screen.getByRole('option', { name: 'INSTALATOR' })).toBeTruthy()
   })

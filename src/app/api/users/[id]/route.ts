@@ -3,31 +3,41 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
+import { userSelect } from '@/lib/accounts/user-select'
 import { normalizeUsername } from '@/lib/accounts/security'
 import {
   installerEmployeeInvariantConflictMessage,
   isActiveInstallerEmployeeInvariantError,
 } from '@/lib/accounts/installer-invariant'
 
-const userSelect = {
-  id: true,
-  username: true,
-  email: true,
-  name: true,
-  role: true,
-  isActive: true,
-  mustChangePassword: true,
-  passwordChangedAt: true,
-  employeeId: true,
-  createdAt: true,
-  employee: {
-    select: {
-      firstName: true,
-      lastName: true,
-      position: true,
-      divisionId: true,
-    },
-  },
+const assignmentSchema = z.object({
+  employeeId: z.string().trim().min(1),
+  previousEmployeeId: z.string().nullable(),
+}).strict()
+
+async function assignEmployee(id: string, input: unknown) {
+  const parsed = assignmentSchema.safeParse(input)
+  if (!parsed.success) return NextResponse.json({ error: 'Wybierz pracownika i odśwież dane konta.' }, { status: 400 })
+  const { employeeId, previousEmployeeId } = parsed.data
+  try {
+    return await prisma.$transaction(async tx => {
+      const employee = await tx.employee.findUnique({ where: { id: employeeId }, select: { active: true } })
+      if (!employee?.active) {
+        return NextResponse.json({ error: 'Wybierz aktywną kartę pracownika.' }, { status: 400 })
+      }
+      const updated = await tx.user.update({
+        where: { id, AND: { employeeId: previousEmployeeId } },
+        data: { employeeId },
+        select: userSelect,
+      })
+      return NextResponse.json(updated)
+    })
+  } catch (error) {
+    const code = (error as { code?: string }).code
+    if (code === 'P2002') return NextResponse.json({ error: 'Ten pracownik ma już powiązane konto.' }, { status: 409 })
+    if (code === 'P2025') return NextResponse.json({ error: 'Przypisanie zmieniło się. Odśwież listę użytkowników.' }, { status: 409 })
+    throw error
+  }
 }
 
 const patchUserSchema = z.object({
@@ -51,7 +61,11 @@ export async function PATCH(
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (session.user.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const parsed = patchUserSchema.safeParse(await req.json())
+  const input = await req.json()
+  if (input && typeof input === 'object' && 'employeeId' in input) {
+    return assignEmployee((await params).id, input)
+  }
+  const parsed = patchUserSchema.safeParse(input)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid input', details: parsed.error.flatten() }, { status: 400 })
   }

@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
+import { salons } from '@/lib/loans/model'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +39,8 @@ interface UserEmployee {
   lastName: string
   position: string
   divisionId: string | null
+  costCenterId: string
+  active: boolean
 }
 
 interface UserRecord {
@@ -234,15 +238,87 @@ function ChangeRoleDialog({
   )
 }
 
+function salonLabel(user: UserRecord) {
+  if (user.role === 'ADMIN') return 'Oba salony'
+  if (!user.employee) return 'Brak przypisania'
+  if (!user.employee.active) return 'Nieaktywna karta HR'
+  return salons[user.employee.costCenterId] ?? 'Poza salonami'
+}
+
+function AssignEmployeeDialog({ user, taken, onClose, onSuccess }: {
+  user: UserRecord
+  taken: string[]
+  onClose: () => void
+  onSuccess: (updated: UserRecord) => void
+}) {
+  const [employeeId, setEmployeeId] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save() {
+    if (!employeeId || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/users/${user.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ employeeId, previousEmployeeId: user.employeeId }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        setError(data.error ?? 'Nie udało się przypisać pracownika.')
+        return
+      }
+      onSuccess(data)
+      onClose()
+    } catch {
+      setError('Odśwież listę i sprawdź, czy przypisanie zostało zapisane.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !saving) onClose() }}>
+      <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{user.employee ? 'Zmień pracownika' : 'Przypisz pracownika'}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm">{user.name} · {user.email}</p>
+        {user.employee && (
+          <p className="text-sm">
+            Obecna karta HR · <Link className="underline" href={`/hr/employees/${user.employeeId}/edit`}>
+              {user.employee.firstName} {user.employee.lastName}
+            </Link>
+          </p>
+        )}
+        <p className="text-sm text-[var(--wd-text-muted)]">
+          Wybierz wolną, aktywną kartę HR. Salon pracownika i kierownika wynika z pola „Centrum kosztów” na tej karcie.
+          {' '}<Link href="/hr/employees" className="underline">Pracownicy HR</Link>
+        </p>
+        <EmployeeSelect kind="all" showCenter excludeIds={taken} value={employeeId} onChange={setEmployeeId} />
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" disabled={saving} onClick={onClose}>Anuluj</Button>
+          <Button disabled={!employeeId || saving} onClick={save}>{saving ? 'Zapisuję…' : 'Zapisz przypisanie'}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 // ─── Add User Dialog ──────────────────────────────────────────────────────────
 
 function AddUserDialog({
+  taken,
   open,
   onClose,
   onSuccess,
 }: {
   open: boolean
   onClose: () => void
+  taken: string[]
   onSuccess: (user: UserRecord) => void
 }) {
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'EMPLOYEE' as Role })
@@ -297,7 +373,7 @@ function AddUserDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Dodaj użytkownika</DialogTitle>
         </DialogHeader>
@@ -351,11 +427,16 @@ function AddUserDialog({
           <div className="space-y-2">
             <Label>Powiąż z pracownikiem (opcjonalnie)</Label>
             <EmployeeSelect
+              showCenter
+              excludeIds={taken}
               value={employeeId}
               onChange={(v) => setEmployeeId(v)}
               kind="all"
               placeholder="Wybierz pracownika…"
             />
+            {['EMPLOYEE', 'MANAGER'].includes(form.role) && (
+              <p className="text-xs text-[var(--wd-text-muted)]">Aby otworzyć kasę, wybierz kartę HR z centrum kosztów Puławska lub Jagiellońska.</p>
+            )}
           </div>
           {error && <p className="text-xs text-red-600">{error}</p>}
           <div className="flex gap-2 pt-1">
@@ -376,11 +457,13 @@ function AddUserDialog({
 
 function UserRowActions({
   user,
+  onAssign,
   onUpdate,
   onDelete,
 }: {
   user: UserRecord
   onUpdate: (updated: UserRecord) => void
+  onAssign: () => void
   onDelete: (id: string) => void
 }) {
   const [showChangeRole, setShowChangeRole] = useState(false)
@@ -446,6 +529,10 @@ function UserRowActions({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuItem onClick={onAssign}>
+            <UserCog size={14} className="mr-2 shrink-0" />
+            {user.employee ? 'Zmień pracownika' : 'Przypisz pracownika'}
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setShowChangeRole(true)}>
             <UserCog size={14} className="mr-2 shrink-0" />
             Zmień rolę
@@ -504,6 +591,8 @@ function UserRowActions({
 
 export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
   const [users, setUsers] = useState<UserRecord[]>(initialUsers)
+  const [assigning, setAssigning] = useState<UserRecord | null>(null)
+  const taken = users.flatMap(user => user.employeeId ? [user.employeeId] : [])
   const [showAdd, setShowAdd] = useState(false)
 
   const handleUpdate = (updated: UserRecord) => {
@@ -536,20 +625,23 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-[var(--wd-border)] overflow-hidden shadow-sm">
+      <div className="bg-white rounded-xl border border-[var(--wd-border)] overflow-x-auto shadow-sm">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--wd-border)] bg-[var(--wd-surface-2)]">
               <th className="px-4 py-3 text-left text-[11px] font-semibold tracking-wide uppercase text-[var(--wd-text-muted)]">
                 Użytkownik
               </th>
-              <th className="px-4 py-3 text-left text-[11px] font-semibold tracking-wide uppercase text-[var(--wd-text-muted)]">
+              <th className="px-4 py-3 text-left text-[11px] font-semibold tracking-wide uppercase text-[var(--wd-text-muted)] hidden md:table-cell">
                 Rola
               </th>
               <th className="px-4 py-3 text-left text-[11px] font-semibold tracking-wide uppercase text-[var(--wd-text-muted)] hidden md:table-cell">
                 Pracownik
               </th>
               <th className="px-4 py-3 text-left text-[11px] font-semibold tracking-wide uppercase text-[var(--wd-text-muted)]">
+                Salon
+              </th>
+              <th className="px-4 py-3 text-left text-[11px] font-semibold tracking-wide uppercase text-[var(--wd-text-muted)] hidden md:table-cell">
                 Status
               </th>
               <th className="px-4 py-3 w-10" />
@@ -558,7 +650,7 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
           <tbody className="divide-y divide-[var(--wd-border)]">
             {users.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-sm text-[var(--wd-text-muted)]">
+                <td colSpan={6} className="px-4 py-10 text-center text-sm text-[var(--wd-text-muted)]">
                   Brak użytkowników
                 </td>
               </tr>
@@ -580,16 +672,21 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
                         .join('')
                         .toUpperCase()}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 max-md:max-w-[37vw]">
                       <div className="font-medium text-[var(--wd-text-primary)] truncate">{user.name}</div>
                       <div className="text-xs text-[var(--wd-text-muted)] truncate">
                         @{user.username ?? 'brak-loginu'} · {user.email}
+                      </div>
+                      <div className="mt-1 flex flex-col items-start gap-1 md:hidden">
+                        <RoleBadge role={user.role} />
+                        <StatusBadge isActive={user.isActive} />
+                        <PasswordStatusBadge mustChangePassword={user.mustChangePassword} />
                       </div>
                     </div>
                   </div>
                 </td>
                 {/* Role */}
-                <td className="px-4 py-3">
+                <td className="hidden md:table-cell px-4 py-3">
                   <RoleBadge role={user.role} />
                 </td>
                 {/* Employee link */}
@@ -612,8 +709,15 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
                     <span className="text-xs text-[var(--wd-text-muted)] italic">—</span>
                   )}
                 </td>
+                <td className="px-4 py-3 text-xs">
+                  <div>{salonLabel(user)}</div>
+                  {user.employee && <div className="md:hidden">{user.employee.firstName} {user.employee.lastName}</div>}
+                  <button type="button" className="mt-1 underline underline-offset-2" onClick={() => setAssigning(user)}>
+                    {user.employee ? 'Zmień pracownika' : 'Przypisz pracownika'}
+                  </button>
+                </td>
                 {/* Status */}
-                <td className="px-4 py-3">
+                <td className="hidden md:table-cell px-4 py-3">
                   <div className="flex flex-col gap-1">
                     <StatusBadge isActive={user.isActive} />
                     <PasswordStatusBadge mustChangePassword={user.mustChangePassword} />
@@ -621,7 +725,7 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
                 </td>
                 {/* Actions */}
                 <td className="px-4 py-3 text-right">
-                  <UserRowActions user={user} onUpdate={handleUpdate} onDelete={handleDelete} />
+                  <UserRowActions user={user} onAssign={() => setAssigning(user)} onUpdate={handleUpdate} onDelete={handleDelete} />
                 </td>
               </tr>
             ))}
@@ -629,8 +733,11 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
         </table>
       </div>
 
-      {/* Add user dialog */}
+      {assigning && (
+        <AssignEmployeeDialog user={assigning} taken={taken} onClose={() => setAssigning(null)} onSuccess={handleUpdate} />
+      )}
       <AddUserDialog
+        taken={taken}
         open={showAdd}
         onClose={() => setShowAdd(false)}
         onSuccess={handleAddSuccess}
