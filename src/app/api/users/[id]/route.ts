@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { AssignmentError, createCard, newEmployeeSchema } from '@/lib/accounts/hr-assignment'
+import { salonAccessSchema } from '@/lib/accounts/salons'
 import { z } from 'zod'
 import { userSelect } from '@/lib/accounts/user-select'
 import { normalizeUsername } from '@/lib/accounts/security'
@@ -11,10 +12,14 @@ import {
   isActiveInstallerEmployeeInvariantError,
 } from '@/lib/accounts/installer-invariant'
 
-const previousEmployeeId = z.string().nullable()
+const assignmentFields = {
+  previousEmployeeId: z.string().nullable(),
+  previousSalonAccess: salonAccessSchema.optional(),
+  salonAccess: salonAccessSchema.optional(),
+}
 const assignmentSchema = z.union([
-  z.object({ employeeId: z.string().trim().min(1).nullable(), previousEmployeeId }).strict(),
-  z.object({ newEmployee: newEmployeeSchema, previousEmployeeId, expectedEmail: z.string().email() }).strict(),
+  z.object({ employeeId: z.string().trim().min(1).nullable(), ...assignmentFields }).strict(),
+  z.object({ newEmployee: newEmployeeSchema, ...assignmentFields, expectedEmail: z.string().email() }).strict(),
 ])
 
 async function assignEmployee(id: string, input: unknown) {
@@ -39,9 +44,13 @@ async function assignEmployee(id: string, input: unknown) {
           throw new AssignmentError('Instalator wymaga karty HR.', 400)
         }
       }
+      const salonAccess = change.salonAccess ?? null
+      if (salonAccess && (!employeeId || !['EMPLOYEE', 'MANAGER'].includes(account.role))) {
+        throw new AssignmentError('Dostęp do salonów wymaga karty pracownika lub kierownika.', 400)
+      }
       const updated = await tx.user.update({
-        where: { id, AND: { employeeId: previousEmployeeId } },
-        data: { employeeId },
+        where: { id, AND: { employeeId: previousEmployeeId, salonAccess: change.previousSalonAccess ?? null } },
+        data: { employeeId, salonAccess },
         select: userSelect,
       })
       return NextResponse.json(updated)
@@ -77,7 +86,7 @@ export async function PATCH(
   if (session.user.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const input = await req.json()
-  if (input && typeof input === 'object' && ('employeeId' in input || 'newEmployee' in input || 'previousEmployeeId' in input)) {
+  if (input && typeof input === 'object' && ('employeeId' in input || 'newEmployee' in input || 'previousEmployeeId' in input || 'salonAccess' in input)) {
     return assignEmployee((await params).id, input)
   }
   const parsed = patchUserSchema.safeParse(input)
@@ -132,7 +141,7 @@ export async function PATCH(
   try {
     const updated = await prisma.user.update({
       where: { id },
-      data,
+      data: data.role === 'ADMIN' || data.role === 'INSTALLER' ? { ...data, salonAccess: null } : data,
       select: userSelect,
     })
     return NextResponse.json(updated)

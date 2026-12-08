@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { BookOpen, Plus, Printer } from 'lucide-react'
 import {
@@ -32,6 +33,7 @@ export function LoanRegister({
   enabled,
   copies,
   requested,
+  switchable,
   centerId,
   staff,
   day,
@@ -39,6 +41,7 @@ export function LoanRegister({
   enabled: string[]
   copies: LoanCopy[]
   requested?: number
+  switchable?: boolean
   loans: Loan[]
   centerId: string | null
   staff: string
@@ -78,7 +81,7 @@ export function LoanRegister({
   }
   function close() {
     setEdit(null)
-    if (requested !== undefined) router.replace('/wyp', { scroll: false })
+    if (requested !== undefined) router.replace(switchable ? '/wyp?salon=' + (centerId ?? 'ALL') : '/wyp', { scroll: false })
   }
   function saved(loan: Loan, printNow: boolean) {
     close()
@@ -108,6 +111,10 @@ export function LoanRegister({
   return (
     <section className={css.root}>
       <small>OPERACJE　 /　 {date(day)}</small>
+      <div className="mt-2 flex items-center gap-4">
+        <strong>{centerId ? salons[centerId] : 'Rejestr obu salonów'}</strong>
+        {switchable && !edit && <Link className="underline" href="/wyp">Zmień salon</Link>}
+      </div>
       <div className={css.line}>
         <h1>Wypożyczenia wzorników</h1>
         <button className={css.primary} onClick={() => setEdit({ kind: 'issue' })}>

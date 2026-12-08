@@ -1,3 +1,4 @@
+import { staffSalons } from '@/lib/accounts/salons'
 import { z } from 'zod'
 import { Prisma, type PrismaClient } from '@/generated/prisma'
 import { CashierCenterSchema, CashierDateSchema, CashierMoneySchema } from '@/lib/cashier/contracts'
@@ -63,20 +64,32 @@ export async function actor(db: Prisma.TransactionClient, id?: string) {
       name: true,
       isActive: true,
       mustChangePassword: true,
+      salonAccess: true,
       role: true,
       employee: { select: { active: true, costCenterId: true } },
     },
   })
   if (!user?.isActive || user.mustChangePassword) throw denied
   const staff = { actorId: id, staff: user.name }
-  if (user.role === 'ADMIN') return { staff, role: user.role, centerId: null }
-  const salon = CashierCenterSchema.safeParse(user.employee?.costCenterId)
-  if (!['EMPLOYEE', 'MANAGER'].includes(user.role) || !user.employee?.active || !salon.success) throw denied
-  return { staff, role: user.role, centerId: salon.data }
+  if (user.role === 'ADMIN') return { staff, role: user.role, centerId: null, home: null }
+  if (!['EMPLOYEE', 'MANAGER'].includes(user.role) || !user.employee?.active) throw denied
+  const home = user.employee.costCenterId
+  const centers = staffSalons(user.salonAccess, home)
+  if (!centers.length) throw denied
+  return { staff, role: user.role, centerId: centers.length === 2 ? null : centers[0], home }
 }
 
-export async function register(db: PrismaClient, userId?: string) {
-  const { centerId, staff } = await actor(db, userId)
+function selectedCenter(access: Awaited<ReturnType<typeof actor>>, requested?: string) {
+  if (requested && requested !== 'PUL' && requested !== 'JAG') throw new LoanError('Wybierz salon.')
+  if (access.centerId && requested && requested !== access.centerId) throw new LoanError('Wybierz swój salon.')
+  if (!access.centerId && access.role !== 'ADMIN' && !requested) throw new LoanError('Wybierz salon.')
+  return requested || access.centerId
+}
+
+export async function register(db: PrismaClient, userId?: string, requested?: string) {
+  const access = await actor(db, userId)
+  const centerId = selectedCenter(access, requested)
+  const { staff } = access
   const loans = await db.sampleLoan.findMany({
     where: centerId ? { centerId } : {},
     include,
@@ -114,7 +127,7 @@ export async function register(db: PrismaClient, userId?: string) {
   }
 }
 
-export async function record(db: PrismaClient, userId: string | undefined, input: unknown) {
+export async function record(db: PrismaClient, userId: string | undefined, input: unknown, selected?: string) {
   const parsed = command.safeParse(input)
   if (!parsed.success)
     throw new LoanError(
@@ -130,7 +143,9 @@ export async function record(db: PrismaClient, userId: string | undefined, input
   )
   try {
     return await db.$transaction(async (tx) => {
-      const { centerId, staff } = await actor(tx, userId)
+      const access = await actor(tx, userId)
+      const { staff } = access
+      const centerId = selectedCenter(access, selected || (c.kind === 'issue' ? c.centerId : undefined))
       const now = today()
       if (c.kind === 'issue') {
         if (centerId && centerId !== c.centerId) throw new LoanError('Wybierz swój salon.')
