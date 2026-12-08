@@ -73,10 +73,10 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
     async (tx) => {
       const a = await actor(tx, user),
         admin = a.role === 'ADMIN'
-      const own = (s: string) => admin || (a.role === 'MANAGER' && a.centerId === s)
+      const own = (s: string) => admin || (a.role === 'MANAGER' && a.home === s && (!a.centerId || a.centerId === s))
       let selected: number | undefined, before: unknown
       if (c.kind === 'request') {
-        requireThat(admin || a.centerId === c.center)
+        requireThat(!a.centerId || a.centerId === c.center)
         await tx.libraryRequest.create({ data: { centerId: c.center, name: c.name } })
       } else if (c.kind === 'close') {
         requireThat(admin)
@@ -193,7 +193,7 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
             data: { archived: c.archive === 'yes' },
           })
         } else {
-          requireThat(c.kind === 'add' ? admin || a.centerId === c.center : own(c.center))
+          requireThat(c.kind === 'add' ? !a.centerId || a.centerId === c.center : own(c.center))
           requireThat(!row.archived, 'Najpierw przywróć kolekcję.')
           const flags: Record<string, boolean> = { [verified(c.center)]: false }
           if (c.kind === 'verify') {

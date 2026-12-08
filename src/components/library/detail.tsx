@@ -77,7 +77,7 @@ export async function Detail({
 }: {
   id: number
   admin: boolean
-  manager: boolean
+  manager: string | null
   center: string | null
   enabled: string[]
 }) {
@@ -121,7 +121,7 @@ export async function Detail({
       )}
       <div className={css.pair}>
         {Object.entries(salons).map(([s, label]) => {
-          const own = admin || (manager && s === center),
+          const own = admin || (manager === s && (!center || s === center)),
             verified = s === 'PUL' ? r.pulVerified : r.jagVerified
           const copies = r.copies.filter((c) => c.centerId === s)
           return (
@@ -139,7 +139,7 @@ export async function Detail({
                   {!c._count.items && !r.archived && (
                     <>
                       {c.status === 'ready' && enabled.includes(s) && (!center || center === s) && (
-                        <Link className={css.action} href={'/wyp?copy=' + c.id}>
+                        <Link className={css.action} href={'/wyp?salon=' + s + '&copy=' + c.id}>
                           Wypożycz
                         </Link>
                       )}
@@ -176,7 +176,7 @@ export async function Detail({
                   )}
                 </article>
               ))}
-              {(admin || s === center) && !r.archived && (
+              {(!center || s === center) && !r.archived && (
                 <>
                   <details>
                     <summary>Dodaj egzemplarz</summary>

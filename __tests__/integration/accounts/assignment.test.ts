@@ -202,3 +202,46 @@ it('rejects invalid salons, dates, mixed modes and unlinking installers', async 
   const user = await res.json()
   expect((await edit(user.id, { previousEmployeeId: user.employeeId, employeeId: null })).status).toBe(400)
 })
+
+it('grants both salons without changing payroll, rejects stale edits and revokes immediately', async () => {
+  const res = await createUser(
+    request({
+      username: 'dual',
+      name: 'Test Dual',
+      email: 'dual@example.test',
+      newEmployee: card,
+      salonAccess: 'BOTH',
+    }),
+  )
+  expect(res.status).toBe(201)
+  const { id, employeeId } = await res.json()
+  await db.user.update({ where: { id }, data: { mustChangePassword: false } })
+  await expect(readCashierBootstrap(db, id)).rejects.toMatchObject({ code: 'SELECT_SALON' })
+  for (const costCenterId of ['PUL', 'JAG']) {
+    const view = await readCashierBootstrap(db, id, { costCenterId })
+    expect(view.selectedCostCenterId).toBe(costCenterId)
+    expect(view.centers).toHaveLength(2)
+    expect(view.actor.role).toBe('EMPLOYEE')
+    expect(view.accounts).toEqual([])
+  }
+  const assignment = {
+    employeeId,
+    previousEmployeeId: employeeId,
+    previousSalonAccess: 'BOTH',
+    salonAccess: 'JAG',
+  }
+  state.role = 'MANAGER'
+  try {
+    expect((await edit(id, assignment)).status).toBe(403)
+  } finally {
+    state.role = 'ADMIN'
+  }
+  expect((await edit(id, assignment)).status).toBe(200)
+  expect((await edit(id, assignment)).status).toBe(409)
+  await expect(readCashierBootstrap(db, id, { costCenterId: 'PUL' })).rejects.toMatchObject({ status: 403 })
+  expect((await readCashierBootstrap(db, id)).selectedCostCenterId).toBe('JAG')
+  expect((await db.employee.findUniqueOrThrow({ where: { id: employeeId } })).costCenterId).toBe('PUL')
+  expect((await edit(id, { ...assignment, previousSalonAccess: 'JAG', salonAccess: null })).status).toBe(200)
+  expect((await readCashierBootstrap(db, id)).selectedCostCenterId).toBe('PUL')
+  await expect(readCashierBootstrap(db, id, { costCenterId: 'JAG' })).rejects.toMatchObject({ status: 403 })
+})

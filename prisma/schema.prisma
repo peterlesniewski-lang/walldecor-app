@@ -59,6 +59,7 @@ model SubCategory {
 
 // Role: ADMIN | MANAGER | EMPLOYEE
 model User {
+  salonAccess        String?   // null follows HR, otherwise PUL, JAG or BOTH
   id                 String    @id @default(cuid())
   username           String?   @unique
   email              String    @unique

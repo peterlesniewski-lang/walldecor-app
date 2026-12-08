@@ -108,7 +108,7 @@ export function Editor({
     setBusy(true)
     setError('')
     try {
-      const result = await saveLoan(input)
+      const result = r ? await saveLoan(input, center || undefined) : await saveLoan(input)
       if (result.loan) saved(result.loan, print)
       else {
         setError(result.error)

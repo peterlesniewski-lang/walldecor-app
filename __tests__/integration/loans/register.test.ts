@@ -273,3 +273,40 @@ it('allows concurrent issues of distinct copies but only one issue of the same c
     await other.$disconnect()
   }
 }, 30000)
+
+it('isolates dual-salon registers and updates, including after access is revoked', async () => {
+  const id = 'dual'
+  await db.employee.create({
+    data: {
+      id,
+      firstName: 'Test',
+      lastName: id,
+      email: 'two@employee.test',
+      position: 'Salon',
+      startDate: new Date(),
+      costCenterId: 'PUL',
+    },
+  })
+  await db.user.create({
+    data: {
+      id,
+      name: id,
+      role: 'MANAGER',
+      email: 'two@example.test',
+      passwordHash: 'unused',
+      employeeId: id,
+      salonAccess: 'BOTH',
+    },
+  })
+  const loan = await record(db, id, { ...issue, centerId: 'JAG', items: ['Dual test'] })
+  await expect(register(db, id)).rejects.toThrow()
+  expect((await register(db, id, 'PUL')).loans.every((r) => r.centerId === 'PUL')).toBe(true)
+  expect((await register(db, id, 'JAG')).loans.some((r) => r.id === loan.id)).toBe(true)
+  const change = { kind: 'deadline', id: loan.id, version: loan.version, due: '2024-04-15' }
+  await expect(record(db, id, change, 'PUL')).rejects.toThrow()
+  await expect(record(db, id, change)).rejects.toThrow()
+  await record(db, id, change, 'JAG')
+  await db.user.update({ where: { id }, data: { salonAccess: null } })
+  await expect(register(db, id, 'JAG')).rejects.toThrow()
+  await expect(record(db, id, { ...issue, centerId: 'JAG', items: ['Blocked'] })).rejects.toThrow()
+})

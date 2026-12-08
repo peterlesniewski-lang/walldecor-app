@@ -1,18 +1,43 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { LoanError, register } from '@/lib/loans/service'
+import { actor, LoanError, register } from '@/lib/loans/service'
 import { LoanRegister } from '@/components/loans/register'
+import { SalonPicker } from '@/components/shared/salon-picker'
 
-export default async function LoansPage({ searchParams }: { searchParams: Promise<{ copy?: string }> }) {
-  const { copy } = await searchParams
+export default async function LoansPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ copy?: string; salon?: string }>
+}) {
+  const { copy, salon } = await searchParams
   const session = await getServerSession(authOptions)
   try {
+    const access = await actor(prisma, session?.user.id)
+    const switchable = !access.centerId
+    const combined = access.role === 'ADMIN' && salon === 'ALL'
+    const requested = copy === undefined ? undefined : Number(copy)
+    if (switchable && !combined && salon !== 'PUL' && salon !== 'JAG') {
+      return <SalonPicker module="wyp" copy={requested} combined={access.role === 'ADMIN'} />
+    }
+    if (access.centerId && salon && access.centerId !== salon) {
+      return (
+        <p role="alert">
+          Brak dostępu do wybranego salonu.{' '}
+          <a className="underline" href="/wyp">
+            Otwórz swój rejestr
+          </a>
+        </p>
+      )
+    }
+    const selected = access.centerId ?? (combined ? undefined : salon)
+    const data = await register(prisma, session?.user.id, selected)
     return (
       <LoanRegister
-        key={copy ?? ''}
-        requested={copy === undefined ? undefined : Number(copy)}
-        {...await register(prisma, session?.user.id)}
+        key={(data.centerId ?? 'ALL') + ':' + (copy ?? '')}
+        requested={requested}
+        switchable={switchable}
+        {...data}
       />
     )
   } catch (error) {

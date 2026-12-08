@@ -254,7 +254,7 @@ export default async function Library({
         <Detail
           id={Number(id)}
           admin={admin}
-          manager={access.role === 'MANAGER'}
+          manager={access.role === 'MANAGER' ? access.home : null}
           center={center}
           enabled={enabled}
         />

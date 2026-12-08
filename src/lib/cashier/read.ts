@@ -50,7 +50,7 @@ function reportDto(report: CashierReportRow, actor: CashierActor, latestReportId
 }
 
 export async function loadCashierBootstrap(tx: CashierTx, actor: CashierActor, center: CashierCenterId, query: CashierQuery, today: string): Promise<CashierBootstrap> {
-  const allowedCenters = actor.role === 'ADMIN' ? [...CASHIER_CENTERS] : [actor.costCenterId!]
+  const allowedCenters = actor.role === 'ADMIN' || actor.bothSalons ? [...CASHIER_CENTERS] : [actor.costCenterId!]
   const dateFilter = query.from || query.to ? { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } : undefined
   const auditDateFilter = query.from || query.to ? {
     ...(query.from ? { gte: fromZonedTime(`${query.from}T00:00:00.000`, 'Europe/Warsaw') } : {}),
