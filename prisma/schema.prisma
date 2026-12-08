@@ -2506,7 +2506,17 @@ model SampleLoanEvent {
   @@id([loanId,version])
 }
 
+// Keep image bytes out of catalog and loan queries. Both sizes share the SQLite backup.
+model LibraryCover {
+  collectionId Int @id
+  revision String @unique
+  thumbnail Bytes
+  photo Bytes
+  collection LibraryCollection @relation(fields:[collectionId], references:[id], onDelete:Cascade)
+}
+
 model LibraryCollection {
+  cover LibraryCover?
   id Int @id @default(autoincrement())
   name String
   brand String @default("")

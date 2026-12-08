@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import type { actor } from '@/lib/loans/service'
 import { salons } from '@/lib/loans/model'
 import { inventory, canApprove } from '@/lib/library/count'
+import { CoverLink } from './cover'
 import { Stock } from './stock'
 import css from './library.module.css'
 
@@ -46,7 +47,9 @@ export async function Scan({ access, id, enabled }: { access: Access; id: string
   const c = await prisma.libraryCopy.findUnique({
     where: { id: Number(id) },
     include: {
-      collection: { select: { id: true, name: true, archived: true, review: true } },
+      collection: {
+        select: { id: true, name: true, cover: { select: { revision: true } }, archived: true, review: true },
+      },
       _count: { select: { items: { where: { returnedAtVersion: null } } } },
     },
   })
@@ -73,6 +76,7 @@ export async function Scan({ access, id, enabled }: { access: Access; id: string
         {salons[c.centerId]} · {c.code}
       </code>
       <h2>{c.collection.name}</h2>
+      <CoverLink cover={c.collection.cover} name={c.collection.name} large />
       {reason ? (
         <p>{reason}</p>
       ) : (

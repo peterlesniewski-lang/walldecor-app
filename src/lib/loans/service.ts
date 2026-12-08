@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { Prisma, type PrismaClient } from '@/generated/prisma'
 import { CashierCenterSchema, CashierDateSchema, CashierMoneySchema } from '@/lib/cashier/contracts'
 import {
+  coverName,
+  type NamedCover,
   architectMethod,
   defaultDue,
   issueMethods,
@@ -15,7 +17,12 @@ import {
 
 export class LoanError extends Error {}
 const include = {
-  items: { orderBy: { id: 'asc' }, include: { copy: { select: { code: true } } } },
+  items: {
+    orderBy: { id: 'asc' },
+    include: {
+      copy: { select: { code: true, collection: { select: { cover: { select: { revision: true } } } } } },
+    },
+  },
   events: { orderBy: { version: 'asc' } },
 } as const
 const base = { id: z.number().int().positive(), version: z.number().int().nonnegative() }
@@ -81,7 +88,8 @@ export async function actor(db: Prisma.TransactionClient, id?: string) {
 
 function selectedCenter(access: Awaited<ReturnType<typeof actor>>, requested?: string) {
   if (requested && requested !== 'PUL' && requested !== 'JAG') throw new LoanError('Wybierz salon.')
-  if (access.centerId && requested && requested !== access.centerId) throw new LoanError('Wybierz swój salon.')
+  if (access.centerId && requested && requested !== access.centerId)
+    throw new LoanError('Wybierz swój salon.')
   if (!access.centerId && access.role !== 'ADMIN' && !requested) throw new LoanError('Wybierz salon.')
   return requested || access.centerId
 }
@@ -107,13 +115,40 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
           id: true,
           code: true,
           centerId: true,
-          collection: { select: { name: true, brand: true, aliases: true, tags: true, searchText: true } },
+          collection: {
+            select: {
+              name: true,
+              cover: { select: { revision: true } },
+              brand: true,
+              aliases: true,
+              tags: true,
+              searchText: true,
+            },
+          },
           _count: { select: { items: { where: { returnedAtVersion: null } } } },
         },
         orderBy: [{ collection: { name: 'asc' } }, { code: 'asc' }],
       })
     : []
+  // Legacy loans have only a typed name. Never infer a physical copy or use fuzzy matches.
+  const photos = await db.libraryCover.findMany({ select: { collectionId: true, revision: true } })
+  const namedCovers: NamedCover[] = []
+  if (photos.length) {
+    const cards = await db.libraryCollection.findMany({ select: { id: true, name: true, archived: true } })
+    const unique = new Map<string, number>()
+    for (const card of cards) {
+      const key = coverName(card.name)
+      unique.set(key, unique.has(key) ? 0 : card.id)
+    }
+    const revisions = new Map(photos.map((p) => [p.collectionId, p.revision]))
+    for (const card of cards) {
+      const revision = revisions.get(card.id)
+      if (revision && !card.archived && unique.get(coverName(card.name)) === card.id)
+        namedCovers.push({ name: card.name, revision })
+    }
+  }
   return {
+    namedCovers,
     centerId,
     staff: staff.staff,
     loans,
@@ -127,7 +162,12 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
   }
 }
 
-export async function record(db: PrismaClient, userId: string | undefined, input: unknown, selected?: string) {
+export async function record(
+  db: PrismaClient,
+  userId: string | undefined,
+  input: unknown,
+  selected?: string,
+) {
   const parsed = command.safeParse(input)
   if (!parsed.success)
     throw new LoanError(
@@ -168,7 +208,7 @@ export async function record(db: PrismaClient, userId: string | undefined, input
             ...staff,
             centerId: c.centerId,
             customer: c.customer,
-            office: c.method === architectMethod ? c.office ?? '' : '',
+            office: c.method === architectMethod ? (c.office ?? '') : '',
             phone: c.phone,
             issued: c.issued,
             originalDue: due,

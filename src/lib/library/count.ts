@@ -25,6 +25,7 @@ export async function inventory(db: Prisma.TransactionClient, s: string, ids?: n
         id: true,
         name: true,
         brand: true,
+        cover: { select: { revision: true } },
         review: true,
         pul: true,
         jag: true,
@@ -59,6 +60,7 @@ export async function inventory(db: Prisma.TransactionClient, s: string, ids?: n
       const stale = pending && c.fingerprint !== fingerprint
       return {
         id: r.id,
+        cover: r.cover,
         ...parts(r.name, r.brand),
         source: s === 'PUL' ? r.pul : r.jag,
         review: r.review,

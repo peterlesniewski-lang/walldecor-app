@@ -424,3 +424,45 @@ it('reads more than the SQLite parameter limit in both salons and sorts across p
     expect(rows[0].copies.map((c) => c.code)).toEqual([s + 'ready'])
   }
 }, 30000)
+
+import sharp from 'sharp'
+import { writeCover } from '@/lib/library/cover'
+import { coverName, itemCover } from '@/lib/loans/model'
+
+it('shares a private cover across salons without invalidating counts or attaching image bytes to loans', async () => {
+  const { id, links } = await legacy()
+  const before = (await inventory(db, 'PUL'))[0]
+  const photo = await sharp({ create: { width: 1400, height: 900, channels: 3, background: '#345432' } })
+    .jpeg()
+    .withMetadata({ orientation: 6 })
+    .toBuffer()
+  await expect(writeCover(db, 'inactive', id, '', photo)).rejects.toThrow()
+  await expect(writeCover(db, 'staff', id, '', Buffer.from('<svg/>'))).rejects.toThrow()
+  const revision = await writeCover(db, 'staff', id, '', photo)
+  const saved = await db.libraryCover.findUniqueOrThrow({ where: { collectionId: id } })
+  const full = await sharp(saved.photo).metadata(),
+    small = await sharp(saved.thumbnail).metadata()
+  expect(full.format).toBe('webp')
+  expect(full.height).toBe(1000)
+  expect(full.exif).toBeUndefined()
+  expect(small.height).toBe(160)
+  expect((await inventory(db, 'JAG'))[0].cover).toEqual({ revision })
+  expect((await inventory(db, 'PUL'))[0].version).toBe(before.version)
+  await expect(writeCover(db, 'other', id, '', photo)).rejects.toThrow(/zmienił/)
+  const manual = await register(db, 'staff')
+  expect(manual.namedCovers).toEqual([{ name: 'Arte Lanai', revision }])
+  const index = new Map(manual.namedCovers.map((c) => [coverName(c.name), c]))
+  expect(itemCover({ ...manual.loans[0].items[0], name: ' ARTE  Lanai ' }, index)?.revision).toBe(revision)
+  expect(itemCover({ ...manual.loans[0].items[0], name: 'Lanai' }, index)).toBeUndefined()
+  await admin(activate(links))
+  const linked = await register(db, 'staff')
+  expect(linked.copies[0].cover).toEqual({ revision })
+  expect(itemCover(linked.loans[0].items[0], new Map())).toEqual({ revision })
+  const next = await writeCover(db, 'other', id, revision, photo)
+  expect(next).not.toBe(revision)
+  await expect(writeCover(db, 'staff', id, next, null)).rejects.toThrow()
+  await expect(writeCover(db, 'admin', id, revision, null)).rejects.toThrow()
+  await writeCover(db, 'admin', id, next, null)
+  expect(await db.libraryCover.count()).toBe(0)
+  expect(await db.libraryAudit.count({ where: { action: { startsWith: 'library.cover.' } } })).toBe(3)
+})

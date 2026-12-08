@@ -1,7 +1,9 @@
 import type { SampleLoan, SampleLoanEvent, SampleLoanItem } from '@/generated/prisma'
 
 export type Loan = SampleLoan & {
-  items: (SampleLoanItem & { copy?: { code: string } | null })[]
+  items: (SampleLoanItem & {
+    copy?: { code: string; collection?: { cover: { revision: string } | null } } | null
+  })[]
   events: SampleLoanEvent[]
 }
 export const salons: Record<string, string> = { PUL: 'Puławska', JAG: 'Jagiellońska' }
@@ -76,7 +78,14 @@ export const itemLabel = (item: Pick<SampleLoanItem, 'name' | 'copyCode'>) =>
 export const registerLabel = (item: Loan['items'][number]) =>
   itemLabel({ name: item.name, copyCode: item.copyCode ?? item.copy?.code ?? null })
 
+export const coverName = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pl')
+export type NamedCover = { name: string; revision: string }
+export function itemCover(item: Loan['items'][number], manual: Map<string, NamedCover>) {
+  return item.copyId ? item.copy?.collection?.cover : manual.get(coverName(item.name))
+}
+
 export type LoanCopy = {
+  cover?: { revision: string } | null
   id: number
   centerId: string
   code: string

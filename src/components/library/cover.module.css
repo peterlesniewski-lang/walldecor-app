@@ -1,0 +1,103 @@
+.thumb,
+.large,
+.preview {
+  display: inline-block;
+  object-fit: contain;
+  vertical-align: middle;
+  background: #f2efe7;
+  border: 1px solid #d8d4c9;
+  border-radius: 3px;
+}
+.thumb {
+  width: 46px;
+  height: 60px;
+  margin-right: 10px;
+}
+.large {
+  width: 160px;
+  height: 204px;
+}
+.zoom {
+  display: inline-block;
+  vertical-align: middle;
+  cursor: zoom-in;
+}
+.editor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.editor .open,
+.dialog .bar button,
+.dialog .choices button,
+.dialog .remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+}
+.editor .open:hover,
+.dialog .choices button:hover,
+.dialog .bar button:hover {
+  background: #eeece2;
+  color: var(--ink);
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(430px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-top: 5px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 20px;
+}
+.dialog::backdrop {
+  background: rgb(17 33 28 / 0.56);
+}
+.dialog input[hidden] {
+  display: none !important;
+}
+.bar,
+.choices {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bar {
+  font:
+    12px var(--font-mono),
+    monospace;
+  letter-spacing: 0.06em;
+}
+.choices {
+  flex-wrap: wrap;
+}
+.choices button {
+  flex: 1 1 138px;
+}
+.preview {
+  width: 100%;
+  height: min(42dvh, 410px);
+}
+.save {
+  width: 100%;
+  margin-bottom: 10px;
+  min-height: 46px;
+}
+.dialog .remove {
+  color: var(--rust);
+  margin-top: 16px;
+}

@@ -8,3 +8,13 @@ W Bibliotece otwórz Inwentaryzację i wybierz salon. Przy jednym przypisaniu sa
 4. Wybierz widok „Zatwierdzone”. Drukuj stronę, kolekcję lub pojedynczy kod na karcie. Sprawdź salon i kod przed naklejeniem. Po zmianie salonu wydrukuj opis ponownie.
 5. Ustaw wymiary naklejki w mm. Na rolce każda strona PDF odpowiada jednej sztuce. A4 mieści 27 sztuk do wycięcia. Ustaw skalę 100%, zerowe marginesy i wyłącz nagłówki. W aplikacji drukarki Bluetooth można użyć PNG z podglądu, jeśli obsługuje import obrazów. Najpierw sprawdź jeden wydruk telefonem.
 6. Administrator osobno uruchamia wypożyczenia w każdym salonie i przypisuje stare wydania. Po zeskanowaniu QR zalogowany pracownik sprawdzi stan i może przejść do wydania dostępnej sztuki. Sam skan niczego nie wypożycza.
+
+## Zdjęcia okładek
+
+W spisie lub na karcie wybierz „Dodaj okładkę”. Zrób zdjęcie tylnym aparatem telefonu albo wybierz plik. Sprawdź podgląd i naciśnij „Zapisz okładkę”. Zmianę liczby sztuk zapisz osobno. Widok „Egzemplarze bez zdjęcia” ułatwia fotografowanie kolejnych katalogów. Po dodaniu zdjęcia karta znika z tego widoku, chyba że jest na niej niezapisana liczba sztuk.
+
+Zdjęcie jest wspólne dla wszystkich egzemplarzy kolekcji w obu salonach. Każdy pracownik z dostępem do Biblioteki może je dodać lub zastąpić. Administrator może usunąć zdjęcie na karcie kolekcji. Historia zapisuje autora i czas zmiany. Poprzedniej wersji zdjęcia nie można przywrócić w panelu.
+
+Miniatury pojawiają się w Bibliotece, spisie i wypożyczeniach. Pełny podgląd jest dostępny na karcie i po zeskanowaniu QR. Przy wpisach ręcznych aplikacja pokazuje miniaturę tylko przy jednoznacznym dopasowaniu pełnej nazwy. Nie zmienia przypisań, kaucji ani wydruków. W Bibliotece filtr „Bez zdjęcia okładki” obejmuje też karty bez zarejestrowanych sztuk.
+
+Zdjęcia są dostępne po zalogowaniu. Aplikacja zapisuje dwie pomniejszone wersje WebP bez metadanych w osobnej tabeli SQLite. Kopie bazy zawierają zdjęcia i będą rosły wraz z liczbą okładek. Oryginał pozostaje poza aplikacją. Jeśli telefon nie odczyta pliku HEIC, użyj aparatu lub wybierz JPG.

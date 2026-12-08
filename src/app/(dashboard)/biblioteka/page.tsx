@@ -27,6 +27,7 @@ async function List({ enabled, review }: { enabled: string[]; review: boolean })
           id: true,
           name: true,
           brand: true,
+          cover: { select: { revision: true } },
           aliases: true,
           tags: true,
           searchText: true,

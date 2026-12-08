@@ -1,3 +1,4 @@
+import { Thumbnail } from '@/components/library/cover'
 import { useState } from 'react'
 import { matchCopy, type LoanCopy } from '@/lib/loans/model'
 import css from './loans.module.css'
@@ -27,6 +28,7 @@ export function CopyPicker({
         return (
           <div key={copy.id} className={css.line}>
             <span>
+              <Thumbnail cover={current?.cover} />
               {current?.name ?? copy.name} · {copy.code}
               {(!current || current.busy) && <span role="alert"> · Niedostępny, usuń z wydania</span>}
             </span>
@@ -71,6 +73,7 @@ export function CopyPicker({
             }}
           >
             <span>
+              <Thumbnail cover={copy.cover} />
               {copy.name} · <code>{copy.code}</code>
               {design && <small>Pasuje {design}</small>}
             </span>

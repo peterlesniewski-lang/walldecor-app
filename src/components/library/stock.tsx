@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { save, saveCount } from '@/app/(dashboard)/biblioteka/actions'
 import type { StockRow } from '@/lib/library/count'
 import { normalize, salons } from '@/lib/loans/model'
+import { CoverEditor } from './cover'
 import { Labels } from './labels'
 import { stockLabels } from './catalog'
 import css from './library.module.css'
@@ -40,7 +41,10 @@ export function Stock({
   const found = rows.filter(
     (r) =>
       (!brand || (r.brand || '—') === brand) &&
-      (filter === 'all' || filter === state(r) || (filter === 'stock' && r.copies.length > 0)) &&
+      (filter === 'all' ||
+        filter === state(r) ||
+        (filter === 'stock' && r.copies.length > 0) ||
+        (filter === 'missingPhoto' && r.copies.length > 0 && (!r.cover || !!draft[r.id]))) &&
       normalize([r.brand, r.title, ...r.copies.map((c) => c.code)].join(' ')).includes(normalize(query)),
   )
   const last = Math.max(0, Math.ceil(found.length / 50) - 1),
@@ -216,6 +220,7 @@ export function Stock({
             <option value="waiting">Do zatwierdzenia · {waiting}</option>
             <option value="done">Zatwierdzone</option>
             <option value="stock">Z egzemplarzami</option>
+            <option value="missingPhoto">Egzemplarze bez zdjęcia</option>
             <option value="all">Wszystkie</option>
           </select>
         </label>
@@ -263,6 +268,7 @@ export function Stock({
                 {stockLabels[r.source] || 'Brak danych z arkusza'} · W ewidencji {r.copies.length} · U
                 klientów {loans} · W naprawie {repair}
               </small>
+              <CoverEditor id={r.id} name={[r.brand, r.title].filter(Boolean).join(' ')} cover={r.cover} />
               {r.by && (
                 <small>
                   Ostatni spis · {r.by} ·{' '}

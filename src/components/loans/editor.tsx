@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { saveLoan } from '@/app/(dashboard)/wyp/actions'
+import { Thumbnail } from '@/components/library/cover'
+import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
 import { CopyPicker } from './picker'
 import {
   registerLabel,
@@ -25,6 +27,7 @@ export function Editor({
   staff,
   center,
   history,
+  manual = new Map<string, NamedCover>(),
   suggestions,
   copies,
   enabled,
@@ -38,6 +41,7 @@ export function Editor({
   staff: string
   center: string
   history: ArchitectContact[]
+  manual?: Map<string, NamedCover>
   suggestions: string[]
   copies: LoanCopy[]
   enabled: string[]
@@ -174,6 +178,7 @@ export function Editor({
                   {s.remaining.map((i) => (
                     <label className={css.check} key={i.id}>
                       <input type="checkbox" name="item" value={i.id} />
+                      <Thumbnail cover={itemCover(i, manual)} />
                       {registerLabel(i)}
                     </label>
                   ))}
@@ -375,7 +380,10 @@ export function Editor({
                 />
               ) : (
                 <>
-                  <small>Przy kilku egzemplarzach dopisz numer do nazwy.</small>
+                  <small>
+                    Przy kilku egzemplarzach dopisz numer do nazwy. Podpowiedzi obejmują historię i
+                    sfotografowane kolekcje. Sprawdź dostępność w salonie.
+                  </small>
                   <datalist id="copies">
                     {suggestions.map((name) => (
                       <option key={name} value={name} />
@@ -383,6 +391,7 @@ export function Editor({
                   </datalist>
                   {books.map((b, i) => (
                     <div className={css.line} key={i}>
+                      <Thumbnail cover={manual.get(coverName(b))} />
                       <input
                         aria-label={'Wzornik ' + (i + 1)}
                         list="copies"

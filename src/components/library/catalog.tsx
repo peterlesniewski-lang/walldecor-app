@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { CoverLink, type CoverRef } from './cover'
 import { compareLabels, parts } from '@/lib/library/names'
 import { useMemo, useState } from 'react'
 import { matchCopy, salons } from '@/lib/loans/model'
@@ -17,6 +18,7 @@ const web: Record<string, string> = {
   REVIEW: 'Do sprawdzenia',
 }
 type Row = {
+  cover?: CoverRef
   id: number
   name: string
   brand: string
@@ -96,6 +98,7 @@ const filters = {
   mismatch: 'Rozbieżność salonów',
   tags: 'Tagi do oceny',
   empty: 'Bez tagów',
+  noCover: 'Bez zdjęcia okładki',
   unknownBrand: 'Bez producenta',
   archive: 'Archiwum',
 }
@@ -169,6 +172,7 @@ export function Catalog({
       const flags: Record<string, boolean> = {
         linked: r.linked,
         manual: !r.linked,
+        noCover: !r.cover,
         unknownBrand: !r.brand,
         stock: matchingCenters.some((s) => matchesStock(r, s, 'pending', enabled)),
         review: !!r.review,
@@ -319,6 +323,7 @@ export function Catalog({
               <tr key={r.id}>
                 <td>{r.brand || <small>Do ustalenia</small>}</td>
                 <td>
+                  <CoverLink cover={r.cover} name={r.name} />
                   <Link href={'/biblioteka?id=' + r.id}>{r.title}</Link>
                   {design && <small>Pasuje · {design}</small>}
                   {r.review && <small>Wymaga decyzji</small>}

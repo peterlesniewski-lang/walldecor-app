@@ -17,6 +17,8 @@ import {
   status,
   type Loan,
 } from '@/lib/loans/model'
+import { Thumbnail, CoverLink } from '@/components/library/cover'
+import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
 import { Editor, type Edit } from './editor'
 import { Receipt } from './receipt'
 import css from './loans.module.css'
@@ -32,6 +34,7 @@ export function LoanRegister({
   loans,
   enabled,
   copies,
+  namedCovers = [],
   requested,
   switchable,
   centerId,
@@ -39,6 +42,7 @@ export function LoanRegister({
   day,
 }: {
   enabled: string[]
+  namedCovers?: NamedCover[]
   copies: LoanCopy[]
   requested?: number
   switchable?: boolean
@@ -48,6 +52,7 @@ export function LoanRegister({
   day: string
 }) {
   const router = useRouter()
+  const manual = new Map(namedCovers.map((c) => [coverName(c.name), c]))
   const initial = copies.find((c) => c.id === requested)
   const [query, setQuery] = useState(''),
     [center, setCenter] = useState(centerId ?? initial?.centerId ?? ''),
@@ -81,7 +86,8 @@ export function LoanRegister({
   }
   function close() {
     setEdit(null)
-    if (requested !== undefined) router.replace(switchable ? '/wyp?salon=' + (centerId ?? 'ALL') : '/wyp', { scroll: false })
+    if (requested !== undefined)
+      router.replace(switchable ? '/wyp?salon=' + (centerId ?? 'ALL') : '/wyp', { scroll: false })
   }
   function saved(loan: Loan, printNow: boolean) {
     close()
@@ -113,7 +119,11 @@ export function LoanRegister({
       <small>OPERACJE　 /　 {date(day)}</small>
       <div className="mt-2 flex items-center gap-4">
         <strong>{centerId ? salons[centerId] : 'Rejestr obu salonów'}</strong>
-        {switchable && !edit && <Link className="underline" href="/wyp">Zmień salon</Link>}
+        {switchable && !edit && (
+          <Link className="underline" href="/wyp">
+            Zmień salon
+          </Link>
+        )}
       </div>
       <div className={css.line}>
         <h1>Wypożyczenia wzorników</h1>
@@ -168,6 +178,7 @@ export function LoanRegister({
                   </small>
                 </span>
                 <span>
+                  <Thumbnail cover={itemCover(state.remaining[0] ?? x.items[0], manual)} />
                   {registerLabel(state.remaining[0] ?? x.items[0])}
                   {x.items.length > 1 && ' +' + (x.items.length - 1)}
                   <small>
@@ -220,7 +231,11 @@ export function LoanRegister({
                 {r.items.map((i) => (
                   <div key={i.id} className={css.line}>
                     <span>
-                      <BookOpen size={16} />
+                      {itemCover(i, manual) ? (
+                        <CoverLink cover={itemCover(i, manual)} name={i.name} />
+                      ) : (
+                        <BookOpen size={16} />
+                      )}
                       {registerLabel(i)}
                     </span>
                     <small>
@@ -286,12 +301,14 @@ export function LoanRegister({
           staff={staff}
           center={center}
           day={day}
+          manual={manual}
           suggestions={[
-            ...new Set(
-              loans
+            ...new Set([
+              ...namedCovers.map((c) => c.name),
+              ...loans
                 .filter((x) => !center || x.centerId === center)
                 .flatMap((x) => x.items.map((i) => i.name)),
-            ),
+            ]),
           ].sort()}
           close={close}
           enabled={enabled}

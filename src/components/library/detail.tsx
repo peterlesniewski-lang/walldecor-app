@@ -1,3 +1,4 @@
+import { CoverEditor } from './cover'
 import { Labels } from './labels'
 import { parts } from '@/lib/library/names'
 import Link from 'next/link'
@@ -85,6 +86,7 @@ export async function Detail({
   const r = await prisma.libraryCollection.findUnique({
     where: { id },
     include: {
+      cover: { select: { revision: true } },
       copies: {
         orderBy: { code: 'asc' },
         include: { _count: { select: { items: { where: { returnedAtVersion: null } } } } },
@@ -112,6 +114,7 @@ export async function Detail({
         Karta {id} · {r.archived ? 'Archiwum' : label.brand || 'Producent do ustalenia'}
       </p>
       <h2 className={css.title}>{label.title}</h2>
+      <CoverEditor id={id} name={r.name} cover={r.cover} large remove={admin} archived={r.archived} />
       {r.review && <p role="alert">{r.review}</p>}
       <p>{[r.tags, ...shop.approved].filter(Boolean).join(' · ') || 'Bez tagów'}</p>
       {r.searchText && (
