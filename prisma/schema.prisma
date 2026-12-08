@@ -2527,6 +2527,7 @@ model LibraryCollection {
   editorial String @default("")
   updatedAt DateTime @updatedAt
   copies LibraryCopy[]
+  counts LibraryCount[]
   sources LibrarySource[]
 }
 
@@ -2918,4 +2919,19 @@ model KnowledgeChangeNotice {
 
   @@unique([userId, ruleId, ruleVersion])
   @@index([userId, status])
+}
+
+// Last count per location. LibraryAudit retains the full sequence of decisions.
+model LibraryCount {
+  collectionId Int
+  centerId String
+  revision String
+  fingerprint String
+  quantity Int
+  countedBy String
+  countedAt DateTime
+  approvedBy String?
+  approvedAt DateTime?
+  collection LibraryCollection @relation(fields:[collectionId], references:[id], onDelete:Cascade)
+  @@id([collectionId,centerId])
 }

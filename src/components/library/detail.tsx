@@ -1,3 +1,4 @@
+import { Labels } from './labels'
 import { parts } from '@/lib/library/names'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -134,6 +135,9 @@ export async function Detail({
               {!copies.length && <p>Brak zarejestrowanych sztuk.</p>}
               {copies.map((c) => (
                 <article key={c.id}>
+                  {(!center || center === s) && c.status !== 'retired' && (
+                    <Labels items={[{ id: c.id, code: c.code, name: r.name, center: label }]} />
+                  )}{' '}
                   <code>{c.code}</code> ·{' '}
                   {c._count.items ? 'Wypożyczony' : states[c.status as keyof typeof states]}
                   {!c._count.items && !r.archived && (

@@ -1,4 +1,5 @@
 'use server'
+import { countStock } from '@/lib/library/count'
 import { getServerSession } from 'next-auth'
 import { revalidatePath } from 'next/cache'
 import { authOptions } from '@/lib/auth'
@@ -26,6 +27,21 @@ export async function save(form: FormData) {
           : (e as { code?: string }).code === 'P2002'
             ? 'Kod lub przypisanie już istnieje.'
             : 'Zapis się nie powiódł. Odśwież dane i spróbuj ponownie.',
+    }
+  }
+}
+
+export async function saveCount(input: unknown) {
+  const session = await getServerSession(authOptions)
+  try {
+    await countStock(prisma, session?.user.id, input)
+    revalidatePath('/biblioteka')
+    revalidatePath('/wyp')
+    return { error: '' }
+  } catch (e) {
+    return {
+      error:
+        e instanceof LoanError ? e.message : 'Nie udało się zapisać partii. Odśwież dane i spróbuj ponownie.',
     }
   }
 }

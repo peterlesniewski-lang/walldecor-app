@@ -15,6 +15,13 @@ import { LoginSchema, type LoginInput } from '@/lib/validations/auth'
 
 function loginDestination() {
   const callback = new URLSearchParams(window.location.search).get('callbackUrl')
+  if (callback) {
+    try {
+      const url = new URL(callback, window.location.origin)
+      if (url.origin === window.location.origin && url.pathname === '/biblioteka' && /^\?scan=[1-9]\d*$/.test(url.search))
+        return url.pathname + url.search
+    } catch { /* Invalid callback uses the default destination. */ }
+  }
   const loans = ['/wyp', '/loans'].some(
     (path) => callback === path || callback === window.location.origin + path
   )
@@ -47,7 +54,7 @@ export function LoginForm({ googleEnabled = false }: { googleEnabled?: boolean }
       return
     }
 
-    // Only the two known internal paths may override the normal landing page.
+
     router.push(loginDestination())
     router.refresh()
   }

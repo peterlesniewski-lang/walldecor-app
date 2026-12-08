@@ -41,6 +41,12 @@ if [ -f "$DB_PATH" ]; then
   mkdir -p "$BACKUP_DIR"
   sqlite3 "$DB_PATH" ".backup \"$BACKUP_FILE\""
 
+  if [ "$(sqlite3 -readonly "$BACKUP_FILE" 'PRAGMA quick_check;')" != "ok" ]; then
+    echo "ERROR: SQLite backup verification failed. Stopping before migration." >&2
+    exit 1
+  fi
+  echo "SQLite backup verified."
+
   USER_TABLE_COUNT="$(sqlite3 "$DB_PATH" \
     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_prisma_migrations';")"
   MIGRATION_TABLE_COUNT="$(sqlite3 "$DB_PATH" \

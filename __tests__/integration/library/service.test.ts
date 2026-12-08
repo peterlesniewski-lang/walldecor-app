@@ -323,3 +323,60 @@ it('lets staff request a missing book only for their salon and logs who closed t
     { actorId: 'admin', action: 'library.close' },
   ])
 })
+
+import { countStock, inventory } from '@/lib/library/count'
+it('stages staff counts, enforces location and approval, preserves both salon inventories and rejects replay', async () => {
+  const id = await create()
+  const input = async (center = 'PUL', quantity = 2, approve = true) => ({
+    center,
+    approve,
+    rows: (await inventory(db, center)).map(({ id, version }) => ({ id, version, quantity })),
+  })
+  await expect(countStock(db, 'staff', await input())).rejects.toThrow(/uprawnień/)
+  await expect(countStock(db, 'staff', await input('JAG', 1, false))).rejects.toThrow(/uprawnień/)
+  await countStock(db, 'staff', await input('PUL', 2, false))
+  expect((await inventory(db, 'PUL'))[0]).toMatchObject({
+    pending: true,
+    verified: false,
+    by: 'staff',
+    quantity: 2,
+    copies: [],
+  })
+  const batch = await input()
+  await countStock(db, 'other', await input('JAG', 1))
+  await countStock(db, 'manager', batch)
+  await expect(countStock(db, 'manager', batch)).rejects.toThrow(/zmienił/)
+  expect((await inventory(db, 'PUL'))[0]).toMatchObject({
+    pending: false,
+    verified: true,
+    by: 'staff',
+    approved: 'manager',
+    quantity: 2,
+  })
+  await expect(countStock(db, 'manager', await input('PUL', 1))).rejects.toThrow(/kody/)
+  await countStock(db, 'manager', await input('PUL', 0))
+  expect(await db.libraryCopy.count({ where: { collectionId: id, status: 'retired' } })).toBe(2)
+  expect((await inventory(db, 'JAG'))[0].copies).toHaveLength(1)
+})
+it('protects linked loans and repairs, rolls back a whole stale batch', async () => {
+  const { id, links, pending } = await legacy()
+  await admin(activate(links))
+  await db.libraryCopy.update({ where: { id: pending.id }, data: { status: 'repair' } })
+  const rows = await inventory(db, 'PUL')
+  await expect(
+    countStock(db, 'admin', { center: 'PUL', approve: true, rows: [{ ...rows[0], quantity: 2 }] }),
+  ).rejects.toThrow(/naprawy/)
+  await countStock(db, 'admin', { center: 'PUL', approve: true, rows })
+  expect((await inventory(db, 'PUL'))[0].copies.map((c) => [c.busy, c.status])).toEqual([
+    [true, 'ready'],
+    [true, 'ready'],
+    [false, 'repair'],
+  ])
+  await db.libraryCollection.create({ data: { name: 'Arte AAA', brand: 'Arte' } })
+  const batch = await inventory(db, 'PUL')
+  await db.libraryCollection.update({ where: { id }, data: { review: 'check' } })
+  await expect(countStock(db, 'admin', { center: 'PUL', approve: true, rows: batch })).rejects.toThrow(
+    /zmienił/,
+  )
+  expect(await db.libraryCount.count()).toBe(1)
+})

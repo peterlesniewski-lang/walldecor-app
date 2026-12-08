@@ -1,3 +1,4 @@
+import { Scan, StockPage } from '@/components/library/stock-page'
 import Link from 'next/link'
 import { getServerSession } from 'next-auth'
 import { notFound } from 'next/navigation'
@@ -199,7 +200,14 @@ async function History() {
 export default async function Library({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string; view?: string; request?: string; links?: string }>
+  searchParams: Promise<{
+    id?: string
+    view?: string
+    request?: string
+    links?: string
+    salon?: string
+    scan?: string
+  }>
 }) {
   const session = await getServerSession(authOptions)
   const access = await actor(prisma, session?.user.id).catch((e) => {
@@ -207,14 +215,15 @@ export default async function Library({
     throw e
   })
   if (!access) return <p role="alert">Dostęp wymaga przypisania do salonu lub roli administratora.</p>
-  const { id, view, request, links } = await searchParams
-  const tab = request ? 'request' : id ? 'detail' : view || 'list'
+  const { id, view, request, links, salon, scan } = await searchParams
+  const tab = scan ? 'scan' : request ? 'request' : id ? 'detail' : view || 'list'
   const admin = access.role === 'ADMIN',
     center = access.centerId
-  if (!admin && !['list', 'detail', 'request', 'new'].includes(tab)) notFound()
+  if (!admin && !['list', 'detail', 'request', 'new', 'stock', 'scan'].includes(tab)) notFound()
   const enabled = (await prisma.libraryCenter.findMany({ where: { enabled: true } })).map((c) => c.id)
   const tabs: Record<string, string> = {
     list: 'Kolekcje',
+    stock: 'Inwentaryzacja',
     request: 'Zgłoś brak',
     ...(admin
       ? {
@@ -249,6 +258,8 @@ export default async function Library({
           </Link>
         ))}
       </nav>
+      {tab === 'stock' && <StockPage access={access} center={salon} />}
+      {tab === 'scan' && scan && <Scan access={access} id={scan} enabled={enabled} />}
       {tab === 'list' && <List enabled={enabled} review={links === 'review'} />}
       {tab === 'detail' && (
         <Detail
