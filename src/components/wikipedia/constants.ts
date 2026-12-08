@@ -7,6 +7,7 @@ export const CATEGORY_LABELS = [
   { id: 'psychology', label: 'Psychologia', icon: 'Brain' },
   { id: 'strategy', label: 'Strategia', icon: 'Compass' },
   { id: 'company', label: 'Procedury firmowe', icon: 'Building2' },
+  { id: 'customer-service', label: 'Obsługa klienta', icon: 'MessagesSquare' },
 ]
 
 export const TYPE_LABELS = [
@@ -25,4 +26,5 @@ export const CATEGORY_COLORS: Record<string, string> = {
   psychology: '#8b5cf6',
   strategy: '#14b8a6',
   company: '#64748b',
+  'customer-service': '#9a6b3f',
 }

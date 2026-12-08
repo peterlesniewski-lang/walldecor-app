@@ -29,6 +29,7 @@ interface ArticleListProps {
   fixedType?: string
   showTypeFilter?: boolean
   emptyLabel?: string
+  initialCategory?: string
 }
 
 export function ArticleList({
@@ -40,11 +41,12 @@ export function ArticleList({
   fixedType,
   showTypeFilter = true,
   emptyLabel = 'Brak artykułów',
+  initialCategory = 'all',
 }: ArticleListProps) {
   const router = useRouter()
   const [articles, setArticles] = useState<Article[]>(initialArticles)
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('all')
+  const [category, setCategory] = useState(initialCategory)
   const [type, setType] = useState(fixedType ?? 'all')
   const [loading, setLoading] = useState(false)
 

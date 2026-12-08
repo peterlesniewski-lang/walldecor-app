@@ -2345,6 +2345,10 @@ model Article {
   authorNote String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  versions      ArticleVersion[]
+  ruleLinks     KnowledgeRuleArticle[]
+  quizQuestions QuizQuestion[]
 }
 
 model AiChatMessage {
@@ -2575,4 +2579,342 @@ model LibraryRequest {
   name String
   closed Boolean @default(false)
   createdAt DateTime @default(now())
+}
+
+// ─── Knowledge base: rules, suppliers, change history ────────────────────────
+// Part of the Business Wikipedia module (/knowledge), not a second knowledge base.
+
+// The state of an article BEFORE an edit, with who replaced it and when.
+model ArticleVersion {
+  id         String   @id @default(cuid())
+  articleId  String
+  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  title      String
+  content    String
+  authorId   String?
+  authorName String
+  createdAt  DateTime @default(now())
+
+  @@index([articleId, createdAt])
+}
+
+model KnowledgeSupplier {
+  id        String          @id @default(cuid())
+  name      String          @unique
+  category  String          @default("")
+  order     Int             @default(0)
+  active    Boolean         @default(true)
+  rules     KnowledgeRule[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+// One short rule. `value`/`valueTo`/`unit` hold the concrete number where there is one
+// (e.g. 500 "zł netto", 5–7 "dni"); numeric quiz questions compute their answer from it.
+// topic: key from src/lib/knowledge/topics.ts. visibility: "manager" | "public".
+// status: "active" | "archived". supplierField: availability | ordering | leadTime | samples | complaint | contact
+model KnowledgeRule {
+  id            String                 @id @default(cuid())
+  key           String                 @unique
+  topic         String
+  title         String
+  body          String
+  value         Float?
+  valueTo       Float?
+  unit          String?
+  source        String?
+  visibility    String                 @default("public")
+  status        String                 @default("active")
+  supplierId    String?
+  supplier      KnowledgeSupplier?     @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  supplierField String?
+  version       Int                    @default(1)
+  updatedById   String?
+  updatedByName String?
+  articles      KnowledgeRuleArticle[]
+  versions      KnowledgeRuleVersion[]
+  questions     QuizQuestion[]
+  notices       KnowledgeChangeNotice[]
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@unique([supplierId, supplierField])
+  @@index([topic, status])
+}
+
+// Full state of the rule at `version`. The previous version is the row with version - 1.
+model KnowledgeRuleVersion {
+  id         String        @id @default(cuid())
+  ruleId     String
+  rule       KnowledgeRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  version    Int
+  title      String
+  body       String
+  value      Float?
+  valueTo    Float?
+  unit       String?
+  changeNote String?
+  authorId   String?
+  authorName String
+  createdAt  DateTime      @default(now())
+
+  @@unique([ruleId, version])
+}
+
+model KnowledgeRuleArticle {
+  ruleId    String
+  rule      KnowledgeRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article       @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, articleId])
+  @@index([articleId])
+}
+
+// ─── Quizzes ─────────────────────────────────────────────────────────────────
+
+// kind: "product" | "service" | "final". topics: JSON array of topic keys.
+model Quiz {
+  id                String        @id @default(cuid())
+  key               String        @unique
+  title             String
+  description       String?
+  kind              String
+  topics            String        @default("[]")
+  questionCount     Int
+  passPercent       Int
+  maxAttemptsPerDay Int           @default(2)
+  order             Int           @default(0)
+  active            Boolean       @default(true)
+  attempts          QuizAttempt[]
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+// kind: "choice" | "multi" | "numeric". Every question points at a rule or at a procedure
+// (optionally one numbered step). status: "active" | "review" | "retired"; only "active"
+// questions are drawn. reviewReason: "import" | "rule_changed" | "step_changed".
+// Numeric: the correct answer is `answerExpr` evaluated against the linked rule's value.
+model QuizQuestion {
+  id             String                 @id @default(cuid())
+  key            String                 @unique
+  topic          String
+  kind           String
+  scenario       Boolean                @default(false)
+  prompt         String
+  optionsJson    String                 @default("[]")
+  correctJson    String                 @default("[]")
+  answerExpr     String?
+  answerUnit     String?
+  tolerance      Float                  @default(0)
+  explanation    String?
+  ruleId         String?
+  rule           KnowledgeRule?         @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  articleId      String?
+  article        Article?               @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  stepNo         Int?
+  sourceHash     String?
+  status         String                 @default("active")
+  reviewReason   String?
+  version        Int                    @default(1)
+  approvedById   String?
+  approvedByName String?
+  approvedAt     DateTime?
+  proposals      QuizQuestionProposal[]
+  notices        KnowledgeChangeNotice[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([topic, status])
+  @@index([ruleId])
+  @@index([articleId])
+}
+
+// A suggested new wording for a question taken out of quizzes. Nothing here reaches a quiz
+// until a person approves it. status: "pending" | "ready" | "failed" | "approved" | "rejected".
+model QuizQuestionProposal {
+  id            String       @id @default(cuid())
+  questionId    String
+  question      QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  reason        String
+  contextJson   String       @default("{}")
+  status        String       @default("pending")
+  proposedJson  String?
+  aiModel       String?
+  aiError       String?
+  decidedById   String?
+  decidedByName String?
+  decidedAt     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([questionId, status])
+}
+
+// source: "app" | "manual" (passed outside the app, recorded by a mentor).
+// attemptDay: YYYY-MM-DD in Europe/Warsaw, used for the per-day attempt limit.
+model QuizAttempt {
+  id             String    @id @default(cuid())
+  quizId         String
+  quiz           Quiz      @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  userId         String
+  attemptDay     String
+  source         String    @default("app")
+  questionsJson  String    @default("[]")
+  answersJson    String?
+  total          Int       @default(0)
+  correctCount   Int?
+  scorePercent   Int?
+  passed         Boolean?
+  manualNote     String?
+  recordedById   String?
+  recordedByName String?
+  startedAt      DateTime  @default(now())
+  submittedAt    DateTime?
+
+  @@index([userId, quizId, attemptDay])
+  @@index([quizId, submittedAt])
+}
+
+// ─── Training (onboarding) ───────────────────────────────────────────────────
+
+model TrainingPlan {
+  id          String               @id @default(cuid())
+  key         String               @unique
+  name        String
+  description String?
+  active      Boolean              @default(true)
+  steps       TrainingPlanStep[]
+  enrollments TrainingEnrollment[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+}
+
+// kind: "learn" | "practice" | "task" | "quiz" | "assessment" | "meeting".
+// linksJson: [{ label, href }]. quizKey: the quiz taken in this step.
+// gateQuizKeys: JSON array of quiz keys that must be passed (or waived) before this day opens.
+model TrainingPlanStep {
+  id           String                 @id @default(cuid())
+  planId       String
+  plan         TrainingPlan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  key          String
+  week         Int
+  day          Int
+  order        Int
+  kind         String
+  title        String
+  description  String?
+  linksJson    String                 @default("[]")
+  quizKey      String?
+  gateQuizKeys String                 @default("[]")
+  progress     TrainingStepProgress[]
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  @@unique([planId, key])
+  @@index([planId, day, order])
+}
+
+// status: "active" | "ready" (gotowość do samodzielnej obsługi) | "stopped".
+model TrainingEnrollment {
+  id          String                 @id @default(cuid())
+  planId      String
+  plan        TrainingPlan           @relation(fields: [planId], references: [id], onDelete: Restrict)
+  userId      String
+  mentorId    String?
+  salon       String                 @default("PUL")
+  startDate   DateTime
+  status      String                 @default("active")
+  readyAt     DateTime?
+  readyById   String?
+  readyByName String?
+  note        String?
+  progress    TrainingStepProgress[]
+  assessments TrainingAssessment[]
+  goals       TrainingGoal[]
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  @@unique([planId, userId])
+  @@index([userId])
+}
+
+// status: "done" | "waived" (a quiz step left to be taken in the app without blocking the plan).
+// outsideApp: completed before the app was in use; completedAt is then the actual date.
+model TrainingStepProgress {
+  id             String             @id @default(cuid())
+  enrollmentId   String
+  enrollment     TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  stepId         String
+  step           TrainingPlanStep   @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  status         String             @default("done")
+  completedAt    DateTime
+  outsideApp     Boolean            @default(false)
+  note           String?
+  recordedById   String
+  recordedByName String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([enrollmentId, stepId])
+}
+
+// kind: "email_reply" | "offer" | "simulation". result: "ok" | "needs_fix" | "pass" | "fail".
+// checklistJson (simulation): [{ key, label, required, checked }].
+model TrainingAssessment {
+  id            String             @id @default(cuid())
+  enrollmentId  String
+  enrollment    TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  kind          String
+  title         String
+  week          Int?
+  performedAt   DateTime
+  result        String
+  score         Int?
+  maxScore      Int?
+  checklistJson String?
+  comment       String?
+  assessorId    String
+  assessorName  String
+  createdAt     DateTime           @default(now())
+
+  @@index([enrollmentId, kind])
+}
+
+// status: "open" | "met" | "not_met".
+model TrainingGoal {
+  id            String             @id @default(cuid())
+  enrollmentId  String
+  enrollment    TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  milestoneDay  Int
+  order         Int
+  title         String
+  status        String             @default("open")
+  note          String?
+  decidedAt     DateTime?
+  decidedByName String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([enrollmentId, milestoneDay, order])
+}
+
+// Shown to a person who had already passed the rule's topic when the rule changed.
+// status: "pending" | "done". questionId: the control question, when one is available.
+model KnowledgeChangeNotice {
+  id              String        @id @default(cuid())
+  userId          String
+  ruleId          String
+  rule            KnowledgeRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  ruleVersion     Int
+  questionId      String?
+  question        QuizQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  status          String        @default("pending")
+  answeredCorrect Boolean?
+  attempts        Int           @default(0)
+  createdAt       DateTime      @default(now())
+  doneAt          DateTime?
+
+  @@unique([userId, ruleId, ruleVersion])
+  @@index([userId, status])
 }
