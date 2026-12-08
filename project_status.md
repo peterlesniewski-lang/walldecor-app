@@ -1,5 +1,11 @@
 # Project Status — WallDecor App
 
+## Przypisanie kont i kasa kierowników — 08.12.2026 (#72, produkcja)
+
+- Administrator przypisuje lub zmienia aktywną kartę HR w Ustawieniach → Użytkownicy i dostęp. Kolumna Salon pokazuje przypisanie z centrum kosztów. Przy zmianie salonu tej samej osoby edytuj jej kartę HR.
+- Kierownik obsługuje kasę swojego salonu na zasadach pracownika. Serwer sprawdza aktualne przypisanie przy każdym żądaniu.
+- Przeszło 119 testów kont, kasy i powiązanych funkcji oraz próba zmiany Puławska → Jagiellońska w dwóch lokalnych sesjach. Pierwsze CI zatrzymał test zgody montażowej. Wszystkie 26 testów formularza przeszło lokalnie, a ponowne CI na tym samym kodzie zakończyło się pomyślnie. Na produkcji sprawdzono formularz administratora.
+
 ## Kontakty architektów i dodawanie wzorników — 08.12.2026 (#69, #70, produkcja)
 
 - „Biuro archi” podpowiada kontakty z historii wybranego salonu, także z archiwum. Opcjonalna nazwa biura jest częścią wpisu i obu potwierdzeń.
