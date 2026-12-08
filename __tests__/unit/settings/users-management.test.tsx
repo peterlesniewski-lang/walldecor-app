@@ -26,3 +26,23 @@ describe('installer account management UI', () => {
     expect(screen.getByRole('option', { name: 'INSTALATOR' })).toBeTruthy()
   })
 })
+
+it('offers a new salon card when adding an account and uses the matching card on request', async () => {
+  const lookup = vi.fn().mockResolvedValue({ ok: true, json: async () => [
+    { id: 'found', firstName: 'Anna', lastName: 'Nowak', active: true, costCenterId: 'JAG' },
+  ] })
+  vi.stubGlobal('fetch', lookup)
+  try {
+    render(<UsersManagement users={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj użytkownika' }))
+    fireEvent.change(screen.getByLabelText('Imię i nazwisko'), { target: { value: 'Anna Nowak' } })
+    fireEvent.click(screen.getByLabelText('Dodaj pracownika do HR'))
+    expect(screen.getByDisplayValue('Anna')).toBeTruthy()
+    expect(screen.getByDisplayValue('Nowak')).toBeTruthy()
+    expect((screen.getByLabelText('Salon') as HTMLSelectElement).value).toBe('')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'anna@example.test' } })
+    fireEvent.click(await screen.findByText('Użyj tej karty'))
+    expect(screen.getByText('Wybrano tę kartę.')).toBeTruthy()
+    expect(screen.queryByLabelText('Salon')).toBeNull()
+  } finally { vi.unstubAllGlobals() }
+})
