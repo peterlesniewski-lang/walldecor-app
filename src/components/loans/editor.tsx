@@ -6,6 +6,8 @@ import {
   type LoanCopy,
   defaultDue,
   architectMethod,
+  findArchitects,
+  type ArchitectContact,
   issueMethods,
   methods,
   money,
@@ -22,6 +24,7 @@ export function Editor({
   day,
   staff,
   center,
+  history,
   suggestions,
   copies,
   enabled,
@@ -34,6 +37,7 @@ export function Editor({
   day: string
   staff: string
   center: string
+  history: ArchitectContact[]
   suggestions: string[]
   copies: LoanCopy[]
   enabled: string[]
@@ -57,6 +61,11 @@ export function Editor({
   const r = edit.kind === 'issue' ? null : edit.loan,
     s = r && snapshot(r)
   const [method, setMethod] = useState('')
+  const [query, setQuery] = useState('')
+  const [customer, setCustomer] = useState('')
+  const [phone, setPhone] = useState('')
+  const [office, setOffice] = useState('')
+  const contacts = method === architectMethod ? findArchitects(history, salon, query) : []
   const [deposit, setDeposit] = useState('')
   const waived = r ? r.deposit === 0 : method === architectMethod
   useEffect(() => {
@@ -75,6 +84,7 @@ export function Editor({
           centerId: salon,
           customer: get('customer'),
           phone: get('phone'),
+          ...(waived ? { office: office.trim() } : {}),
           issued,
           due: get('due'),
           items: linked ? selected.map((copy) => copy.id) : books.map((b) => b.trim()).filter(Boolean),
@@ -222,6 +232,7 @@ export function Editor({
                     name="center"
                     value={salon}
                     onChange={(e) => {
+                      setQuery('')
                       setSalon(e.target.value)
                       setSelected([])
                     }}
@@ -236,13 +247,90 @@ export function Editor({
                 </label>
               )}
               <div className={css.pair}>
+                {payment}
+                <label>
+                  Kaucja zwrotna (zł)
+                  <input
+                    name="deposit"
+                    type="number"
+                    min={waived ? '0' : '.01'}
+                    step=".01"
+                    value={waived ? '0' : deposit}
+                    onChange={(e) => setDeposit(e.target.value)}
+                    readOnly={waived}
+                    required={!waived}
+                  />
+                </label>
+              </div>
+              {waived && (
+                <>
+                  {salon && (
+                    <div className={css.contacts}>
+                      <label>
+                        Znajdź architekta w historii salonu
+                        <input
+                          type="search"
+                          autoComplete="off"
+                          placeholder="Biuro, nazwisko lub telefon"
+                          value={query}
+                          onChange={(e) => setQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.preventDefault()
+                          }}
+                        />
+                      </label>
+                      {contacts.map((contact) => (
+                        <button
+                          key={contact.id}
+                          type="button"
+                          onClick={() => {
+                            setCustomer(contact.customer)
+                            setPhone(contact.phone)
+                            setOffice(contact.office)
+                            setQuery('')
+                          }}
+                        >
+                          {contact.customer} · {contact.phone}
+                          {contact.office && <small>{contact.office}</small>}
+                        </button>
+                      ))}
+                      {query.trim() && !contacts.length && (
+                        <small role="status">Brak wyników. Wpisz dane poniżej.</small>
+                      )}
+                    </div>
+                  )}
+                  <label>
+                    Nazwa biura (opcjonalnie)
+                    <input
+                      name="office"
+                      maxLength={150}
+                      value={office}
+                      onChange={(e) => setOffice(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+              <div className={css.pair}>
                 <label>
                   Imię i nazwisko
-                  <input name="customer" required maxLength={150} />
+                  <input
+                    name="customer"
+                    required
+                    maxLength={150}
+                    value={customer}
+                    onChange={(e) => setCustomer(e.target.value)}
+                  />
                 </label>
                 <label>
                   Telefon
-                  <input name="phone" type="tel" required maxLength={30} />
+                  <input
+                    name="phone"
+                    type="tel"
+                    required
+                    maxLength={30}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
                 </label>
                 <label>
                   Data wydania
@@ -325,22 +413,6 @@ export function Editor({
                   </button>
                 </>
               )}
-              <div className={css.pair}>
-                {payment}
-                <label>
-                  Kaucja zwrotna (zł)
-                  <input
-                    name="deposit"
-                    type="number"
-                    min={waived ? '0' : '.01'}
-                    step=".01"
-                    value={waived ? '0' : deposit}
-                    onChange={(e) => setDeposit(e.target.value)}
-                    readOnly={waived}
-                    required={!waived}
-                  />
-                </label>
-              </div>
             </>
           )}
           {waived && <small>Wypożyczenie bez kaucji. Przy zwrocie wystarczy przyjąć wzorniki.</small>}

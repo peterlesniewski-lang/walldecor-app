@@ -136,7 +136,13 @@ it('keeps historical receipts, releases individual copies and closes only after 
 })
 
 it('waives only architect deposits and closes after the last sample returns', async () => {
-  const input = { ...issue, method: 'Biuro archi', deposit: 0, items: ['Archi A', 'Archi B'] }
+  const input = {
+    ...issue,
+    method: 'Biuro archi',
+    office: ' Studio Łuk ',
+    deposit: 0,
+    items: ['Archi A', 'Archi B'],
+  }
   await expect(record(db, 'PUL', { ...input, deposit: 1 })).rejects.toThrow()
   const loan = await record(db, 'PUL', input)
   const ret = {
@@ -154,8 +160,10 @@ it('waives only architect deposits and closes after the last sample returns', as
   expect(status(partial, loan.issued)).toBe('open')
   const closed = await record(db, 'PUL', { ...ret, version: 1, items: [loan.items[1].id] })
   expect(status(closed, loan.issued)).toBe('done')
+  expect(closed.office).toBe('Studio Łuk')
   for (const version of [0, 1, 2]) {
     const html = renderToStaticMarkup(createElement(Receipt, { loan: closed, version }))
+    expect(html).toContain('Studio Łuk')
     expect(html).toContain('Biuro archi')
     expect(html).toContain('Bez kaucji')
     expect(html).toContain('0,00')

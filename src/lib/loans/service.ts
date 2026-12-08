@@ -24,6 +24,7 @@ const command = z.discriminatedUnion('kind', [
       kind: z.literal('issue'),
       centerId: CashierCenterSchema,
       customer: z.string().trim().min(1).max(150),
+      office: z.string().trim().max(150).optional(),
       phone: z
         .string()
         .trim()
@@ -152,6 +153,7 @@ export async function record(db: PrismaClient, userId: string | undefined, input
             ...staff,
             centerId: c.centerId,
             customer: c.customer,
+            office: c.method === architectMethod ? c.office ?? '' : '',
             phone: c.phone,
             issued: c.issued,
             originalDue: due,
