@@ -37,11 +37,11 @@ describe('Cashier UI controls', () => {
     expect(() => parseCashierMoney('21474836,48')).toThrow()
   })
 
-  it('shows cash navigation to admin and employee, never manager or installer', () => {
+  it('shows cash navigation to admins, managers and employees', () => {
     const has = (role: 'ADMIN' | 'EMPLOYEE' | 'MANAGER' | 'INSTALLER') => visibleNavSections(role).flatMap((s) => s.items).some((i) => i.href === '/cashier')
     expect(has('ADMIN')).toBe(true)
     expect(has('EMPLOYEE')).toBe(true)
-    expect(has('MANAGER')).toBe(false)
+    expect(has('MANAGER')).toBe(true)
     expect(has('INSTALLER')).toBe(false)
   })
 

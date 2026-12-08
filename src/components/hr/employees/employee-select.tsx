@@ -10,6 +10,7 @@ interface Employee {
   email: string
   position: string
   active: boolean
+  costCenter?: { name: string }
 }
 
 interface EmployeeSelectProps {
@@ -17,6 +18,7 @@ interface EmployeeSelectProps {
   onChange: (value: string | undefined) => void
   placeholder?: string
   excludeIds?: string[]
+  showCenter?: boolean
   /** Which cards the picker offers. Required: HR pickers pass `staff`, account/installation pickers `all`. */
   kind: 'staff' | 'contractors' | 'all'
 }
@@ -26,9 +28,11 @@ export function EmployeeSelect({
   onChange,
   placeholder = 'Wybierz pracownika…',
   excludeIds = [],
+  showCenter = false,
   kind,
 }: EmployeeSelectProps) {
   const [employees, setEmployees] = useState<Employee[]>([])
+  const [picked, setPicked] = useState<Employee>()
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -67,9 +71,10 @@ export function EmployeeSelect({
 
   const filtered = employees.filter((emp) => !excludeIds.includes(emp.id))
 
-  const selected = employees.find((e) => e.id === value)
+  const selected = employees.find((e) => e.id === value) ?? (picked?.id === value ? picked : undefined)
 
   const handleSelect = (emp: Employee) => {
+    setPicked(emp)
     onChange(emp.id)
     setOpen(false)
     setSearch('')
@@ -98,6 +103,7 @@ export function EmployeeSelect({
             </span>
             <span className="truncate text-[var(--wd-text-primary)]">
               {selected.firstName} {selected.lastName}
+              {showCenter && selected.costCenter && ` · ${selected.costCenter.name}`}
             </span>
           </span>
         ) : (
@@ -119,7 +125,7 @@ export function EmployeeSelect({
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute z-50 top-full mt-1 w-full bg-white border border-[var(--wd-border)] rounded-xl shadow-lg overflow-hidden">
+        <div className={`${showCenter ? 'relative' : 'absolute z-50 top-full'} mt-1 w-full bg-white border border-[var(--wd-border)] rounded-xl shadow-lg overflow-hidden`}>
           {/* Search */}
           <div className="p-2 border-b border-[var(--wd-border)]">
             <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-[var(--wd-surface-2)]">
@@ -129,6 +135,7 @@ export function EmployeeSelect({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
                 placeholder="Szukaj…"
                 className="flex-1 text-sm bg-transparent outline-none text-[var(--wd-text-primary)] placeholder:text-[var(--wd-text-muted)]"
               />
@@ -164,7 +171,7 @@ export function EmployeeSelect({
                     <div className="font-medium text-[var(--wd-text-primary)] truncate">
                       {emp.firstName} {emp.lastName}
                     </div>
-                    <div className="text-xs text-[var(--wd-text-muted)] truncate">{emp.position}</div>
+                    <div className="text-xs text-[var(--wd-text-muted)] truncate">{emp.position}{showCenter && emp.costCenter && ` · ${emp.costCenter.name}`}</div>
                   </div>
                 </button>
               ))

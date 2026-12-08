@@ -4,32 +4,12 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
+import { userSelect } from '@/lib/accounts/user-select'
 import { generateTemporaryPassword, normalizeUsername } from '@/lib/accounts/security'
 import {
   installerEmployeeInvariantConflictMessage,
   isActiveInstallerEmployeeInvariantError,
 } from '@/lib/accounts/installer-invariant'
-
-const userSelect = {
-  id: true,
-  username: true,
-  email: true,
-  name: true,
-  role: true,
-  isActive: true,
-  mustChangePassword: true,
-  passwordChangedAt: true,
-  employeeId: true,
-  createdAt: true,
-  employee: {
-    select: {
-      firstName: true,
-      lastName: true,
-      position: true,
-      divisionId: true,
-    },
-  },
-}
 
 export async function GET() {
   const session = await getServerSession(authOptions)

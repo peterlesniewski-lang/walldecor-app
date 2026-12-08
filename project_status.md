@@ -23,6 +23,12 @@ Testy: nowe 111 PASS (dane importu 16, plan i quizy 42, integracja na prawdziwym
 Zastane, poza zakresem: model `ContentVisibilityGrant` jest w `schema.prisma`, ale nie ma go w migracjach SQL — na świeżej bazie z samych migracji `/knowledge` zwraca 500 dla EMPLOYEE. Do sprawdzenia na produkcji i osobnej migracji.
 
 **Następna sesja:** odbiór PR #71 i zgoda właściciela na wdrożenie; na produkcji migracja, import przyciskiem, zatwierdzenie pytań, zapisanie osoby na plan i odhaczenie etapów już zrobionych; klucz `ANTHROPIC_API_KEY` w Coolify, jeśli propozycje mają działać.
+## Przypisanie kont i kasa kierowników — 08.12.2026 (#72, produkcja)
+
+- Administrator przypisuje lub zmienia aktywną kartę HR w Ustawieniach → Użytkownicy i dostęp. Kolumna Salon pokazuje przypisanie z centrum kosztów. Przy zmianie salonu tej samej osoby edytuj jej kartę HR.
+- Kierownik obsługuje kasę swojego salonu na zasadach pracownika. Serwer sprawdza aktualne przypisanie przy każdym żądaniu.
+- Przeszło 119 testów kont, kasy i powiązanych funkcji oraz próba zmiany Puławska → Jagiellońska w dwóch lokalnych sesjach. Pierwsze CI zatrzymał test zgody montażowej. Wszystkie 26 testów formularza przeszło lokalnie, a ponowne CI na tym samym kodzie zakończyło się pomyślnie. Na produkcji sprawdzono formularz administratora.
+
 ## Kontakty architektów i dodawanie wzorników — 08.12.2026 (#69, #70, produkcja)
 
 - „Biuro archi” podpowiada kontakty z historii wybranego salonu, także z archiwum. Opcjonalna nazwa biura jest częścią wpisu i obu potwierdzeń.

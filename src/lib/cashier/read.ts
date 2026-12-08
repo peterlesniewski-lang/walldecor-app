@@ -69,7 +69,7 @@ export async function loadCashierBootstrap(tx: CashierTx, actor: CashierActor, c
       costCenterId: center,
       ...(auditDateFilter ? { createdAt: auditDateFilter } : {}),
       // The receiving account may hold private owner cash from other sources.
-      ...(actor.role === 'EMPLOYEE' ? { entityType: { not: 'CASH_ACCOUNT' } } : {}),
+      ...(actor.role !== 'ADMIN' ? { entityType: { not: 'CASH_ACCOUNT' } } : {}),
     }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (query.auditPage - 1) * 100, take: 101 }),
     tx.cashDailyReport.findFirst({ where: { costCenterId: center }, select: { id: true }, orderBy: { businessDate: 'desc' } }),
     tx.cashDeposit.aggregate({ where: { status: 'WAITING', report: { costCenterId: center } }, _sum: { declaredCents: true } }),
