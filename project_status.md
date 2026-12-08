@@ -1,5 +1,11 @@
 # Project Status — WallDecor App
 
+## Karta HR przy tworzeniu i edycji konta — 08.12.2026 (#74, produkcja)
+
+- W Ustawieniach → Użytkownicy i dostęp administrator wybiera nową kartę, istniejącą kartę lub konto bez HR. Przy istniejącym koncie użyj „Przypisz pracownika” lub „Zmień pracownika”. Odłączenie zachowuje kartę i historię. Instalator musi mieć kartę.
+- Nowa karta wymaga imienia, nazwiska, stanowiska, salonu i daty rozpoczęcia. E-mail pochodzi z konta. Data domyślna to dzisiaj w Warszawie. Karta jest aktywna od razu. Adres pasujący do karty w HR blokuje duplikat, także przy karcie nieaktywnej. Powiązanie wymaga wyboru administratora.
+- Zapis jest transakcyjny. Sprawdzono lokalnie oba salony, zmianę przypisania, wycofanie zapisu po konflikcie i formularz mobilny. Na produkcji otwarto oba formularze bez zmiany kont. Wymagane CI przeszło, osobny zestaw KSeF nadal ma 11 znanych błędów.
+
 ## Przypisanie kont i kasa kierowników — 08.12.2026 (#72, produkcja)
 
 - Administrator przypisuje lub zmienia aktywną kartę HR w Ustawieniach → Użytkownicy i dostęp. Kolumna Salon pokazuje przypisanie z centrum kosztów. Przy zmianie salonu tej samej osoby edytuj jej kartę HR.
