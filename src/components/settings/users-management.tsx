@@ -19,7 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { AccountHR, useAccountHR } from './account-hr'
+import { AccountHR, SalonAccessField, useAccountHR } from './account-hr'
 import {
   MoreHorizontal,
   Plus,
@@ -53,6 +53,7 @@ interface UserRecord {
   mustChangePassword: boolean
   passwordChangedAt: string | Date | null
   createdAt: string | Date
+  salonAccess?: string | null
   employeeId: string | null
   employee: UserEmployee | null
 }
@@ -242,7 +243,9 @@ function salonLabel(user: UserRecord) {
   if (user.role === 'ADMIN') return 'Oba salony'
   if (!user.employee) return 'Brak przypisania'
   if (!user.employee.active) return 'Nieaktywna karta HR'
-  return salons[user.employee.costCenterId] ?? 'Poza salonami'
+  if (user.role === 'INSTALLER') return 'Bez dostępu'
+  if (user.salonAccess === 'BOTH') return 'Oba salony'
+  return salons[user.salonAccess ?? user.employee.costCenterId] ?? 'Poza salonami'
 }
 
 function AssignEmployeeDialog({ user, taken, onClose, onSuccess }: {
@@ -251,10 +254,15 @@ function AssignEmployeeDialog({ user, taken, onClose, onSuccess }: {
   onClose: () => void
   onSuccess: (updated: UserRecord) => void
 }) {
+  const [scope, setScope] = useState(user.salonAccess ?? '')
   const hr = useAccountHR(user.email, user.name, user.role === 'INSTALLER', user.employeeId)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const showScope = ['EMPLOYEE', 'MANAGER'].includes(user.role) && hr.mode !== 'none'
+  // Changing the linked person defaults back to HR, without inheriting a wider grant.
+  const [replacementScope, setReplacementScope] = useState('')
+  const selectedScope = hr.mode === 'keep' ? scope : replacementScope
   async function save() {
     if (!hr.valid || saving) return
     setSaving(true)
@@ -263,7 +271,7 @@ function AssignEmployeeDialog({ user, taken, onClose, onSuccess }: {
       const response = await fetch(`/api/users/${user.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...hr.payload, previousEmployeeId: user.employeeId }),
+        body: JSON.stringify({ ...hr.payload, previousEmployeeId: user.employeeId, previousSalonAccess: user.salonAccess ?? null, salonAccess: showScope ? selectedScope || null : null }),
       })
       const data = await response.json()
       if (!response.ok) {
@@ -283,18 +291,19 @@ function AssignEmployeeDialog({ user, taken, onClose, onSuccess }: {
     <Dialog open onOpenChange={open => { if (!open && !saving) onClose() }}>
       <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{user.employee ? 'Zmień pracownika' : 'Przypisz pracownika'}</DialogTitle>
+          <DialogTitle>{user.employee ? 'Pracownik i salony' : 'Przypisz pracownika'}</DialogTitle>
         </DialogHeader>
         <p className="text-sm">{user.name} · {user.email}</p>
         {user.employee && (
           <p className="text-sm">
             Obecna karta HR · <Link className="underline" href={`/hr/employees/${user.employeeId}/edit`}>
               {user.employee.firstName} {user.employee.lastName}
-            </Link>
+            </Link> · {salons[user.employee.costCenterId] ?? user.employee.costCenterId}
           </p>
         )}
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save() }}>
           <AccountHR hr={hr} taken={taken} />
+          {showScope && <SalonAccessField value={selectedScope} change={hr.mode === 'keep' ? setScope : setReplacementScope} />}
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Anuluj</Button>
@@ -320,12 +329,14 @@ function AddUserDialog({
   onSuccess: (user: UserRecord) => void
 }) {
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'EMPLOYEE' as Role })
+  const [scope, setScope] = useState('')
   const hr = useAccountHR(form.email, form.name, form.role === 'INSTALLER')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [tempPassword, setTempPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
+  const showScope = ['EMPLOYEE', 'MANAGER'].includes(form.role) && hr.mode !== 'none'
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!hr.valid || saving) return
@@ -335,7 +346,7 @@ function AddUserDialog({
       const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, name: hr.mode === 'new' ? hr.fullName : form.name, ...hr.payload }),
+        body: JSON.stringify({ ...form, name: hr.mode === 'new' ? hr.fullName : form.name, ...hr.payload, salonAccess: showScope ? scope || null : null }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -429,6 +440,7 @@ function AddUserDialog({
             </select>
           </div>
           <AccountHR hr={hr} taken={taken} onName={name => setForm(f => ({ ...f, name }))} />
+          {showScope && <SalonAccessField value={scope} change={setScope} />}
           {error && <p className="text-xs text-red-600">{error}</p>}
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
             <Button type="button" variant="outline" className="flex-1" disabled={saving} onClick={handleClose}>
@@ -522,7 +534,7 @@ function UserRowActions({
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuItem onClick={onAssign}>
             <UserCog size={14} className="mr-2 shrink-0" />
-            {user.employee ? 'Zmień pracownika' : 'Przypisz pracownika'}
+            {user.employee ? 'Pracownik i salony' : 'Przypisz pracownika'}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setShowChangeRole(true)}>
             <UserCog size={14} className="mr-2 shrink-0" />
@@ -704,7 +716,7 @@ export function UsersManagement({ users: initialUsers }: UsersManagementProps) {
                   <div>{salonLabel(user)}</div>
                   {user.employee && <div className="md:hidden">{user.employee.firstName} {user.employee.lastName}</div>}
                   <button type="button" className="mt-1 underline underline-offset-2" onClick={() => setAssigning(user)}>
-                    {user.employee ? 'Zmień pracownika' : 'Przypisz pracownika'}
+                    {user.employee ? 'Pracownik i salony' : 'Przypisz pracownika'}
                   </button>
                 </td>
                 {/* Status */}

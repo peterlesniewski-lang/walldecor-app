@@ -7,12 +7,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { salons, today } from '@/lib/loans/model'
 
-type Mode = 'new' | 'existing' | 'none'
+type Mode = 'keep' | 'new' | 'existing' | 'none'
 type Match = { id: string; firstName: string; lastName: string; costCenterId: string; active: boolean }
 
 export function useAccountHR(email: string, name: string, installer: boolean, current?: string | null) {
   const editing = current !== undefined
-  const [choice, setChoice] = useState<Mode>(editing ? 'existing' : 'none')
+  const [choice, setChoice] = useState<Mode>(current ? 'keep' : editing ? 'existing' : 'none')
   const mode = installer && choice === 'none' ? 'existing' : choice
   const [employeeId, setEmployeeId] = useState<string>()
   const [card, setCard] = useState(() => ({
@@ -68,7 +68,7 @@ export function useAccountHR(email: string, name: string, installer: boolean, cu
       : mode === 'existing'
         ? { employeeId }
         : editing
-          ? { employeeId: null }
+          ? { employeeId: mode === 'keep' ? current : null }
           : {}
   return {
     mode,
@@ -98,6 +98,7 @@ export function AccountHR({
   const { mode, card, matches, current } = hr
   const selected = matches?.find((m) => m.id === hr.employeeId)
   const options = [
+    ['keep', 'Pozostaw obecną kartę HR'],
     ['new', 'Dodaj pracownika do HR'],
     ['existing', 'Powiąż z istniejącym pracownikiem'],
     ['none', 'Konto bez przypisania do HR'],
@@ -106,7 +107,7 @@ export function AccountHR({
     <fieldset className="space-y-3 rounded-xl border border-[var(--wd-border)] p-4">
       <legend className="px-1 text-sm font-semibold">Pracownik i salon</legend>
       {options.map(([value, label]) =>
-        value === 'none' && hr.installer ? null : (
+        (value === 'none' && hr.installer) || (value === 'keep' && !current) ? null : (
           <label key={value} className="flex items-center gap-2 text-sm cursor-pointer">
             <input
               type="radio"
@@ -183,6 +184,7 @@ export function AccountHR({
             ))}
           </div>
           <Label htmlFor="hr-salon">Salon</Label>
+          <p className="text-xs">Salon główny do rozliczeń HR.</p>
           <select
             id="hr-salon"
             required
@@ -226,5 +228,27 @@ export function AccountHR({
         </p>
       )}
     </fieldset>
+  )
+}
+
+export function SalonAccessField({ value, change }: { value: string; change: (value: string) => void }) {
+  return (
+    <div className="space-y-2 border-l-2 border-[#93431d] pl-4">
+      <Label htmlFor="salon-access">Dostęp do salonów</Label>
+      <select
+        id="salon-access"
+        className="w-full rounded-lg border border-[var(--wd-border)] p-2 text-sm"
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      >
+        <option value="">Zgodnie z kartą HR</option>
+        <option value="PUL">Tylko Puławska</option>
+        <option value="JAG">Tylko Jagiellońska</option>
+        <option value="BOTH">Oba salony</option>
+      </select>
+      <p className="text-xs">
+        Dotyczy kasy, wypożyczeń i dodawania egzemplarzy. Rozliczenia HR pozostają w salonie głównym.
+      </p>
+    </div>
   )
 }

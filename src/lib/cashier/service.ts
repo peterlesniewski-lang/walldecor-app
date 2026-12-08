@@ -44,6 +44,7 @@ export async function readCashierBootstrap(db: PrismaClient, userId: string | nu
     const actor = await resolveCashierActor(tx, userId)
     const parsed = CashierQuerySchema.safeParse(input)
     if (!parsed.success) throw new CashierError(400, 'INVALID_QUERY', 'Sprawdź salon, daty, numer strony historii i identyfikator raportu.')
+    if (actor.bothSalons && !parsed.data.costCenterId) throw new CashierError(400, 'SELECT_SALON', 'Wybierz salon.')
     const center = parsed.data.costCenterId ?? actor.costCenterId ?? 'PUL'
     requireCashierCenter(actor, center)
     return loadCashierBootstrap(tx, actor, center, parsed.data, getWarsawBusinessDate(now).isoDate)

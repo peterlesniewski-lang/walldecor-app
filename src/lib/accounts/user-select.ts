@@ -8,6 +8,7 @@ export const userSelect = {
   mustChangePassword: true,
   passwordChangedAt: true,
   employeeId: true,
+  salonAccess: true,
   createdAt: true,
   employee: {
     select: {

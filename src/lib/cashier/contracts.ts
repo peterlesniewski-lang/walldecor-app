@@ -98,6 +98,7 @@ export type CashierPaymentMethod = z.infer<typeof operationFields.method>
 export type CashierDepositStatus = 'WAITING' | 'RECEIVED' | 'VERIFIED' | 'DISCREPANCY' | 'VOID'
 
 export interface CashierActor {
+  bothSalons?: boolean
   id: string
   name: string
   role: 'ADMIN' | 'MANAGER' | 'EMPLOYEE'

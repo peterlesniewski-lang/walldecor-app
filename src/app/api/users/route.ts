@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { AssignmentError, createCard, newEmployeeSchema } from '@/lib/accounts/hr-assignment'
+import { salonAccessSchema } from '@/lib/accounts/salons'
 import { z } from 'zod'
 import { userSelect } from '@/lib/accounts/user-select'
 import { generateTemporaryPassword, normalizeUsername } from '@/lib/accounts/security'
@@ -32,6 +33,7 @@ const createUserSchema = z.object({
   role: z.enum(['ADMIN', 'MANAGER', 'EMPLOYEE', 'INSTALLER']).default('EMPLOYEE'),
   employeeId: z.string().min(1).optional(),
   newEmployee: newEmployeeSchema.optional(),
+  salonAccess: salonAccessSchema.optional(),
 }).refine(data => !(data.employeeId && data.newEmployee))
 
 export async function POST(req: NextRequest) {
@@ -45,6 +47,10 @@ export async function POST(req: NextRequest) {
   }
 
   const { email, name, role, employeeId, newEmployee } = parsed.data
+  const salonAccess = parsed.data.salonAccess ?? null
+  if (salonAccess && ((!employeeId && !newEmployee) || !['EMPLOYEE', 'MANAGER'].includes(role))) {
+    return NextResponse.json({ error: 'Dostęp do salonów wymaga karty pracownika lub kierownika.' }, { status: 400 })
+  }
   const username = normalizeUsername(parsed.data.username)
   if (username.length < 2) {
     return NextResponse.json({ error: 'Login musi mieć co najmniej 2 znaki.' }, { status: 400 })
@@ -78,7 +84,7 @@ export async function POST(req: NextRequest) {
   const passwordHash = await bcrypt.hash(temporaryPassword, 12)
 
   try {
-    const data = { username, email, name, role, passwordHash, mustChangePassword: true, passwordChangedAt: null, isActive: true }
+    const data = { salonAccess, username, email, name, role, passwordHash, mustChangePassword: true, passwordChangedAt: null, isActive: true }
     const user = newEmployee
       ? await prisma.$transaction(async tx => {
           const id = await createCard(tx, email, newEmployee)

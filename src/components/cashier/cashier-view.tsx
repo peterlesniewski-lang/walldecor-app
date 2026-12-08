@@ -16,7 +16,7 @@ const auditLabels: Record<string, string> = {
   CLOSE_REPORT: 'Zamknięcie dnia', CORRECT_REPORT: 'Korekta dnia', RECEIVE_DEPOSIT: 'Odbiór paczki', VERIFY_DEPOSIT: 'Przeliczenie paczki',
 }
 
-export function CashierView() {
+export function CashierView({ initialCenter }: { initialCenter?: CashierCenterId } = {}) {
   const [data, setData] = useState<CashierBootstrap | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -60,7 +60,7 @@ export function CashierView() {
     } finally { if (seq === sequence.current) setLoading(false) }
   }, [])
 
-  useEffect(() => { void reload() }, [reload])
+  useEffect(() => { void reload(initialCenter) }, [reload, initialCenter])
 
   const navigate = (action: () => void) => {
     if (hasUnsavedEdits && !window.confirm('Masz niezapisane dane rozliczenia. Odrzucić je i przejść dalej?')) return
@@ -111,9 +111,9 @@ export function CashierView() {
 
   const locked = busy || loading || needsRefresh
   return <div className={styles.root} aria-busy={busy || loading}>
-    <header className={styles.header}><div><p className={styles.eyebrow}>WallDecor · codzienne rozliczenie</p><h1>Kasa salonu</h1><p className={styles.help}>Policz. Pozostaw kasę stałą. Przekaż depozyt.</p></div>{data && <CashChoice label="Salon" value={data.selectedCostCenterId} onChange={(value) => navigate(() => { setError(''); setStatus(''); void reload(value as CashierCenterId, undefined, from, to) })} options={data.centers.map((center) => ({ value: center.id, label: center.name }))} disabled={locked || data.actor.role !== 'ADMIN'} />}</header>
+    <header className={styles.header}><div><p className={styles.eyebrow}>WallDecor · codzienne rozliczenie</p><h1>Kasa salonu</h1><p className={styles.help}>Policz. Pozostaw kasę stałą. Przekaż depozyt.</p></div>{data && <CashChoice label="Salon" value={data.selectedCostCenterId} onChange={(value) => navigate(() => { if (initialCenter) window.location.replace('/cashier?salon=' + value); else void reload(value as CashierCenterId, undefined, from, to) })} options={data.centers.map((center) => ({ value: center.id, label: center.name }))} disabled={locked || data.centers.length < 2} />}</header>
     <CashError error={error} />{status && <p role="status" className={styles.status}>{status}</p>}
-    <div className={styles.actions}><Button type="button" variant="outline" disabled={busy || loading} onClick={() => navigate(() => { setError(''); void reload(data?.selectedCostCenterId, data?.selectedReport?.id, from, to) })}>Odśwież stan</Button>{loading && <span className={styles.help}>Pobieranie aktualnego stanu…</span>}{needsRefresh && !loading && <span className={styles.warning}>Zapis jest zablokowany do czasu odświeżenia stanu.</span>}</div>
+    <div className={styles.actions}><Button type="button" variant="outline" disabled={busy || loading} onClick={() => navigate(() => { setError(''); void reload(data?.selectedCostCenterId ?? initialCenter, data?.selectedReport?.id, from, to) })}>Odśwież stan</Button>{loading && <span className={styles.help}>Pobieranie aktualnego stanu…</span>}{needsRefresh && !loading && <span className={styles.warning}>Zapis jest zablokowany do czasu odświeżenia stanu.</span>}</div>
     {!data ? !loading && <div className={styles.empty}><h2>Kasa niedostępna</h2><p className={styles.help}>Dostęp wymaga aktywnego konta administratora albo pracownika przypisanego do salonu. Przy błędzie połączenia spróbuj odświeżyć stan.</p></div> : <>
       <div className={styles.tabs} aria-label="Widoki kasy">{[{ id: 'reports', label: 'Rozliczenia dni' }, { id: 'deposits', label: 'Depozyty' }, ...(data.actor.role === 'ADMIN' ? [{ id: 'settings', label: 'Kasa stała i start' }] : []), { id: 'history', label: 'Historia zmian' }].map((item) => <Button key={item.id} type="button" variant="ghost" aria-pressed={tab === item.id} disabled={locked} onClick={() => navigate(() => setTab(item.id))}>{item.label}</Button>)}</div>
       {!data.settings && tab !== 'settings' && <div className={styles.empty}><h2>Ten salon nie ma jeszcze uruchomionej ewidencji</h2><p className={styles.help}>Administrator musi wskazać datę startu, policzone otwarcie i rachunek gotówkowy. Do tego czasu nie tworzymy raportów ani zerowych sald.</p>{data.actor.role === 'ADMIN' && <Button onClick={() => setTab('settings')}>Skonfiguruj kasę salonu</Button>}</div>}

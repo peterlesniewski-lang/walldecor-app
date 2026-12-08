@@ -5,10 +5,10 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { LoanError, record } from '@/lib/loans/service'
 
-export async function saveLoan(input: unknown) {
+export async function saveLoan(input: unknown, center?: string) {
   const session = await getServerSession(authOptions)
   try {
-    const loan = await record(prisma, session?.user.id, input)
+    const loan = await record(prisma, session?.user.id, input, center)
     revalidatePath('/wyp')
     revalidatePath('/biblioteka')
     return { loan }

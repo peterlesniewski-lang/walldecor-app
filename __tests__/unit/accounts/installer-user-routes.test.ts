@@ -86,7 +86,7 @@ describe('installer user account API contract', () => {
 
     expect(response.status).toBe(200)
     expect(mocks.employeeFindUnique).toHaveBeenCalledWith({ where: { id: 'employee-1' }, select: { id: true, active: true } })
-    expect(mocks.userUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { role: 'INSTALLER' } }))
+    expect(mocks.userUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { role: 'INSTALLER', salonAccess: null } }))
   })
 
   it('rejects a role change to INSTALLER without an active linked employee in Polish', async () => {
