@@ -29,6 +29,33 @@ it('preselects a copy, refreshes on conflict and keeps customer details while re
     day: '2024-04-01',
     staff: 'Jan',
     center: 'PUL',
+    history: [
+      {
+        id: 4,
+        centerId: 'PUL',
+        method: 'Biuro archi',
+        office: 'Łuk',
+        customer: 'Anna Test',
+        phone: '123 456 789',
+      },
+      {
+        id: 3,
+        centerId: 'PUL',
+        method: 'Biuro archi',
+        office: '',
+        customer: 'Anna Test',
+        phone: '123456789',
+      },
+      {
+        id: 2,
+        centerId: 'JAG',
+        method: 'Biuro archi',
+        office: 'Łuk',
+        customer: 'Anna Test',
+        phone: '111111111',
+      },
+      { id: 1, centerId: 'PUL', method: 'Karta', office: '', customer: 'Anna Test', phone: '222222222' },
+    ],
     suggestions: [],
     enabled: ['PUL'],
     requested: 1,
@@ -72,10 +99,23 @@ it('preselects a copy, refreshes on conflict and keeps customer details while re
   expect(screen.getByDisplayValue('Jan Test')).toBeTruthy()
   expect(screen.getByDisplayValue('000000000')).toBeTruthy()
   fireEvent.change(payment, { target: { value: 'Biuro archi' } })
+  const search = screen.getByLabelText(/Znajdź architekta/)
+  fireEvent.change(search, { target: { value: 'Anna' } })
+  expect(screen.getAllByRole('button', { name: /Anna Test/ })).toHaveLength(1)
+  fireEvent.change(search, { target: { value: 'luk' } })
+  fireEvent.click(screen.getByRole('button', { name: /Anna Test/ }))
+  expect(screen.getByDisplayValue('Łuk')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Zapisz i drukuj' }))
   await waitFor(() =>
     expect(saveLoan).toHaveBeenLastCalledWith(
-      expect.objectContaining({ items: [2], deposit: 0, method: 'Biuro archi' }),
+      expect.objectContaining({
+        items: [2],
+        deposit: 0,
+        method: 'Biuro archi',
+        office: 'Łuk',
+        customer: 'Anna Test',
+        phone: '123 456 789',
+      }),
     ),
   )
 })

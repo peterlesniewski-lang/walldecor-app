@@ -91,7 +91,7 @@ export function LoanRegister({
   const matches = loans.filter(
     (r) =>
       (!center || center === r.centerId) &&
-      [numberOf(r), r.customer, r.phone, ...r.items.map(registerLabel)].some((v) =>
+      [numberOf(r), r.customer, r.office, r.phone, ...r.items.map(registerLabel)].some((v) =>
         normalize(v.replaceAll('/', '')).includes(needle),
       ),
   )
@@ -128,7 +128,7 @@ export function LoanRegister({
             <input
               type="search"
               aria-label="Szukaj wypożyczenia"
-              placeholder="Klient, telefon, wzornik lub numer…"
+              placeholder="Klient, biuro, telefon, wzornik lub numer…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -155,6 +155,7 @@ export function LoanRegister({
               >
                 <span>
                   <b>{x.customer}</b>
+                  {x.office && <small>{x.office}</small>}
                   <small>
                     {salons[x.centerId]} · {numberOf(x)}
                   </small>
@@ -190,6 +191,7 @@ export function LoanRegister({
                 {badge(r)}
               </div>
               <h2>{r.customer}</h2>
+              {r.office && <p>{r.office}</p>}
               <a href={'tel:' + r.phone.replace(/[^+0-9]/g, '')}>{r.phone}</a>
               <div className={css.block}>
                 <small>
@@ -273,6 +275,7 @@ export function LoanRegister({
       {edit && (
         <Editor
           edit={edit}
+          history={loans}
           staff={staff}
           center={center}
           day={day}

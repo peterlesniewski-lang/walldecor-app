@@ -22,6 +22,30 @@ export const normalize = (s: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f\s()+.-]/g, '')
     .replaceAll('ł', 'l')
+export type ArchitectContact = Pick<Loan, 'id' | 'centerId' | 'method' | 'office' | 'customer' | 'phone'>
+
+// The register is ordered newest first, including closed loans.
+export function findArchitects(history: ArchitectContact[], salon: string, query: string) {
+  const needle = normalize(query)
+  if (!salon || !needle) return []
+  const seen = new Set<string>()
+  const results: ArchitectContact[] = []
+  for (const loan of history) {
+    if (loan.centerId !== salon || loan.method !== architectMethod) continue
+    const person = normalize(loan.customer) + ':' + normalize(loan.phone)
+    const key = person + ':' + normalize(loan.office)
+    if (seen.has(key)) continue
+    seen.add(key)
+    // Skip older entries without an office once the same contact has supplied one.
+    seen.add(person + ':')
+    if ([loan.office, loan.customer, loan.phone].some((value) => normalize(value).includes(needle))) {
+      results.push(loan)
+      if (results.length === 8) break
+    }
+  }
+  return results
+}
+
 export function snapshot(r: Loan, version = r.version) {
   const events = r.events.filter((e) => e.version <= version)
   return {
