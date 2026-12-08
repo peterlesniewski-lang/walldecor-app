@@ -367,11 +367,12 @@ it('protects linked loans and repairs, rolls back a whole stale batch', async ()
     countStock(db, 'admin', { center: 'PUL', approve: true, rows: [{ ...rows[0], quantity: 2 }] }),
   ).rejects.toThrow(/naprawy/)
   await countStock(db, 'admin', { center: 'PUL', approve: true, rows })
-  expect((await inventory(db, 'PUL'))[0].copies.map((c) => [c.busy, c.status])).toEqual([
-    [true, 'ready'],
-    [true, 'ready'],
-    [false, 'repair'],
-  ])
+  const copies = (await inventory(db, 'PUL'))[0].copies
+  expect(Object.fromEntries(copies.map((c) => [c.code, [c.busy, c.status]]))).toEqual({
+    A: [true, 'ready'],
+    B: [true, 'ready'],
+    D: [false, 'repair'],
+  })
   await db.libraryCollection.create({ data: { name: 'Arte AAA', brand: 'Arte' } })
   const batch = await inventory(db, 'PUL')
   await db.libraryCollection.update({ where: { id }, data: { review: 'check' } })
@@ -380,3 +381,46 @@ it('protects linked loans and repairs, rolls back a whole stale batch', async ()
   )
   expect(await db.libraryCount.count()).toBe(1)
 })
+
+it('loads both inventories beyond the SQLite relation parameter limit without losing the last card', async () => {
+  await db.libraryCollection.createMany({
+    data: Array.from({ length: 1205 }, (_, i) => ({ name: 'Arte Test ' + i })),
+  })
+  const last = await db.libraryCollection.findFirstOrThrow({ orderBy: { id: 'desc' } })
+  await db.libraryCopy.createMany({
+    data: [
+      { collectionId: last.id, centerId: 'JAG', code: 'LAST' },
+      { collectionId: last.id, centerId: 'PUL', code: 'OLD', status: 'retired' },
+    ],
+  })
+  for (const center of ['PUL', 'JAG']) {
+    const rows = await inventory(db, center)
+    expect(new Set(rows.map((r) => r.id)).size).toBe(1205)
+    expect(rows.find((r) => r.id === last.id)?.copies.map((c) => c.code)).toEqual(
+      center === 'JAG' ? ['LAST'] : [],
+    )
+  }
+})
+
+it('reads more than the SQLite parameter limit in both salons and sorts across pages', async () => {
+  await db.libraryCollection.createMany({
+    data: Array.from({ length: 1100 }, (_, i) => ({ name: 'Arte Wzornik ' + (1100 - i), brand: 'Arte' })),
+  })
+  const first = await db.libraryCollection.findFirstOrThrow({ orderBy: { id: 'desc' } })
+  await db.libraryCopy.createMany({
+    data: ['PUL', 'JAG'].flatMap((centerId) =>
+      ['ready', 'retired'].map((status) => ({
+        collectionId: first.id,
+        centerId,
+        status,
+        code: centerId + status,
+      })),
+    ),
+  })
+  for (const s of ['PUL', 'JAG']) {
+    const rows = await inventory(db, s)
+    expect(new Set(rows.map((r) => r.id)).size).toBe(1100)
+    expect(rows[0].title).toBe('Wzornik 1')
+    expect(rows[0].copies.map((c) => c.code)).toEqual([s + 'ready'])
+  }
+}, 30000)

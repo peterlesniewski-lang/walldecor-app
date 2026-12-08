@@ -13,30 +13,42 @@ function check(ok: unknown, message: string): asserts ok {
 }
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 export async function inventory(db: Prisma.TransactionClient, s: string, ids?: number[]) {
-  const rows = await db.libraryCollection.findMany({
-    where: { archived: false, id: ids ? { in: ids } : undefined },
-    select: {
-      id: true,
-      name: true,
-      brand: true,
-      review: true,
-      pul: true,
-      jag: true,
-      pulVerified: true,
-      jagVerified: true,
-      counts: { where: { centerId: s } },
-      copies: {
-        where: { centerId: s, status: { not: 'retired' } },
-        orderBy: { id: 'asc' },
-        select: {
-          id: true,
-          code: true,
-          status: true,
-          _count: { select: { items: { where: { returnedAtVersion: null } } } },
+  // Prisma expands parent IDs into SQLite bind parameters for each nested relation.
+  // A negated copy filter prevents automatic splitting above the parameter limit.
+  const limit = 200
+  const read = (after: number) =>
+    db.libraryCollection.findMany({
+      where: { archived: false, id: { gt: after, in: ids } },
+      orderBy: { id: 'asc' },
+      take: limit,
+      select: {
+        id: true,
+        name: true,
+        brand: true,
+        review: true,
+        pul: true,
+        jag: true,
+        pulVerified: true,
+        jagVerified: true,
+        counts: { where: { centerId: s } },
+        copies: {
+          where: { centerId: s, status: { not: 'retired' } },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            code: true,
+            status: true,
+            _count: { select: { items: { where: { returnedAtVersion: null } } } },
+          },
         },
       },
-    },
-  })
+    })
+  const rows = await read(0)
+  while (rows.length && rows.length % limit === 0) {
+    const next = await read(rows[rows.length - 1].id)
+    if (!next.length) break
+    rows.push(...next)
+  }
   return rows
     .map((r) => {
       const c = r.counts[0],
