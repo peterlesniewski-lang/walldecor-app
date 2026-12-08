@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
+import { AssignmentError, createCard, newEmployeeSchema } from '@/lib/accounts/hr-assignment'
 import { z } from 'zod'
 import { userSelect } from '@/lib/accounts/user-select'
 import { generateTemporaryPassword, normalizeUsername } from '@/lib/accounts/security'
@@ -26,11 +27,12 @@ export async function GET() {
 
 const createUserSchema = z.object({
   username: z.string().min(2),
-  email: z.string().email(),
+  email: z.string().trim().email(),
   name: z.string().min(1),
   role: z.enum(['ADMIN', 'MANAGER', 'EMPLOYEE', 'INSTALLER']).default('EMPLOYEE'),
-  employeeId: z.string().optional(),
-})
+  employeeId: z.string().min(1).optional(),
+  newEmployee: newEmployeeSchema.optional(),
+}).refine(data => !(data.employeeId && data.newEmployee))
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -39,10 +41,10 @@ export async function POST(req: NextRequest) {
 
   const parsed = createUserSchema.safeParse(await req.json())
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid input', details: parsed.error.flatten() }, { status: 400 })
+    return NextResponse.json({ error: 'Sprawdź dane konta i karty HR.', details: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { email, name, role, employeeId } = parsed.data
+  const { email, name, role, employeeId, newEmployee } = parsed.data
   const username = normalizeUsername(parsed.data.username)
   if (username.length < 2) {
     return NextResponse.json({ error: 'Login musi mieć co najmniej 2 znaki.' }, { status: 400 })
@@ -58,17 +60,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Email już istnieje w systemie.' }, { status: 409 })
   }
 
-  if (role === 'INSTALLER') {
-    if (!employeeId) {
-      return NextResponse.json({ error: 'Konto instalatora musi być powiązane z aktywnym pracownikiem.' }, { status: 400 })
-    }
-    const installerEmployee = await prisma.employee.findUnique({ where: { id: employeeId }, select: { id: true, active: true } })
-    if (!installerEmployee?.active) {
-      return NextResponse.json({ error: 'Konto instalatora wymaga istniejącego aktywnego pracownika.' }, { status: 400 })
-    }
+  if (role === 'INSTALLER' && !employeeId && !newEmployee) {
+    return NextResponse.json({ error: 'Konto instalatora wymaga aktywnej karty HR.' }, { status: 400 })
   }
-
   if (employeeId) {
+    const employee = await prisma.employee.findUnique({ where: { id: employeeId }, select: { id: true, active: true } })
+    if (!employee?.active) {
+      return NextResponse.json({ error: 'Wybierz aktywną kartę pracownika.' }, { status: 400 })
+    }
     const empUser = await prisma.user.findUnique({ where: { employeeId } })
     if (empUser) {
       return NextResponse.json({ error: 'Ten pracownik ma już powiązane konto.' }, { status: 409 })
@@ -79,22 +78,17 @@ export async function POST(req: NextRequest) {
   const passwordHash = await bcrypt.hash(temporaryPassword, 12)
 
   try {
-    const user = await prisma.user.create({
-      data: {
-        username,
-        email,
-        name,
-        role,
-        passwordHash,
-        mustChangePassword: true,
-        passwordChangedAt: null,
-        isActive: true,
-        ...(employeeId ? { employeeId } : {}),
-      },
-      select: userSelect,
-    })
+    const data = { username, email, name, role, passwordHash, mustChangePassword: true, passwordChangedAt: null, isActive: true }
+    const user = newEmployee
+      ? await prisma.$transaction(async tx => {
+          const id = await createCard(tx, email, newEmployee)
+          return tx.user.create({ data: { ...data, employeeId: id }, select: userSelect })
+        })
+      : await prisma.user.create({ data: { ...data, employeeId }, select: userSelect })
     return NextResponse.json({ ...user, temporaryPassword }, { status: 201 })
   } catch (error) {
+    if (error instanceof AssignmentError) return NextResponse.json({ error: error.message }, { status: error.status })
+    if ((error as { code?: string }).code === 'P2002') return NextResponse.json({ error: 'Login, e-mail lub karta HR są już zajęte. Odśwież listę.' }, { status: 409 })
     if (role === 'INSTALLER' && isActiveInstallerEmployeeInvariantError(error)) {
       return NextResponse.json({ error: installerEmployeeInvariantConflictMessage }, { status: 409 })
     }

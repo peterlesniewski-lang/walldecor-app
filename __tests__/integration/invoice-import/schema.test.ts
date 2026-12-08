@@ -200,9 +200,10 @@ describe('invoice import draft additive schema', () => {
     let db = new PrismaClient({ datasources: { db: { url: upgradeDatabaseUrl } } })
     try {
       await db.costCenter.create({ data: { id: 'upgrade-center', name: 'Upgrade Center' } })
-      await db.user.create({ data: {
-        id: 'upgrade-user', name: 'Upgrade User', email: 'upgrade@example.test', passwordHash: 'test-only', role: 'ADMIN',
-      } })
+      await db.$executeRaw`
+        INSERT INTO "User" ("id", "name", "email", "passwordHash", "role")
+        VALUES ('upgrade-user', 'Upgrade User', 'upgrade@example.test', 'test-only', 'ADMIN')
+      `
       await db.revenue.create({ data: {
         id: 'upgrade-revenue', year: 2026, month: 9, amount: 1234.56, costCenterId: 'upgrade-center', channel: 'SALON',
       } })
@@ -217,7 +218,9 @@ describe('invoice import draft additive schema', () => {
     db = new PrismaClient({ datasources: { db: { url: upgradeDatabaseUrl } } })
     try {
       expect(await tableNames(db)).toHaveLength(4)
-      await expect(db.user.findUniqueOrThrow({ where: { id: 'upgrade-user' } })).resolves.toMatchObject({ email: 'upgrade@example.test' })
+      await expect(db.user.findUniqueOrThrow({ where: { id: 'upgrade-user' } })).resolves.toMatchObject({
+        email: 'upgrade@example.test', googleSubject: null,
+      })
       await expect(db.revenue.findUniqueOrThrow({ where: { id: 'upgrade-revenue' } })).resolves.toMatchObject({ amount: 1234.56 })
       await expect(db.aiJob.findUniqueOrThrow({ where: { id: 'upgrade-ai-job' } })).resolves.toMatchObject({ status: 'QUEUED' })
       expect(await db.ksefInvoice.count()).toBe(0)

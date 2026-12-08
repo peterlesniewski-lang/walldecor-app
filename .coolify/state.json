@@ -5,8 +5,8 @@
   "environment_uuid": "bckogwk400o8kg8ks08cs8c4",
   "server_uuid": "tgso04og4wcwk0oc0o84s8gw",
   "url": "https://app.walldecor.pl",
-  "deployed_commit": "4d855e3980445e79e6f069084e38e5524ef3d2e1",
-  "deployment_uuid": "kogintbrrb7k7gmgcunfaina",
+  "deployed_commit": "5fd233637b4b3bb8a7e9f37bc870ac8b04007e5e",
+  "deployment_uuid": "ix1vdlp8swlzqerzzlc0avp8",
   "status": "finished",
   "verified_at": "2026-12-08",
   "verified": [
@@ -16,8 +16,8 @@
     "no_pending_migrations",
     "anonymous_login_redirect",
     "approved_image_reference",
-    "production_admin_assignment_dialog",
-    "local_manager_live_session_and_salon_isolation"
+    "production_admin_create_and_edit_forms",
+    "local_salon_creation_mobile_assignment_and_duplicate_guard"
   ],
   "build_pipeline": {
     "workflow": ".github/workflows/build-image.yml",
@@ -32,9 +32,9 @@
     "package_visibility": "private",
     "registry_login": "verified_read_packages",
     "configured_at": "2026-10-14",
-    "image_source_commit": "4d855e3980445e79e6f069084e38e5524ef3d2e1",
-    "candidate_digest": "sha256:bdd9ac96fe15054f14b65307fbb82216a67478fa8fc6d106072cc2a1479c6d29",
-    "workflow_run_id": 48086776449,
+    "image_source_commit": "5fd233637b4b3bb8a7e9f37bc870ac8b04007e5e",
+    "candidate_digest": "sha256:a9d88733084934971ac29f8d20fac20dffc515c1161dabd46b05c5fa010df123",
+    "workflow_run_id": 48096288755,
     "build_status": "success",
     "package_visibility_verified": true,
     "inherit_repository_access": false,
@@ -44,19 +44,18 @@
     "registry_login_verified_at": "2026-12-03"
   },
   "previous_verification": {
-    "deployed_commit": "fe50cb10b2bf0108780635b14df148d660b25a89",
-    "digest": "sha256:b07afa61a7e479765e16b803f010e50925245802cbe3a8ae092d239fd1e7d2dd",
+    "deployed_commit": "4d855e3980445e79e6f069084e38e5524ef3d2e1",
+    "digest": "sha256:bdd9ac96fe15054f14b65307fbb82216a67478fa8fc6d106072cc2a1479c6d29",
     "verified_at": "2026-12-08",
     "verified": [
       "healthy",
       "health_http_200",
       "sqlite_backup_created",
-      "loan_office_migration_applied",
+      "no_pending_migrations",
       "anonymous_login_redirect",
       "approved_image_reference",
-      "production_admin_new_card_and_architect_fields",
-      "local_staff_add_copy",
-      "local_architect_reuse_and_receipts"
+      "production_admin_assignment_dialog",
+      "local_manager_live_session_and_salon_isolation"
     ]
   },
   "library_studio": {

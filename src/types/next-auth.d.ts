@@ -27,5 +27,6 @@ declare module 'next-auth/jwt' {
     username?: string | null
     employeeId?: string | null
     mustChangePassword?: boolean
+    googleSubject?: string
   }
 }

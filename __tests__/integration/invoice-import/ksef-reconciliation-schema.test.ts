@@ -22,7 +22,10 @@ function emptyDatabase(name: string) {
 }
 
 async function seed(db: PrismaClient) {
-  await db.user.create({ data: { id: 'owner', name: 'Owner', email: 'schema@example.test', passwordHash: 'test-only', role: 'ADMIN' } })
+  await db.user.create({
+    data: { id: 'owner', name: 'Owner', email: 'schema@example.test', passwordHash: 'test-only', role: 'ADMIN' },
+    select: { id: true },
+  })
   await db.invoiceImportBatch.create({ data: { id: 'batch', ownerUserId: 'owner' } })
   for (const id of ['a', 'b']) {
     await db.invoiceAttachment.create({ data: { id, storageKey: id, sha256: id.repeat(64), originalName: 'file.png', mimeType: 'image/png', byteSize: 1, state: 'READY', createdById: 'owner' } })
