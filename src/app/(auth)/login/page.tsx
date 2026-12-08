@@ -1,4 +1,7 @@
 import { LoginForm } from '@/components/shared/login-form'
+import { authOptions } from '@/lib/auth'
+
+export const dynamic = 'force-dynamic'
 
 export default function LoginPage() {
   return (
@@ -12,7 +15,7 @@ export default function LoginPage() {
             Panel zarządzania
           </p>
         </div>
-        <LoginForm />
+        <LoginForm googleEnabled={authOptions.providers.some((provider) => provider.id === 'google')} />
       </div>
     </div>
   )
