@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## „Wynik teraz”: okresy i paski bez kwot — 08.12.2026 (zbudowane, niewdrożone)
+## „Wynik teraz”: okresy i paski bez kwot — 08.12.2026 (#75, produkcja)
 
 - `/finance` ma widoki Miesiąc / 3 miesiące / 6 miesięcy (liczone wstecz od bieżącego) / Rok (od stycznia), parametr `?period=`.
 - Admin: miesiąc bez zmian; dłuższe okresy pokazują sumy, pasek progu i procenty poszczególnych miesięcy.
@@ -9,7 +9,7 @@
 - Niezatwierdzone faktury z poprzednich miesięcy zaniżają średnią (pasek zbyt optymistyczny).
 - Moduł Break-even bez zmian (brak zdefiniowanych kosztów stałych na produkcji).
 
-## Zasady obsługi klienta i szkolenie nowej osoby — 08.12.2026 (PR #71, gałąź `feature/knowledge-training`, niewdrożone)
+## Zasady obsługi klienta i szkolenie nowej osoby — 08.12.2026 (#71, produkcja)
 
 ```
 [x] Migracja 20261208090000_knowledge_rules_training: wyłącznie nowe tabele (zasady z historią, dostawcy, wersje artykułów, quizy, pytania, propozycje, podejścia, plan szkolenia, postęp, oceny, cele, informacje o zmianie zasady)
