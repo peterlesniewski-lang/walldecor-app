@@ -187,10 +187,36 @@ it('rejects stale or ambiguous links and rolls back all assignments if activatio
   expect((await register(db, 'staff')).enabled).toEqual(['PUL'])
 })
 
+it('lets salon staff create shared cards and add pending copies only at their own salon', async () => {
+  const card = { kind: 'new', name: 'Lanai', brand: 'Arte' }
+  for (const who of [undefined, 'inactive', 'installer'])
+    await expect(change(db, who, card)).rejects.toThrow()
+  const id = (await change(db, 'staff', card))!
+  await expect(change(db, 'manager', card)).rejects.toThrow(/już istnieje/)
+  await change(db, 'manager', { ...card, name: 'Selva' })
+  const add = { kind: 'add', ...(await revision(id)), code: '' }
+  await expect(change(db, 'staff', { ...add, center: 'JAG' })).rejects.toThrow(/uprawnień/)
+  await change(db, 'staff', { ...add, center: 'PUL' })
+  const copy = await db.libraryCopy.findFirstOrThrow({ where: { collectionId: id } })
+  expect(copy).toMatchObject({ centerId: 'PUL', status: 'pending', code: expect.stringMatching(/^W-/) })
+  const rev = { ...(await revision(id)), center: 'PUL' }
+  for (const op of [
+    { ...rev, kind: 'verify' },
+    { ...rev, kind: 'copy', copy: copy.id, status: 'ready' },
+    { ...rev, kind: 'archive', archive: 'yes' },
+  ])
+    await expect(change(db, 'staff', op)).rejects.toThrow(/uprawnień/)
+  expect(
+    (await db.libraryAudit.findMany({ where: { actorId: 'staff' }, orderBy: { id: 'asc' } })).map(
+      (row) => row.action,
+    ),
+  ).toEqual(['library.new', 'library.add'])
+})
+
 it('enforces both sides of transfers, invalidates shelf checks, and restores an archived collection', async () => {
   const id = await create()
   const add = { kind: 'add', ...(await revision(id)), center: 'PUL', code: 'wd-1' }
-  for (const who of [undefined, 'staff', 'other', 'installer', 'inactive'])
+  for (const who of [undefined, 'other', 'installer', 'inactive'])
     await expect(change(db, who, add)).rejects.toThrow()
   await change(db, 'manager', add)
   const copy = await db.libraryCopy.findUniqueOrThrow({ where: { code: 'WD-1' } })

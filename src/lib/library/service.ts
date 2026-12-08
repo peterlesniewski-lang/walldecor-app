@@ -82,7 +82,6 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
         requireThat(admin)
         await tx.libraryRequest.update({ where: { id: c.id }, data: { closed: true } })
       } else if (c.kind === 'new') {
-        requireThat(admin)
         c.name = fullName(c.name, c.brand)
         requireThat(c.name.length <= 150, 'Producent i wzornik mogą mieć łącznie do 150 znaków.')
         const names = await tx.libraryCollection.findMany({ select: { name: true } })
@@ -144,7 +143,8 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
         if (c.kind === 'edit') {
           requireThat(admin)
           const previous = parts(row.name, row.brand)
-          c.name = previous.title === c.name && previous.brand === c.brand ? row.name : fullName(c.name, c.brand)
+          c.name =
+            previous.title === c.name && previous.brand === c.brand ? row.name : fullName(c.name, c.brand)
           requireThat(c.name.length <= 150, 'Producent i wzornik mogą mieć łącznie do 150 znaków.')
           before = {
             name: row.name,
@@ -193,7 +193,7 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
             data: { archived: c.archive === 'yes' },
           })
         } else {
-          requireThat(own(c.center))
+          requireThat(c.kind === 'add' ? admin || a.centerId === c.center : own(c.center))
           requireThat(!row.archived, 'Najpierw przywróć kolekcję.')
           const flags: Record<string, boolean> = { [verified(c.center)]: false }
           if (c.kind === 'verify') {

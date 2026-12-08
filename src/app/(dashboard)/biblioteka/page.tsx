@@ -211,11 +211,11 @@ export default async function Library({
   const tab = request ? 'request' : id ? 'detail' : view || 'list'
   const admin = access.role === 'ADMIN',
     center = access.centerId
-  if (!admin && !['list', 'detail', 'request'].includes(tab)) notFound()
+  if (!admin && !['list', 'detail', 'request', 'new'].includes(tab)) notFound()
   const enabled = (await prisma.libraryCenter.findMany({ where: { enabled: true } })).map((c) => c.id)
   const tabs: Record<string, string> = {
     list: 'Kolekcje',
-    ...(admin ? { request: 'Zgłoś brak' } : {}),
+    request: 'Zgłoś brak',
     ...(admin
       ? {
           queue: 'Do decyzji',
@@ -233,15 +233,9 @@ export default async function Library({
         <span className={css.count}>WallDecor / Salony</span>
         <div className={css.heading}>
           <h1>Biblioteka wzorników</h1>
-          {admin ? (
-            <Link className={css.action} href="/biblioteka?view=new">
-              + Dodaj wzornik
-            </Link>
-          ) : (
-            <Link className={css.action} href="/biblioteka?view=request">
-              Zgłoś brak wzornika
-            </Link>
-          )}
+          <Link className={css.action} href="/biblioteka?view=new">
+            + Dodaj wzornik
+          </Link>
         </div>
       </header>
       <nav aria-label="Biblioteka">
@@ -269,7 +263,7 @@ export default async function Library({
         <section>
           <h2>Nowy wzornik</h2>
           <p>
-            Po utworzeniu karty wybierz salon i kliknij „Dodaj egzemplarz”. Jeśli karta już istnieje,{' '}
+            Po utworzeniu karty przy swoim salonie kliknij „Dodaj egzemplarz”. Jeśli karta już istnieje,{' '}
             <Link href="/biblioteka">wyszukaj wzornik</Link> i dodaj kolejną sztukę.
           </p>
           <Form kind="new" button="Utwórz kartę">
