@@ -1,10 +1,12 @@
+import { BrandField } from '@/components/library/brand'
+import { brandList } from '@/lib/library/names'
 import { Scan, StockPage } from '@/components/library/stock-page'
 import Link from 'next/link'
 import { getServerSession } from 'next-auth'
 import { notFound } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { actor, LoanError } from '@/lib/loans/service'
+import { actor, LoanError, manualConflicts } from '@/lib/loans/service'
 import { salons } from '@/lib/loans/model'
 import { readShop, derive } from '@/lib/library/shop-model'
 import { reviewKey } from '@/lib/library/shop-service'
@@ -14,7 +16,16 @@ import { Form, ImportPanel } from '@/components/library/forms'
 import { ShopPanel } from '@/components/library/shop-panel'
 import css from '@/components/library/library.module.css'
 
-async function List({ enabled, review }: { enabled: string[]; review: boolean }) {
+async function List({
+  enabled,
+  review,
+  center,
+}: {
+  enabled: string[]
+  review: boolean
+  center: string | null
+}) {
+  const conflict = await manualConflicts(prisma)
   const report = await prisma.librarySync.findUnique({ where: { id: reviewKey } })
   const reasons: Record<string, string> = JSON.parse(report?.data || '{}')
   const page = async (last: number) =>
@@ -43,6 +54,7 @@ async function List({ enabled, review }: { enabled: string[]; review: boolean })
           shopData: true,
           copies: {
             select: {
+              id: true,
               code: true,
               centerId: true,
               status: true,
@@ -66,7 +78,11 @@ async function List({ enabled, review }: { enabled: string[]; review: boolean })
         pending,
         mismatch,
         error: !!error,
-        copies: copies.map(({ _count, ...c }) => ({ ...c, busy: !!_count.items })),
+        copies: copies.map(({ _count, ...c }) => ({
+          ...c,
+          busy: !!_count.items,
+          manualConflict: conflict(c.centerId, r.name, c.code),
+        })),
       }
     })
   const rows = await page(0)
@@ -75,16 +91,16 @@ async function List({ enabled, review }: { enabled: string[]; review: boolean })
     if (!next.length) break
     rows.push(...next)
   }
-  return <Catalog key={String(review)} rows={rows} enabled={enabled} review={review} />
+  return <Catalog key={String(review)} rows={rows} enabled={enabled} review={review} printCenter={center} />
 }
 async function Activation({ enabled }: { enabled: string[] }) {
   return (
     <>
       <h2>Przejście na wydawanie po kodzie</h2>
       <p>
-        Do czasu przełączenia salon wydaje książki jak dotychczas. Uwzględnij w spisie także sztuki u
-        klientów. Po przełączeniu każde nowe wydanie wymaga kodu. Stare potwierdzenia zachowają pierwotną
-        treść.
+        W trybie przejściowym możesz łączyć egzemplarze z kodami i wpisy po nazwie. Przypisz tylko otwarte
+        pozycje bez kodu. Uwzględnij w spisie także sztuki u klientów. Po przełączeniu każde nowe wydanie
+        wymaga kodu. Stare potwierdzenia zachowają pierwotną treść.
       </p>
       {await Promise.all(
         Object.entries(salons).map(async ([center, label]) => {
@@ -96,21 +112,35 @@ async function Activation({ enabled }: { enabled: string[] }) {
               </section>
             )
           const open = await prisma.sampleLoanItem.findMany({
-            where: { loan: { centerId: center }, returnedAtVersion: null },
+            where: { loan: { centerId: center }, returnedAtVersion: null, copyId: null },
             select: { id: true, name: true, loanId: true },
           })
           const copies = await prisma.libraryCopy.findMany({
-            where: { centerId: center, status: 'ready', collection: { archived: false, review: '' } },
-            select: { id: true, code: true, collection: { select: { name: true } } },
+            where: {
+              centerId: center,
+              status: 'ready',
+
+              collection: { archived: false, review: '' },
+            },
+            select: {
+              id: true,
+              code: true,
+              collection: { select: { name: true } },
+              _count: { select: { items: { where: { returnedAtVersion: null } } } },
+            },
             orderBy: { collection: { name: 'asc' } },
           })
+          const free = copies.filter((c) => !c._count.items)
           return (
             <section key={center}>
-              <h3>{label} · wpisy ręczne</h3>
+              <h3>{label} · tryb przejściowy</h3>
               <p>
-                Potwierdzone sztuki · {copies.length} / pozycje u klientów · {open.length}
+                Wolne kody do przypisania · {free.length} / u klientów bez kodu · {open.length}
               </p>
-              {copies.length > 0 && (
+              {(!copies.length || free.length < open.length) && (
+                <p>Potwierdź w spisie egzemplarze potrzebne do przełączenia salonu.</p>
+              )}
+              {copies.length > 0 && free.length >= open.length && (
                 <Form
                   kind="activate"
                   button={'Przełącz salon ' + label}
@@ -124,7 +154,7 @@ async function Activation({ enabled }: { enabled: string[] }) {
                         <option disabled value="">
                           Przypisz sztukę
                         </option>
-                        {copies.map((c) => (
+                        {free.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.collection.name} · {c.code}
                           </option>
@@ -260,8 +290,8 @@ export default async function Library({
         ))}
       </nav>
       {tab === 'stock' && <StockPage access={access} center={salon} />}
-      {tab === 'scan' && scan && <Scan access={access} id={scan} enabled={enabled} />}
-      {tab === 'list' && <List enabled={enabled} review={links === 'review'} />}
+      {tab === 'scan' && scan && <Scan access={access} id={scan} />}
+      {tab === 'list' && <List enabled={enabled} center={center} review={links === 'review'} />}
       {tab === 'detail' && (
         <Detail
           id={Number(id)}
@@ -279,10 +309,11 @@ export default async function Library({
             <Link href="/biblioteka">wyszukaj wzornik</Link> i dodaj kolejną sztukę.
           </p>
           <Form kind="new" button="Utwórz kartę">
-            <label>
-              Producent
-              <input name="brand" />
-            </label>
+            <BrandField
+              names={brandList(
+                await prisma.libraryCollection.findMany({ select: { name: true, brand: true } }),
+              )}
+            />
             <label>
               Wzornik i wydanie
               <input name="name" required maxLength={150} />

@@ -1,7 +1,8 @@
+import { brandList } from '@/lib/library/names'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import type { actor } from '@/lib/loans/service'
+import { type actor, manualConflicts } from '@/lib/loans/service'
 import { salons } from '@/lib/loans/model'
 import { inventory, canApprove } from '@/lib/library/count'
 import { CoverPreview } from './cover'
@@ -33,6 +34,7 @@ export async function StockPage({ access, center }: { access: Access; center?: s
   return (
     <Stock
       key={s}
+      brands={brandList(await prisma.libraryCollection.findMany({ select: { name: true, brand: true } }))}
       center={s}
       both={!access.centerId}
       rows={rows}
@@ -42,7 +44,7 @@ export async function StockPage({ access, center }: { access: Access; center?: s
   )
 }
 
-export async function Scan({ access, id, enabled }: { access: Access; id: string; enabled: string[] }) {
+export async function Scan({ access, id }: { access: Access; id: string }) {
   if (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647) notFound()
   const c = await prisma.libraryCopy.findUnique({
     where: { id: Number(id) },
@@ -55,6 +57,7 @@ export async function Scan({ access, id, enabled }: { access: Access; id: string
   })
   if (!c || (access.centerId && access.centerId !== c.centerId))
     return <section>Egzemplarz jest poza Twoim salonem lub nie istnieje.</section>
+  const conflict = await manualConflicts(prisma)
   const reason = c._count.items
     ? 'Wypożyczony'
     : c.collection.archived
@@ -67,8 +70,8 @@ export async function Scan({ access, id, enabled }: { access: Access; id: string
             ? 'Wycofany'
             : c.status !== 'ready'
               ? 'Do potwierdzenia'
-              : !enabled.includes(c.centerId)
-                ? 'Salon nadal prowadzi wypożyczenia ręcznie.'
+              : conflict(c.centerId, c.collection.name, c.code)
+                ? 'Sprawdź otwarte wydanie bez kodu o tej nazwie.'
                 : ''
   return (
     <section>

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { save, saveCount } from '@/app/(dashboard)/biblioteka/actions'
 import type { StockRow } from '@/lib/library/count'
 import { normalize, salons } from '@/lib/loans/model'
+import { BrandField } from './brand'
 import { CoverEditor } from './cover'
 import { Labels } from './labels'
 import { stockLabels } from './catalog'
@@ -17,7 +18,9 @@ export function Stock({
   both,
   approve,
   legacy,
+  brands,
 }: {
+  brands: string[]
   rows: StockRow[]
   center: string
   both: boolean
@@ -25,6 +28,7 @@ export function Stock({
   legacy: { name: string; loanId: number }[]
 }) {
   const router = useRouter()
+  const [created, resetBrand] = useState(0)
   const [brand, B] = useState(''),
     [query, Q] = useState(''),
     [filter, F] = useState('todo'),
@@ -159,6 +163,7 @@ export function Stock({
                 F('todo')
                 P(0)
                 form.reset()
+                resetBrand((n) => n + 1)
                 M('Dodano kartę. Ustaw liczbę sztuk i zapisz spis.')
                 router.refresh()
               } catch {
@@ -168,10 +173,7 @@ export function Stock({
           }}
         >
           <input type="hidden" name="kind" value="new" />
-          <label>
-            Producent
-            <input name="brand" maxLength={100} />
-          </label>
+          <BrandField key={created} names={brands} />
           <label>
             Wzornik
             <input name="name" required maxLength={150} />

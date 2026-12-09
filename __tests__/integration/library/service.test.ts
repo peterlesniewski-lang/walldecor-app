@@ -466,3 +466,63 @@ it('shares a private cover across salons without invalidating counts or attachin
   expect(await db.libraryCover.count()).toBe(0)
   expect(await db.libraryAudit.count({ where: { action: { startsWith: 'library.cover.' } } })).toBe(3)
 })
+
+it('mixes names and codes, protects stock and reconciles only outstanding uncoded items', async () => {
+  const id = await create()
+  const copy = async (code: string, centerId = 'PUL') =>
+    db.libraryCopy.create({ data: { collectionId: id, code, centerId, status: 'ready' } })
+  const a = await copy('MIX1'),
+    b = await copy('MIX2'),
+    other = await copy('MIX3', 'JAG')
+  const send = (items: (string | number)[]) => record(db, 'staff', { ...issue, transition: true, items })
+  const view = await register(db, 'staff')
+  expect(view.catalog.map((c) => c.name)).toContain('Arte Lanai')
+  expect(view.copies.map((c) => c.id)).toEqual([a.id, b.id])
+  await expect(send([other.id])).rejects.toThrow()
+  await expect(send([a.id, ' Arte Lanai '])).rejects.toThrow(/kod/)
+  await expect(send(['mix1'])).rejects.toThrow(/kod/)
+  const loan = await send(['Nowa karta', a.id])
+  expect(loan.items.map((i) => [i.name, i.copyId, i.copyCode])).toEqual([
+    ['Nowa karta', null, null],
+    ['Arte Lanai', a.id, a.code],
+  ])
+  await expect(send(['Inna', a.id])).rejects.toThrow()
+  await expect(admin(activate({ [loan.items[0].id]: a.id }))).rejects.toThrow()
+  await admin(activate({ [loan.items[0].id]: b.id }))
+  expect((await register(db, 'staff')).loans[0].items.map((i) => i.copyId)).toEqual([b.id, a.id])
+  await expect(send(['Inna'])).rejects.toThrow(/Tryb/)
+  await record(db, 'staff', {
+    kind: 'return',
+    id: loan.id,
+    version: 0,
+    day: issue.issued,
+    items: [loan.items[1].id],
+    refund: 0,
+    method: null,
+  })
+  expect((await register(db, 'staff')).copies.map((c) => c.busy)).toEqual([false, true])
+})
+
+it('blocks an exact outstanding manual name after stock confirmation without guessing its copy', async () => {
+  const id = await create()
+  await record(db, 'staff', { ...issue, items: ['Arte Lanai'] })
+  const copy = await db.libraryCopy.create({
+    data: { collectionId: id, centerId: 'PUL', code: 'NOW', status: 'ready' },
+  })
+  expect((await register(db, 'staff')).copies[0].manualConflict).toBe(true)
+  await expect(record(db, 'staff', { ...issue, transition: true, items: [copy.id] })).rejects.toThrow(
+    /bez kodu/,
+  )
+})
+it('uses existing producer spelling and keeps genuinely new brands', async () => {
+  await create()
+  const id = await admin({ kind: 'new', brand: '  aRTE ', name: 'Nowa' })
+  expect(await db.libraryCollection.findUnique({ where: { id: id! } })).toMatchObject({
+    name: 'Arte Nowa',
+    brand: 'Arte',
+  })
+  const next = await admin({ kind: 'new', brand: 'Nowa   Marka', name: 'Kolekcja' })
+  expect(await db.libraryCollection.findUnique({ where: { id: next! } })).toMatchObject({
+    brand: 'Nowa Marka',
+  })
+})

@@ -1,4 +1,4 @@
-import { fullName, parts } from './names'
+import { fullName, parts, brandList, canonicalBrand } from './names'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { PrismaClient } from '@/generated/prisma'
@@ -73,8 +73,13 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
     async (tx) => {
       const a = await actor(tx, user),
         admin = a.role === 'ADMIN'
-      const own = (s: string) => admin || (a.role === 'MANAGER' && a.home === s && (!a.centerId || a.centerId === s))
+      const own = (s: string) =>
+        admin || (a.role === 'MANAGER' && a.home === s && (!a.centerId || a.centerId === s))
       let selected: number | undefined, before: unknown
+      if (c.kind === 'new' || c.kind === 'edit') {
+        const cards = await tx.libraryCollection.findMany({ select: { name: true, brand: true } })
+        c.brand = canonicalBrand(c.brand, brandList(cards))
+      }
       if (c.kind === 'request') {
         requireThat(!a.centerId || a.centerId === c.center)
         await tx.libraryRequest.create({ data: { centerId: c.center, name: c.name } })
@@ -102,7 +107,7 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
         const mode = await tx.libraryCenter.findUnique({ where: { id: c.center } })
         requireThat(!mode?.enabled, 'Salon już korzysta z Biblioteki.')
         const open = await tx.sampleLoanItem.findMany({
-          where: { loan: { centerId: c.center }, returnedAtVersion: null },
+          where: { loan: { centerId: c.center }, returnedAtVersion: null, copyId: null },
           select: { id: true },
         })
         const ids = open.map((i) => c.links[String(i.id)])
@@ -118,7 +123,9 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
           'Najpierw potwierdź co najmniej jeden egzemplarz w salonie.',
         )
         requireThat(
-          (await tx.libraryCopy.count({ where: { ...where, id: { in: ids } } })) === ids.length,
+          (await tx.libraryCopy.count({
+            where: { ...where, id: { in: ids }, items: { none: { returnedAtVersion: null } } },
+          })) === ids.length,
           'Każda otwarta pozycja wymaga potwierdzonej sztuki z tego salonu.',
         )
         for (const i of open) {

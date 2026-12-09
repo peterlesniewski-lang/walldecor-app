@@ -41,7 +41,7 @@ it('filters before activation, hides the other column and distinguishes pending,
   expect(shown()).toBe(true)
   choose('Dostępność', 'free')
   expect(shown()).toBe(false)
-  expect(screen.getByRole('status').textContent).toContain('nie są jeszcze aktywne')
+  expect(screen.getByRole('status').textContent).toContain('Tryb przejściowy')
   choose('Dostępność', 'missing')
   expect(shown()).toBe(false)
   choose('Salon', 'JAG')
@@ -98,4 +98,27 @@ it('opens the full cover in place and preserves the salon filter when dismissed'
   expect(screen.queryByRole('dialog')).toBeNull()
   expect((screen.getByLabelText('Salon') as HTMLSelectElement).value).toBe('PUL')
   expect(shown()).toBe(true)
+})
+
+it('selects all filtered collections beyond the first page, respecting salon, status and individual exclusions', () => {
+  const rows = Array.from({ length: 73 }, (_, i) => ({
+    ...row,
+    id: i + 1,
+    name: 'Alpha ' + i,
+    copies: [
+      { id: i * 4 + 1, code: 'P' + i, centerId: 'PUL', status: 'ready', busy: false },
+      { id: i * 4 + 2, code: 'P2' + i, centerId: 'PUL', status: 'pending', busy: false },
+      { id: i * 4 + 3, code: 'J' + i, centerId: 'JAG', status: 'ready', busy: false },
+      { id: i * 4 + 4, code: 'X' + i, centerId: 'PUL', status: 'retired', busy: false },
+    ],
+  }))
+  render(<Catalog rows={rows} enabled={[]} printCenter="PUL" />)
+  fireEvent.click(screen.getByText('Drukuj etykiety QR'))
+  fireEvent.click(screen.getByText('Zaznacz wszystkie wyniki (73)'))
+  expect(screen.getByText('Etykiety QR · 73')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Etykiety · Alpha 0'))
+  fireEvent.click(screen.getByLabelText(/Uwzględnij też/))
+  expect(screen.getByText('Etykiety QR · 144')).toBeTruthy()
+  choose('Salon', 'JAG')
+  expect((screen.getByText('Etykiety QR · 0') as HTMLButtonElement).disabled).toBe(true)
 })

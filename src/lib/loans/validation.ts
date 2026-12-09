@@ -85,6 +85,7 @@ export function issueErrors(
       errors[`book${i}`] = 'Ten wzornik jest już na liście. Przy drugim egzemplarzu dopisz jego numer.'
     seen.add(key)
   })
+  if (v.items.length > 100) errors.items = 'Na jednym dokumencie możesz wydać do 100 wzorników.'
   if (!v.items.length && v.centerId) errors.items = 'Dodaj co najmniej jeden wzornik.'
   return errors
 }

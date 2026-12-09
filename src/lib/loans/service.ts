@@ -51,10 +51,11 @@ const command = z.discriminatedUnion('kind', [
       due: CashierDateSchema.optional(),
       deposit: CashierMoneySchema,
       method: z.enum(issueMethods),
-      items: z.union([
-        z.array(z.string().trim().min(1).max(150)).min(1).max(100),
-        z.array(z.number().int().positive().max(2147483647)).min(1).max(100),
-      ]),
+      transition: z.literal(true).optional(),
+      items: z
+        .array(z.union([z.string().trim().min(1).max(150), z.number().int().positive().max(2147483647)]))
+        .min(1)
+        .max(100),
     })
     .strict(),
   z.object({ ...base, kind: z.literal('deadline'), due: CashierDateSchema }).strict(),
@@ -117,33 +118,39 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
     select: { id: true },
   })
   const enabled = centers.map((c) => c.id)
-  const copies = enabled.length
-    ? await db.libraryCopy.findMany({
-        where: { centerId: { in: enabled }, status: 'ready', collection: { archived: false, review: '' } },
+  const copies = await db.libraryCopy.findMany({
+    where: {
+      ...(centerId ? { centerId } : {}),
+      status: 'ready',
+      collection: { archived: false, review: '' },
+    },
+    select: {
+      id: true,
+      code: true,
+      centerId: true,
+      collection: {
         select: {
-          id: true,
-          code: true,
-          centerId: true,
-          collection: {
-            select: {
-              name: true,
-              cover: { select: { revision: true } },
-              brand: true,
-              aliases: true,
-              tags: true,
-              searchText: true,
-            },
-          },
-          _count: { select: { items: { where: { returnedAtVersion: null } } } },
+          name: true,
+          cover: { select: { revision: true } },
+          brand: true,
+          aliases: true,
+          tags: true,
+          searchText: true,
         },
-        orderBy: [{ collection: { name: 'asc' } }, { code: 'asc' }],
-      })
-    : []
+      },
+      _count: { select: { items: { where: { returnedAtVersion: null } } } },
+    },
+    orderBy: [{ collection: { name: 'asc' } }, { code: 'asc' }],
+  })
   // Legacy loans have only a typed name. Never infer a physical copy or use fuzzy matches.
   const photos = await db.libraryCover.findMany({ select: { collectionId: true, revision: true } })
   const namedCovers: NamedCover[] = []
+  const transitional = centerId ? !enabled.includes(centerId) : enabled.length < 2
+  const cards = await db.libraryCollection.findMany({
+    select: { id: true, name: true, archived: true, brand: true, aliases: true, tags: true },
+    orderBy: { name: 'asc' },
+  })
   if (photos.length) {
-    const cards = await db.libraryCollection.findMany({ select: { id: true, name: true, archived: true } })
     const unique = new Map<string, number>()
     for (const card of cards) {
       const key = coverName(card.name)
@@ -156,7 +163,19 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
         namedCovers.push({ name: card.name, revision })
     }
   }
+  const openNames = new Set(
+    loans.flatMap((l) =>
+      l.items
+        .filter((i) => !i.copyId && i.returnedAtVersion === null)
+        .map((i) => l.centerId + ':' + normalize(i.name)),
+    ),
+  )
   return {
+    catalog: transitional
+      ? cards
+          .filter((c) => !c.archived)
+          .map(({ id, name, brand, aliases, tags }) => ({ id, name, brand, aliases, tags }))
+      : [],
     namedCovers,
     centerId,
     staff: staff.staff,
@@ -167,6 +186,9 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
       ...copy,
       ...collection,
       busy: _count.items > 0,
+      manualConflict:
+        openNames.has(copy.centerId + ':' + normalize(collection.name)) ||
+        openNames.has(copy.centerId + ':' + normalize(copy.code)),
     })),
   }
 }
@@ -203,15 +225,14 @@ export async function record(
         checkFields(issueErrors({ ...c, due }, now))
         const salon = await tx.libraryCenter.findUnique({ where: { id: c.centerId } })
         const ids = c.items.filter((i): i is number => typeof i === 'number')
-        if (Boolean(salon?.enabled) !== Boolean(ids.length))
-          throw new LoanError('Tryb wydawania w salonie się zmienił. Sprawdź listę wzorników.')
-        const items = ids.length
-          ? await issueCopies(tx, c.centerId, ids)
-          : await issueNames(
-              tx,
-              c.centerId,
-              c.items.filter((i): i is string => typeof i === 'string'),
-            )
+        const names = c.items.filter((i): i is string => typeof i === 'string')
+        if (salon?.enabled ? names.length || c.transition : ids.length && !c.transition)
+          throw new LoanError('Tryb wydawania w salonie się zmienił. Odśwież listę wzorników.')
+        const manual = names.length ? await issueNames(tx, c.centerId, names) : []
+        const linked = ids.length ? await issueCopies(tx, c.centerId, ids) : []
+        let m = 0,
+          k = 0
+        const items = c.items.map((item) => (typeof item === 'string' ? manual[m++] : linked[k++]))
         return tx.sampleLoan.create({
           data: {
             ...staff,
@@ -270,6 +291,17 @@ export async function record(
 
 async function issueNames(tx: Prisma.TransactionClient, centerId: string, names: string[]) {
   const items = names.map((name) => ({ name, activeKey: centerId + ':' + normalize(name) }))
+  const ready = await tx.libraryCopy.findMany({
+    where: { centerId, status: 'ready', collection: { archived: false, review: '' } },
+    select: { code: true, collection: { select: { name: true } } },
+  })
+  const coded = new Set(ready.flatMap((c) => [normalize(c.code), normalize(c.collection.name)]))
+  const index = names.findIndex((n) => coded.has(normalize(n)))
+  if (index >= 0) {
+    const message =
+      'Ten wzornik ma kod. Wybierz egzemplarz z listy lub zeskanuj QR. Jeśli to inna sztuka bez kodu, dopisz jej numer.'
+    throw new LoanError(message, { [`book${index}`]: message })
+  }
   const busy = await tx.sampleLoanItem.findFirst({
     where: { activeKey: { in: items.map((i) => i.activeKey) } },
     include: { loan: { include } },
@@ -296,6 +328,16 @@ async function issueCopies(tx: Prisma.TransactionClient, centerId: string, ids: 
     },
     select: { id: true, code: true, collection: { select: { name: true } } },
   })
+  const keys = copies.flatMap((c) => [c.collection.name, c.code].map((n) => centerId + ':' + normalize(n)))
+  const manual = await tx.sampleLoanItem.findFirst({
+    where: { activeKey: { in: keys }, copyId: null, returnedAtVersion: null },
+  })
+  if (manual) {
+    const message =
+      manual.name +
+      ' występuje w otwartym wydaniu bez kodu. Sprawdź zwrot lub przypisanie przed kolejnym wydaniem.'
+    throw new LoanError(message, { items: message })
+  }
   const byId = new Map(copies.map((copy) => [copy.id, copy]))
   return ids.map((copyId) => {
     const copy = byId.get(copyId)
@@ -305,4 +347,15 @@ async function issueCopies(tx: Prisma.TransactionClient, centerId: string, ids: 
     }
     return { copyId, copyCode: copy.code, name: copy.collection.name, activeKey: 'copy:' + copyId }
   })
+}
+
+// A matching name is a reason to check the register, never proof of a physical assignment.
+export async function manualConflicts(db: Prisma.TransactionClient) {
+  const rows = await db.sampleLoanItem.findMany({
+    where: { copyId: null, returnedAtVersion: null },
+    select: { activeKey: true },
+  })
+  const keys = new Set(rows.map((r) => r.activeKey))
+  return (center: string, name: string, code: string) =>
+    [name, code].some((v) => keys.has(center + ':' + normalize(v)))
 }

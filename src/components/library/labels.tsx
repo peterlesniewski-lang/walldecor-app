@@ -26,6 +26,7 @@ export function Labels({ items }: { items: Label[] }) {
       const bar = d.createElement('header')
       bar.innerHTML =
         '<strong>WallDecor · Etykiety QR</strong> <select aria-label="Papier"><option value="a4">A4 · 27 etykiet 63 × 30 mm</option><option value="50x30">50 × 30 mm</option><option value="40x30">40 × 30 mm</option><option value="40x25">40 × 25 mm</option><option value="50x25">50 × 25 mm</option><option value="30x40">30 × 40 mm</option><option value="30x30">30 × 30 mm</option><option value="50x50">50 × 50 mm</option><option value="89x28">89 × 28 mm</option><option value="roll">Rolka · własny rozmiar</option></select> <span><label>Szerokość <input type="number" min="25" max="110" step="0.1" value="89"> mm</label> <label>Wysokość <input type="number" min="25" max="110" step="0.1" value="28"> mm</label></span> <button>Drukuj / PDF</button><p>Wybierz taki sam papier w sterowniku. Ustaw skalę 100%, marginesy na zero, wyłącz nagłówki i stopki. Najpierw wydrukuj jedną stronę. PNG zapisuje etykietę w wybranym formacie do aplikacji drukarki. Wymiary to szerokość × wysokość.</p>'
+      bar.querySelector('strong')!.textContent += ' · ' + items.length
       d.body.append(bar)
       const format = bar.querySelector('select')!,
         button = bar.querySelector('button')!,
@@ -92,6 +93,8 @@ export function Labels({ items }: { items: Label[] }) {
         ctx.font = 'bold ' + Math.round(size * 0.89) + 'px monospace'
         ctx.fillText(item.code, x, top + size * 4, space)
         image.src = out.toDataURL()
+        // Release the backing stores before rendering the next label on mobile.
+        canvas.width = out.width = 0
         const png = d.createElement('a')
         png.textContent = 'Pobierz PNG'
         png.href = image.src

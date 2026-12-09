@@ -121,3 +121,25 @@ export function compareLabels(a: Label, b: Label, field: keyof Label, descending
   const other = field === 'brand' ? 'title' : 'brand'
   return (descending ? -1 : 1) * collator.compare(a[field], b[field]) || collator.compare(a[other], b[other])
 }
+
+export const cleanBrand = (value: string) => value.trim().replace(/\s+/g, ' ')
+export const brandKey = (value: string) =>
+  cleanBrand(value)
+    .toLocaleLowerCase('pl')
+    .normalize('NFD')
+    .replace(/\p{M}|\s/gu, '')
+    .replaceAll('ł', 'l')
+export function brandList(cards: { name: string; brand: string }[]) {
+  const counts = new Map<string, number>()
+  for (const card of cards) {
+    const name = cleanBrand(parts(card.name, card.brand).brand)
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  const names = new Map<string, string>()
+  for (const [name] of [...counts].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0], 'pl')))
+    names.set(brandKey(name), name)
+  return [...names.values()].sort(collator.compare)
+}
+export function canonicalBrand(value: string, names: string[]) {
+  return names.find((name) => brandKey(name) === brandKey(value)) ?? cleanBrand(value)
+}

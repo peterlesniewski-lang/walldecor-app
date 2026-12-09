@@ -1,3 +1,6 @@
+import { BrandField } from '@/components/library/brand'
+import { brandList } from '@/lib/library/names'
+import { manualConflicts } from '@/lib/loans/service'
 import { CoverEditor } from './cover'
 import { Labels } from './labels'
 import { parts } from '@/lib/library/names'
@@ -95,6 +98,7 @@ export async function Detail({
     },
   })
   if (!r) notFound()
+  const conflict = await manualConflicts(prisma)
   const label = parts(r.name, r.brand)
   const rev = { id, updatedAt: r.updatedAt }
   const shop = readShop(r.shopData)
@@ -133,7 +137,7 @@ export async function Detail({
               <h2>{label}</h2>
               <p>
                 {verified ? 'Spis potwierdzony' : 'Spis do potwierdzenia'} ·{' '}
-                {enabled.includes(s) ? 'Wydania z Biblioteki' : 'Trwa przejście z wpisów ręcznych'}
+                {enabled.includes(s) ? 'Wydania z Biblioteki' : 'Tryb przejściowy · kod lub nazwa'}
               </p>
               {!copies.length && <p>Brak zarejestrowanych sztuk.</p>}
               {copies.map((c) => (
@@ -145,11 +149,17 @@ export async function Detail({
                   {c._count.items ? 'Wypożyczony' : states[c.status as keyof typeof states]}
                   {!c._count.items && !r.archived && (
                     <>
-                      {c.status === 'ready' && enabled.includes(s) && (!center || center === s) && (
-                        <Link className={css.action} href={'/wyp?salon=' + s + '&copy=' + c.id}>
-                          Wypożycz
-                        </Link>
+                      {c.status === 'ready' && conflict(s, r.name, c.code) && (
+                        <small>Sprawdź otwarte wydanie bez kodu o tej nazwie.</small>
                       )}
+                      {c.status === 'ready' &&
+                        !conflict(s, r.name, c.code) &&
+                        !r.review &&
+                        (!center || center === s) && (
+                          <Link className={css.action} href={'/wyp?salon=' + s + '&copy=' + c.id}>
+                            Wypożycz
+                          </Link>
+                        )}
                       {own && (
                         <Form row={rev} kind="copy" button="Zapisz stan">
                           <input type="hidden" name="copy" value={c.id} />
@@ -222,10 +232,12 @@ export async function Detail({
           <section>
             <h2>Dane kolekcji</h2>
             <Form kind="edit" row={rev} button="Zapisz kartę">
-              <label>
-                Producent
-                <input name="brand" defaultValue={label.brand} />
-              </label>
+              <BrandField
+                initial={label.brand}
+                names={brandList(
+                  await prisma.libraryCollection.findMany({ select: { name: true, brand: true } }),
+                )}
+              />
               <label>
                 Wzornik i wydanie
                 <input name="name" required maxLength={150} defaultValue={label.title} />

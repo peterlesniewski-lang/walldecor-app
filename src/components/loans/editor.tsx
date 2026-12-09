@@ -5,6 +5,7 @@ import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
 import { CopyPicker } from './picker'
 import {
   registerLabel,
+  normalize,
   type LoanCopy,
   defaultDue,
   architectMethod,
@@ -30,6 +31,7 @@ export function Editor({
   staff,
   center,
   history,
+  catalog = [],
   manual = new Map<string, NamedCover>(),
   suggestions,
   copies,
@@ -44,7 +46,8 @@ export function Editor({
   day: string
   staff: string
   center: string
-  history: ArchitectContact[]
+  catalog?: import('@/lib/loans/model').CatalogName[]
+  history: (ArchitectContact & { items?: Loan['items'] })[]
   manual?: Map<string, NamedCover>
   suggestions: string[]
   copies: LoanCopy[]
@@ -63,9 +66,13 @@ export function Editor({
     [busy, setBusy] = useState(false)
   const [salon, setSalon] = useState(center)
   const linked = enabled.includes(salon)
-  const [selected, setSelected] = useState(() => copies.filter((c) => c.id === requested && !c.busy))
+  const [selected, setSelected] = useState(() =>
+    copies.filter((c) => c.id === requested && !c.busy && !c.manualConflict),
+  )
   const local = copies.filter((c) => c.centerId === salon)
-  const unavailable = selected.some((copy) => !local.some((c) => c.id === copy.id && !c.busy))
+  const unavailable = selected.some(
+    (copy) => !local.some((c) => c.id === copy.id && !c.busy && !c.manualConflict),
+  )
   const [checked, setChecked] = useState<number[]>(edit.kind === 'return' ? (edit.preselected ?? []) : [])
   const [refund, setRefund] = useState('0')
   const r = edit.kind === 'issue' ? null : edit.loan,
@@ -98,7 +105,8 @@ export function Editor({
           ...(waived ? { office: office.trim() } : {}),
           issued,
           due: custom ?? defaultDue(issued),
-          items: linked ? selected.map((c) => c.id) : rows.map((row) => row.name),
+          ...(!linked ? { transition: true as const } : {}),
+          items: [...rows.map((row) => row.name), ...selected.map((c) => c.id)],
           deposit: waived ? 0 : cents(deposit),
           method,
         }
@@ -114,18 +122,27 @@ export function Editor({
             method: method || null,
           }
   const localErrors = input.kind === 'issue' ? issueErrors(input, day) : changeErrors(r!, input, day)
+  if (!r && !linked && salon) {
+    const coded = new Set(local.flatMap((c) => [normalize(c.name), normalize(c.code)]))
+    rows.forEach(({ name }, i) => {
+      if (coded.has(normalize(name)))
+        localErrors[`book${i}`] =
+          'Wybierz egzemplarz z kodem z listy powyżej. Dla innej sztuki bez kodu dopisz numer.'
+    })
+  }
+  if (!r && linked && rows.length)
+    localErrors.items = 'Salon wymaga teraz kodów. Usuń wpisy bez kodu i wybierz egzemplarze.'
   const visible: Fields = {
     ...server,
     ...(submitted ? localErrors : /[^+0-9 ()-]/.test(phone) ? { phone: localErrors.phone } : {}),
   }
   const errors: Fields = { ...visible }
-  if (!r && !linked) {
+  if (!r) {
     // Optional blank rows are omitted from the payload. Map compact indices back to visible inputs.
     for (const key of Object.keys(visible) as (keyof Fields)[]) if (key.startsWith('book')) delete errors[key]
     rows.forEach(({ index }, i) => {
       errors[`book${index}`] = visible[`book${i}`]
     })
-    if (visible.items) errors.book0 = visible.items
   }
   function field(key: keyof Fields) {
     return errors[key] ? { 'aria-invalid': true as const, 'aria-describedby': 'loan-error-' + key } : {}
@@ -473,28 +490,63 @@ export function Editor({
               <p>
                 <b>Wzorniki i katalogi</b>
               </p>
-              {requested !== undefined && !copies.some((c) => c.id === requested && !c.busy) && (
-                <p role="alert">Wskazany egzemplarz jest niedostępny. Sprawdź salon i wybierz inną sztukę.</p>
-              )}
+              {requested !== undefined &&
+                !copies.some((c) => c.id === requested && !c.busy && !c.manualConflict) && (
+                  <p role="alert">
+                    Wskazany egzemplarz jest niedostępny. Sprawdź salon i wybierz inną sztukę.
+                  </p>
+                )}
               {!salon ? (
                 <p>Najpierw wybierz salon.</p>
-              ) : linked ? (
+              ) : (
                 <>
-                  <Scanner
-                    title="Skanuj wzorniki"
-                    source={{
-                      kind: 'issue',
-                      copies,
-                      center: salon,
-                      selected,
-                      accept: (added) => {
-                        setServer({})
-                        setSelected([...selected, ...added])
-                      },
-                    }}
-                  />
+                  {!linked && (
+                    <small>
+                      Wyszukaj wzornik lub wpisz go ręcznie. Przy pozycjach bez kodu sprawdź obecność w salonie.
+                      Potwierdzone egzemplarze możesz też skanować.
+                    </small>
+                  )}
+                  {(linked || local.length > 0) && (
+                    <Scanner
+                      title="Skanuj wzorniki"
+                      source={{
+                        kind: 'issue',
+                        manualCount: rows.length,
+                        copies,
+                        center: salon,
+                        selected,
+                        accept: (added) => {
+                          setServer({})
+                          setSelected([...selected, ...added])
+                        },
+                      }}
+                    />
+                  )}
                   {hint('items')}
                   <CopyPicker
+                    transition={
+                      linked
+                        ? undefined
+                        : {
+                            catalog,
+                            covers: manual,
+                            names: rows.map((r) => r.name),
+                            open: new Set(
+                              history
+                                .filter((l) => l.centerId === salon)
+                                .flatMap((l) =>
+                                  (l.items ?? [])
+                                    .filter((i) => !i.copyId && i.returnedAtVersion === null)
+                                    .map((i) => normalize(i.name)),
+                                ),
+                            ),
+                            add: (name) => {
+                              setServer({})
+                              const i = books.findIndex((b) => !b.trim())
+                              setBooks(i < 0 ? [...books, name] : books.map((v, j) => (j === i ? name : v)))
+                            },
+                          }
+                    }
                     validation={field('items')}
                     key={salon}
                     copies={local}
@@ -505,60 +557,59 @@ export function Editor({
                     }}
                     refresh={refresh}
                   />
-                </>
-              ) : (
-                <>
-                  <small>
-                    Skanowanie QR będzie dostępne po włączeniu wypożyczeń z Biblioteki dla tego salonu. Przy
-                    kilku egzemplarzach dopisz numer do nazwy. Podpowiedzi obejmują historię i sfotografowane
-                    kolekcje. Sprawdź dostępność w salonie.
-                  </small>
-                  <datalist id="copies">
-                    {suggestions.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                  {books.map((b, i) => (
-                    <div key={i}>
-                      <div className={css.line}>
-                        <Thumbnail cover={manual.get(coverName(b))} />
-                        <input
-                          {...field(`book${i}`)}
-                          aria-label={'Wzornik ' + (i + 1)}
-                          list="copies"
-                          placeholder="Producent i kolekcja"
-                          required={books.length === 1}
-                          maxLength={150}
-                          value={b}
-                          onChange={(e) => {
-                            setServer({})
-                            setBooks(books.map((v, j) => (i === j ? e.target.value : v)))
-                          }}
-                        />
-                        {books.length > 1 && (
-                          <button
-                            type="button"
-                            aria-label={'Usuń wzornik ' + (i + 1)}
-                            onClick={() => {
-                              setServer({})
-                              setBooks(books.filter((_, j) => j !== i))
-                            }}
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                      {hint(`book${i}`)}
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    className={css.link}
-                    disabled={books.length >= 100}
-                    onClick={() => setBooks([...books, ''])}
-                  >
-                    ＋ Dodaj wzornik
-                  </button>
+                  {(!linked || rows.length > 0) && (
+                    <>
+                      <p>
+                        <b>Bez kodu</b> · z listy lub wpisane ręcznie
+                      </p>
+                      <datalist id="copies">
+                        {suggestions.map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
+                      {books.map((b, i) => (
+                        <div key={i}>
+                          <div className={css.line}>
+                            <Thumbnail cover={manual.get(coverName(b))} />
+                            <input
+                              {...field(`book${i}`)}
+                              aria-label={'Wzornik ' + (i + 1)}
+                              list="copies"
+                              placeholder="Producent i kolekcja"
+                              required={books.length === 1 && !selected.length}
+                              maxLength={150}
+                              value={b}
+                              onChange={(e) => {
+                                setServer({})
+                                setBooks(books.map((v, j) => (i === j ? e.target.value : v)))
+                              }}
+                            />
+                            {(books.length > 1 || !!b) && (
+                              <button
+                                type="button"
+                                aria-label={'Usuń wzornik ' + (i + 1)}
+                                onClick={() => {
+                                  setServer({})
+                                  setBooks(books.length === 1 ? [''] : books.filter((_, j) => j !== i))
+                                }}
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                          {hint(`book${i}`)}
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        className={css.link}
+                        disabled={linked || books.length + selected.length >= 100}
+                        onClick={() => setBooks([...books, ''])}
+                      >
+                        ＋ Dodaj wzornik ręcznie
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </>
@@ -573,12 +624,12 @@ export function Editor({
             </p>
           )}
           <div className={css.actions}>
-            <button disabled={!r && linked && unavailable} className={css.primary} value="print">
+            <button disabled={!r && unavailable} className={css.primary} value="print">
               Zapisz i drukuj
             </button>
-            <button disabled={!r && linked && unavailable}>Zapisz</button>
+            <button disabled={!r && unavailable}>Zapisz</button>
             {displayCenters.includes(r?.centerId ?? salon) && (
-              <button value="tablet" disabled={!r && linked && unavailable}>
+              <button value="tablet" disabled={!r && unavailable}>
                 Zapisz i przejdź do podpisu
               </button>
             )}

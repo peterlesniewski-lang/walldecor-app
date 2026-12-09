@@ -7,7 +7,15 @@ W Bibliotece otwórz Inwentaryzację i wybierz salon. Przy jednym przypisaniu sa
 3. Pracownik przekazuje wynik. Kierownik macierzystego salonu lub administrator wybiera „Do zatwierdzenia”. Ich zapis zatwierdza stan i nadaje kody nowym sztukom. Przy częściowym braku kilku egzemplarzy wskaż na karcie konkretne kody do wycofania. Naprawy i aktywne wypożyczenia są chronione.
 4. Wybierz widok „Zatwierdzone”. Drukuj stronę, kolekcję lub pojedynczy kod na karcie. Sprawdź salon i kod przed naklejeniem. Po zmianie salonu wydrukuj opis ponownie.
 5. Ustaw wymiary naklejki w mm. Na rolce każda strona PDF odpowiada jednej sztuce. A4 mieści 27 sztuk do wycięcia. Ustaw skalę 100%, zerowe marginesy i wyłącz nagłówki. W aplikacji drukarki Bluetooth można użyć PNG z podglądu, jeśli obsługuje import obrazów. Najpierw sprawdź jeden wydruk telefonem.
-6. Administrator osobno uruchamia wypożyczenia w każdym salonie i przypisuje stare wydania. Po zeskanowaniu QR zalogowany pracownik sprawdzi stan i może przejść do wydania dostępnej sztuki. Sam skan niczego nie wypożycza.
+6. Po spisie administrator może osobno włączyć wymóg kodów w każdym salonie. Przypisuje wtedy tylko otwarte pozycje bez kodu. Po zeskanowaniu QR zalogowany pracownik sprawdzi stan i może przejść do wydania dostępnej sztuki. Sam skan niczego nie wypożycza.
+
+## Etykiety dla całego producenta
+
+W **Kolekcjach** wybierz producenta i salon, następnie **Drukuj etykiety QR**. Zaznacz pojedyncze karty albo **Zaznacz wszystkie wyniki**. Wybór obejmuje też kolejne strony. Sprawdź liczbę sztuk dla salonu i otwórz **Etykiety QR**.
+
+Każdy egzemplarz ma własną etykietę. Domyślnie druk obejmuje potwierdzone sztuki, także wypożyczone i w naprawie, zgodnie z filtrami. Opcja **Uwzględnij też kody do sprawdzenia** pozwala przygotować naklejki przed zakończeniem spisu. Druk nie potwierdza stanu i nie tworzy brakujących egzemplarzy.
+
+Przy dodawaniu karty wybierz producenta z listy albo ostatnią opcję **Dodaj nowego producenta**. Po zapisaniu karty marka pojawi się na liście.
 
 ## Zdjęcia okładek
 
@@ -21,7 +29,9 @@ Zdjęcia są dostępne po zalogowaniu. Aplikacja zapisuje dwie pomniejszone wers
 
 ## Skanowanie telefonem w wypożyczeniach
 
-Po włączeniu wydawania z Biblioteki dla salonu otwórz **Nowe wypożyczenie → Skanuj wzorniki**.
+W trybie przejściowym w obu salonach można na jednym dokumencie wybrać potwierdzony egzemplarz oraz dodać pozycje po nazwie z Biblioteki lub ręcznie. Przy nazwach sprawdź obecność i wcześniejsze wydania, zwłaszcza zapisane inną pisownią. Pozycja bez kodu nie rezerwuje konkretnej sztuki.
+
+Gdy salon ma potwierdzone egzemplarze, otwórz **Nowe wypożyczenie → Skanuj wzorniki**.
 Zezwól na aparat i pokazuj kolejno pojedyncze etykiety. Sprawdź licznik i wybierz **Dodaj**.
 Możesz też uzupełnić listę ręcznie. Obraz pozostaje na urządzeniu.
 

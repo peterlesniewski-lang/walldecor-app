@@ -84,7 +84,9 @@ export function itemCover(item: Loan['items'][number], manual: Map<string, Named
   return item.copyId ? item.copy?.collection?.cover : manual.get(coverName(item.name))
 }
 
+export type CatalogName = { id: number; name: string; brand: string; aliases: string; tags: string }
 export type LoanCopy = {
+  manualConflict?: boolean
   cover?: { revision: string } | null
   id: number
   centerId: string

@@ -37,6 +37,7 @@ export function LoanRegister({
   enabled,
   copies,
   namedCovers = [],
+  catalog = [],
   requested,
   switchable,
   centerId,
@@ -46,6 +47,7 @@ export function LoanRegister({
   signatures = {},
 }: {
   enabled: string[]
+  catalog?: import('@/lib/loans/model').CatalogName[]
   namedCovers?: NamedCover[]
   copies: LoanCopy[]
   requested?: number
@@ -177,7 +179,7 @@ export function LoanRegister({
       </div>
       <div className={css.line}>
         <h1>Wypożyczenia wzorników</h1>
-        {(enabled.some((c) => !center || center === c) ||
+        {(copies.some((c) => !center || center === c.centerId) ||
           loans.some(
             (l) =>
               (!center || l.centerId === center) &&
@@ -308,6 +310,7 @@ export function LoanRegister({
                         <BookOpen size={16} />
                       )}
                       {registerLabel(i)}
+                      {!i.copyId && <small>Bez kodu</small>}
                     </span>
                     <small>
                       {i.returnedAtVersion
@@ -372,6 +375,7 @@ export function LoanRegister({
         <Editor
           edit={edit}
           history={loans}
+          catalog={catalog}
           staff={staff}
           center={center}
           day={day}

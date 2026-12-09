@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { Labels } from './labels'
 import { CoverPreview, type CoverRef } from './cover'
 import { compareLabels, parts } from '@/lib/library/names'
 import { useMemo, useState } from 'react'
@@ -42,7 +43,14 @@ type Row = {
   mismatch: boolean
   error: boolean
   editorial: string
-  copies: { code: string; centerId: string; status: string; busy: boolean }[]
+  copies: {
+    id?: number
+    manualConflict?: boolean
+    code: string
+    centerId: string
+    status: string
+    busy: boolean
+  }[]
 }
 const availabilityLabels = {
   all: 'Każda dostępność',
@@ -61,20 +69,20 @@ function inventory(r: Row, s: string) {
   const source = s === 'PUL' ? r.pul : r.jag
   const pending = copies.filter((c) => c.status === 'pending').length
   const ready = copies.filter((c) => c.status === 'ready')
-  const free = ready.filter((c) => !c.busy).length
+  const free = ready.filter((c) => !c.busy && !c.manualConflict).length
   const busy = copies.filter((c) => c.busy).length
   const repair = copies.filter((c) => c.status === 'repair').length
   return { copies, verified, source, pending, ready, free, busy, repair }
 }
 
-function matchesStock(r: Row, s: string, filter: Availability, enabled: string[]) {
+function matchesStock(r: Row, s: string, filter: Availability) {
   if (filter === 'all') return true
   const i = inventory(r, s)
   switch (filter) {
     case 'stock':
       return !!i.copies.length || (!i.verified && i.source === 'yes')
     case 'free':
-      return enabled.includes(s) && !r.archived && !r.review && i.free > 0
+      return !r.archived && !r.review && i.free > 0
     case 'busy':
       return i.busy > 0
     case 'pending':
@@ -105,19 +113,20 @@ const filters = {
 const tags = (r: Row) => [
   ...new Set([...r.tags.split(','), ...r.approved].map((t) => t.trim()).filter(Boolean)),
 ]
-function status(r: Row, s: string, enabled: string[]) {
+function status(r: Row, s: string) {
   const { copies, verified, source, pending, ready, free, busy, repair } = inventory(r, s)
   if (!copies.length) return verified ? 'Brak' : stockLabels[source] || 'Do sprawdzenia'
   return (
     <>
       {ready.length > 0 &&
-        (enabled.includes(s) && !r.archived && !r.review ? (
+        (!r.archived && !r.review ? (
           <strong data-free={free > 0}>
             {free}/{ready.length} wolne
           </strong>
         ) : (
           <span>{ready.length} potw.</span>
         ))}
+      {copies.some((c) => c.manualConflict) && <small>Sprawdź wpis bez kodu</small>}
       {pending > 0 && <small>{pending} do sprawdzenia</small>}
       {busy > 0 && <small>Wypożyczone · {busy}</small>}
       {repair > 0 && <small>W naprawie · {repair}</small>}
@@ -129,10 +138,12 @@ export function Catalog({
   rows,
   enabled,
   review = false,
+  printCenter = null,
 }: {
   rows: Row[]
   enabled: string[]
   review?: boolean
+  printCenter?: string | null
 }) {
   const [q, search] = useState(''),
     [filter, set] = useState(review ? 'manual' : 'all'),
@@ -167,14 +178,14 @@ export function Catalog({
     .flatMap((r) => {
       if (producer && producer !== r.brand) return []
       if (r.archived !== (filter === 'archive')) return []
-      const matchingCenters = visibleCenters.filter((s) => matchesStock(r, s, availability, enabled))
+      const matchingCenters = visibleCenters.filter((s) => matchesStock(r, s, availability))
       if (!matchingCenters.length) return []
       const flags: Record<string, boolean> = {
         linked: r.linked,
         manual: !r.linked,
         noCover: !r.cover,
         unknownBrand: !r.brand,
-        stock: matchingCenters.some((s) => matchesStock(r, s, 'pending', enabled)),
+        stock: matchingCenters.some((s) => matchesStock(r, s, 'pending')),
         review: !!r.review,
         unlinked: !r.webStatus || r.webStatus === 'REVIEW' || r.error,
         absent:
@@ -204,6 +215,26 @@ export function Catalog({
       return design === undefined ? [] : [{ r, design }]
     })
     .sort((a, b) => compareLabels(a.r, b.r, sort.field, sort.desc))
+  const [printing, showPrint] = useState(false)
+  const [pendingLabels, includePending] = useState(false)
+  const [picked, pick] = useState<number[]>([])
+  const selected = new Set(picked)
+  const centers = visibleCenters.filter((s) => !printCenter || printCenter === s)
+  const chosen = printing ? found.filter(({ r }) => selected.has(r.id)) : []
+  const groups = chosen.map(({ r }) =>
+    r.copies.flatMap((c) => {
+      if (!c.id || r.archived || !centers.includes(c.centerId) || !matchesStock(r, c.centerId, availability))
+        return []
+      if (!['ready', 'repair'].includes(c.status) && !(pendingLabels && c.status === 'pending')) return []
+      if (availability === 'free' && (c.status !== 'ready' || c.busy || c.manualConflict)) return []
+      if (availability === 'busy' && !c.busy) return []
+      if (availability === 'repair' && c.status !== 'repair') return []
+      return [{ id: c.id, code: c.code, name: r.name, center: salons[c.centerId] }]
+    }),
+  )
+  const labels = groups.flat()
+  const skipped = groups.filter((g) => !g.length).length
+  const all = found.length > 0 && chosen.length === found.length
   return (
     <section className={css.catalog}>
       <div className={css.tools}>
@@ -298,17 +329,73 @@ export function Catalog({
             .filter((s) => !enabled.includes(s))
             .map((s) => salons[s])
             .join(', ')}{' '}
-          · Wydania z Biblioteki nie są jeszcze aktywne. Do tego czasu sprawdzaj dostępność w rejestrze
-          wypożyczeń.
+          · Tryb przejściowy. Widać wolne kody. Sprawdź również wpisy bez kodu w rejestrze wypożyczeń.
         </p>
       )}
       <p className={css.count}>
         Kolekcje · {found.length.toLocaleString('pl-PL')} / {rows.length.toLocaleString('pl-PL')}
       </p>
+      {filter !== 'archive' && (
+        <>
+          <button type="button" aria-expanded={printing} onClick={() => showPrint(!printing)}>
+            {printing ? 'Zamknij wybór etykiet' : 'Drukuj etykiety QR'}
+          </button>
+          {printing && (
+            <div className={css.batch}>
+              <strong>
+                Etykiety QR · {centers.map((s) => salons[s]).join(' i ') || 'Wybierz swój salon'}
+              </strong>
+              <p>
+                Jedna etykieta na egzemplarz z kodem. Druk obejmuje zaznaczone kolekcje z bieżących wyników,
+                także poza widoczną stroną. Zmień filtr salonu, aby ograniczyć wydruk.
+              </p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={pendingLabels}
+                  onChange={(e) => includePending(e.target.checked)}
+                />{' '}
+                Uwzględnij też kody do sprawdzenia
+              </label>
+              {pendingLabels && (
+                <p>
+                  Przed naklejeniem sprawdź liczbę sztuk. Wydanie przez QR wymaga potwierdzenia egzemplarza w
+                  spisie.
+                </p>
+              )}
+              <button type="button" onClick={() => pick(found.map(({ r }) => r.id))}>
+                Zaznacz wszystkie wyniki ({found.length})
+              </button>
+              <button type="button" onClick={() => pick([])}>
+                Wyczyść wybór
+              </button>
+              <p role="status">
+                Wybrane kolekcje · {chosen.length} / {found.length} · Bez etykiet w tym wyborze · {skipped}
+              </p>
+              {centers.map((s) => (
+                <small key={s}>
+                  {salons[s]} · {labels.filter((l) => l.center === salons[s]).length} szt.
+                </small>
+              ))}
+              <Labels items={labels} />
+            </div>
+          )}
+        </>
+      )}
       <div className={css.scroll}>
         <table>
           <thead>
             <tr>
+              {printing && filter !== 'archive' && (
+                <th className={css.tick}>
+                  <input
+                    type="checkbox"
+                    aria-label="Wszystkie wyniki do druku"
+                    checked={all}
+                    onChange={() => pick(all ? [] : found.map(({ r }) => r.id))}
+                  />
+                </th>
+              )}
               {heading('brand', 'Producent')}
               {heading('title', 'Wzornik')}
               <th>Tagi</th>
@@ -321,6 +408,18 @@ export function Catalog({
           <tbody>
             {found.slice(0, limit).map(({ r, design }) => (
               <tr key={r.id}>
+                {printing && filter !== 'archive' && (
+                  <td className={css.tick}>
+                    <input
+                      type="checkbox"
+                      aria-label={'Etykiety · ' + r.name}
+                      checked={selected.has(r.id)}
+                      onChange={(e) =>
+                        pick(e.target.checked ? [...picked, r.id] : picked.filter((id) => id !== r.id))
+                      }
+                    />
+                  </td>
+                )}
                 <td>{r.brand || <small>Do ustalenia</small>}</td>
                 <td>
                   <CoverPreview cover={r.cover} name={r.name} />
@@ -340,7 +439,7 @@ export function Catalog({
                   {!tags(r).length && '—'}
                 </td>
                 {visibleCenters.map((s) => (
-                  <td key={s}>{status(r, s, enabled)}</td>
+                  <td key={s}>{status(r, s)}</td>
                 ))}
                 <td>
                   {r.awaitingVisibility

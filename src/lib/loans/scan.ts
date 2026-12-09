@@ -5,6 +5,7 @@ export type Source =
       kind: 'issue'
       copies: LoanCopy[]
       selected: LoanCopy[]
+      manualCount?: number
       center: string
       accept: (copies: LoanCopy[]) => void
     }
@@ -31,9 +32,11 @@ export function resolveScan(source: Source, batch: Read[], id: number): Read | s
     const copy = source.copies.find((c) => c.id === id)
     if (!copy || copy.centerId !== source.center)
       return 'Egzemplarz niedostępny w tym salonie. Sprawdź salon i stan w Bibliotece.'
+    if (copy.manualConflict) return 'Otwarty wpis bez kodu o tej nazwie. Sprawdź rejestr.'
     if (copy.busy) return 'Ten egzemplarz jest już wypożyczony.'
     if (source.selected.some((c) => c.id === id)) return 'Już dodano do formularza.'
-    if (source.selected.length + batch.length >= 100) return 'Maksymalnie 100 egzemplarzy.'
+    if (source.selected.length + batch.length + (source.manualCount ?? 0) >= 100)
+      return 'Maksymalnie 100 egzemplarzy.'
     return { copyId: id, label: copy.name + ' · ' + copy.code }
   }
   for (const loan of source.loans) {
