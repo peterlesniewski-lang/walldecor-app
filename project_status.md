@@ -1,5 +1,33 @@
 # Project Status — WallDecor App
 
+## HR: umowa zlecenie bez nadgodzin (etap 1 z 4) — 09.12.2026 (gałąź `claude/upbeat-wiles-1ba755`, lokalnie, bez commita)
+
+Decyzja właściciela: osoba na umowie zlecenie (`UZ`) ma sztywną stawkę za godzinę — bez nadgodzin, bez soboty ×2, bez działu Nadgodziny na koncie. Regułę wyznacza rodzaj umowy, w jednym miejscu: `src/lib/hr/overtime-eligibility.ts` (`tracksOvertime`, `overtimeMinutesFor`, `OVERTIME_ELIGIBLE_WHERE`). Karta bez rodzaju umowy zachowuje nadgodziny.
+
+```
+[x] Zapis czasu pracy: odbicie wyjścia, siatka tygodniowa/miesięczna (batch) i „Wypełnij dni robocze” zapisują osobie na UZ 0 nadgodzin, także w sobotę
+[x] Konto osoby na UZ: brak linku „Nadgodziny” w menu HR, brak kafelka nadgodzin na pulpicie Czasu pracy, na /hr/time-tracking/overtime komunikat zamiast formularza
+[x] API: POST /api/hr/overtime-requests i zatwierdzenie wniosku osoby na UZ → 409 „Osoba na umowie zlecenie nie ma nadgodzin.” (odrzucenie starego wniosku nadal działa)
+[x] Siatka tygodniowa kierownika: wiersz osoby na UZ bez etykiety „Nadg. 2×” i bez pomarańczowej soboty
+[x] Raporty: raport i CSV nadgodzin bez osób na UZ; obecność i karta czasu pokazują „—” (API: 0 + `tracksOvertime: false`); PDF miesięczny liczy osobie na UZ wszystkie godziny jako zwykłe
+[x] Słownik: „Zleceniobiorca” w CONTEXT.md; reguła w CLAUDE.md (Reguły HR)
+```
+
+Dawne `TimeEntry.overtimeMinutes` osób na UZ zostają w bazie bez migracji (zmiana ruszyłaby odcisk kalendarza zatwierdzonych rozliczeń) — odczyty je zerują. Rozliczenia (`src/lib/payroll/**`) bez zmian: przy stawce godzinowej nadgodziny były już pomijane (D15).
+
+Testy: HR i wspólne 1236 PASS (w tym nowe: reguła 12, flaga listy płac 4, odbicie wyjścia 3, batch/fill 6, raporty 48, ekrany i wnioski ok. 30); dwa testy `payroll-hourly-flow` zmienione na nową regułę (sobota osoby na UZ ma 0 nadgodzin i nie tworzy linii nadgodzin). Cały Vitest: 4762 PASS, 21 FAIL poza HR — brak paczek `@anthropic-ai/sdk`, `jsqr`, `tsx` i Popplera w tym środowisku oraz znane `ksef-sync` (11). Typecheck: zero błędów w zmienionych plikach `src/`. Lint zmienionych plików czysty. Nie sprawdzono w przeglądarce ani `next build`.
+
+Lista płac: nowa flaga `MANDATE_WITHOUT_HOURLY_RATE` („umowa zlecenie bez stawki godzinowej — zmień podstawę na stawkę godzinową”) dla karty UZ z miesięcznym angażem; taki wiersz nie jest zatwierdzany automatycznie. Właściciel potwierdził 09.12.2026, że wszyscy na UZ mają stawkę godzinową, więc flaga nie powinna się dziś pojawić.
+
+Finanse bez zmian: wynik i koszt per salon biorą Koszt pracodawcy z zatwierdzonego rozliczenia (`getMonthlyEmployerCosts`), nie z nadgodzin. Do rozważenia: szacunek kosztu osoby na UZ przed zatwierdzeniem to koszt z ostatniego zatwierdzonego miesiąca, nie godziny × stawka; bez wcześniejszego miesiąca kosztu nie ma wcale (`HOURLY_BASE`).
+
+Nie zrobiono: widoki grafiku nadal mają typ zmiany „Nadgodziny” dla każdego.
+
+**Następne etapy (ustalone z właścicielem 09.12.2026):**
+2. „Moje godziny”: osoba na UZ sama wpisuje godziny, ADMIN zatwierdza, zatwierdzony wpis zablokowany dla pracownika. Odwraca D16 z planu 24.11.2026.
+3. Płatne dni wolne na UZ: osobny typ nieobecności z pulą na osobę (domyślnie 0).
+4. Zestawienie miesięczne dla kadrowej — same fakty z kalendarza, bez kwot i stawek (kadrowa sama nalicza i odsyła wynagrodzenia): UoP — przepracowane soboty, urlopy z datami, L4 informacyjnie (kadrowa i tak sprawdza w ZUS); UZ — suma zatwierdzonych godzin i płatne dni wolne. Do tego wniosek urlopowy generowany przez system (PDF) dla każdego zatwierdzonego urlopu.
+
 ## „Wynik teraz”: okresy i paski bez kwot — 08.12.2026 (#75, produkcja)
 
 - `/finance` ma widoki Miesiąc / 3 miesiące / 6 miesięcy (liczone wstecz od bieżącego) / Rok (od stycznia), parametr `?period=`.

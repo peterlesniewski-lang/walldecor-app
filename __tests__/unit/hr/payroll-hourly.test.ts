@@ -165,6 +165,8 @@ describe('hourly suggestion on the sheet', () => {
 
   it('should leave a monthly salary untouched by approved hours', () => {
     const result = evaluateCarryover(hourlyInput({
+      // An employment contract: a contract of mandate on a monthly base is flagged (MANDATE_WITHOUT_HOURLY_RATE).
+      employee: { startDate: new Date('2025-01-01T00:00:00Z'), endDate: null, employmentType: 'UoP' },
       baseSegments: [{ ...HOURLY, amountGrosze: 400000, basis: 'MONTHLY_GROSS' }],
       source: source({ baseSalaryGrosze: 400000, baseBasis: 'MONTHLY_GROSS' }),
     }))

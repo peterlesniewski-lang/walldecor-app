@@ -4,6 +4,14 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getMonthRange } from '@/lib/hr/utils'
 import { STAFF_WHERE } from '@/lib/hr/contractors'
+import {
+  calcMonthlyReportSummary,
+  NO_OVERTIME_LABEL,
+  type MonthlyReportEmployee,
+  type MonthlyReportLeaveRequest,
+  type MonthlyReportSummary,
+  type MonthlyReportTimeEntry,
+} from '@/lib/hr/monthly-report-summary'
 import { canViewEmployeeRecord, getScopedEmployeeWhere, HR_NO_EMPLOYEE_ACCESS_ID } from '@/lib/hr/access'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -22,90 +30,19 @@ const PL_MONTHS = [
   'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień',
 ]
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-type TimeEntryData = {
-  date: Date
-  totalMinutes: number | null
-  overtimeMinutes: number
-}
-
-type LeaveRequestData = {
-  startDate: Date
-  endDate: Date
-}
-
-type EmployeeReport = {
-  id: string
-  firstName: string
-  lastName: string
-  timeEntries: TimeEntryData[]
-  leaveRequests: LeaveRequestData[]
-}
-
-type EmployeeSummary = {
-  name: string
-  standardMinutes: number
-  overtimeMinutes: number
-  leaveDays: number
-}
-
-// ─── Summary calculator ───────────────────────────────────────────────────────
-
-function calcSummary(employee: EmployeeReport, year: number, month: number): EmployeeSummary {
-  let standardMinutes = 0
-  let overtimeMinutes = 0
-
-  for (const entry of employee.timeEntries) {
-    const d = new Date(entry.date)
-    const dow = d.getDay() // 0=Sun, 6=Sat
-    const mins = entry.totalMinutes ?? 0
-
-    if (dow === 6) {
-      // Saturday = overtime
-      overtimeMinutes += mins
-    } else if (dow !== 0) {
-      // Mon–Fri: standard hours + any overtime field
-      standardMinutes += mins
-      overtimeMinutes += entry.overtimeMinutes ?? 0
-    }
-  }
-
-  // Count working days (Mon–Fri) covered by approved leave requests
-  const daysInMonth = new Date(year, month, 0).getDate()
-  let leaveDays = 0
-
-  for (let day = 1; day <= daysInMonth; day++) {
-    const dateObj = new Date(year, month - 1, day)
-    const dow = dateObj.getDay()
-    if (dow === 0 || dow === 6) continue // skip weekends
-
-    const covered = employee.leaveRequests.some((lr) => {
-      const s = new Date(lr.startDate)
-      const e = new Date(lr.endDate)
-      s.setHours(0, 0, 0, 0)
-      e.setHours(23, 59, 59, 999)
-      return dateObj >= s && dateObj <= e
-    })
-    if (covered) leaveDays++
-  }
-
-  return {
-    name: `${employee.firstName} ${employee.lastName}`,
-    standardMinutes,
-    overtimeMinutes,
-    leaveDays,
-  }
+// A person without overtime (umowa zlecenie) gets a dash instead of "0h": the value does not apply.
+function overtimeCell(summary: MonthlyReportSummary): string {
+  return summary.tracksOvertime ? formatDuration(summary.overtimeMinutes) : NO_OVERTIME_LABEL
 }
 
 // ─── PDF generator ────────────────────────────────────────────────────────────
 
-function generatePDF(reports: EmployeeReport[], year: number, month: number): jsPDF {
+function generatePDF(reports: MonthlyReportEmployee[], year: number, month: number): jsPDF {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const monthLabel = `${PL_MONTHS[month - 1]} ${year}`
 
-  const summaries = reports.map((r) => calcSummary(r, year, month))
+  const summaries = reports.map((r) => calcMonthlyReportSummary(r, year, month))
 
   // ── Header ────────────────────────────────────────────────────────────────
   doc.setFontSize(22)
@@ -139,7 +76,7 @@ function generatePDF(reports: EmployeeReport[], year: number, month: number): js
 
     const rows = [
       { label: 'Godziny standardowe', value: formatDuration(s.standardMinutes) },
-      { label: 'Nadgodziny', value: formatDuration(s.overtimeMinutes) },
+      { label: 'Nadgodziny', value: overtimeCell(s) },
       { label: 'Dni urlopu', value: `${s.leaveDays}` },
     ]
 
@@ -166,7 +103,7 @@ function generatePDF(reports: EmployeeReport[], year: number, month: number): js
     const tableBody = summaries.map((s) => [
       s.name,
       formatDuration(s.standardMinutes),
-      formatDuration(s.overtimeMinutes),
+      overtimeCell(s),
       `${s.leaveDays}`,
     ])
 
@@ -294,7 +231,7 @@ export async function GET(req: NextRequest) {
 
     const employeesRaw = await prisma.employee.findMany({
       where: { AND: [STAFF_WHERE], ...(filterIds ? { id: { in: filterIds } } : { active: true }) },
-      select: { id: true, firstName: true, lastName: true },
+      select: { id: true, firstName: true, lastName: true, employmentType: true },
       orderBy: { lastName: 'asc' },
     })
 
@@ -324,8 +261,8 @@ export async function GET(req: NextRequest) {
       }),
     ])
 
-    const entriesByEmployee = new Map<string, TimeEntryData[]>()
-    const leaveByEmployee = new Map<string, LeaveRequestData[]>()
+    const entriesByEmployee = new Map<string, MonthlyReportTimeEntry[]>()
+    const leaveByEmployee = new Map<string, MonthlyReportLeaveRequest[]>()
     for (const emp of employeesRaw) {
       entriesByEmployee.set(emp.id, [])
       leaveByEmployee.set(emp.id, [])
@@ -333,10 +270,11 @@ export async function GET(req: NextRequest) {
     for (const e of timeEntriesRaw) entriesByEmployee.get(e.employeeId)?.push(e)
     for (const l of leaveRequestsRaw) leaveByEmployee.get(l.employeeId)?.push(l)
 
-    const reports: EmployeeReport[] = employeesRaw.map((emp) => ({
+    const reports: MonthlyReportEmployee[] = employeesRaw.map((emp) => ({
       id: emp.id,
       firstName: emp.firstName,
       lastName: emp.lastName,
+      employmentType: emp.employmentType,
       timeEntries: entriesByEmployee.get(emp.id) ?? [],
       leaveRequests: leaveByEmployee.get(emp.id) ?? [],
     }))

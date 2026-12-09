@@ -7,6 +7,7 @@ import {
 import { STAFF_WHERE } from '@/lib/hr/contractors'
 import { getWarsawBusinessDate } from '@/lib/hr/business-date'
 import { getHrSettings } from '@/lib/hr/hr-settings'
+import { tracksOvertime } from '@/lib/hr/overtime-eligibility'
 import type {
   TimeTrackingDayEntry,
   TimeTrackingRangeData,
@@ -163,6 +164,7 @@ export async function loadTimeTrackingRange({
       lastName: true,
       divisionId: true,
       avatarUrl: true,
+      employmentType: true,
       division: { select: { name: true } },
     },
   })
@@ -318,6 +320,7 @@ export async function loadTimeTrackingRange({
       divisionId: employee.divisionId,
       divisionName: employee.division?.name ?? null,
       avatarUrl: employee.avatarUrl,
+      tracksOvertime: tracksOvertime(employee),
       entries: entryMap.get(employee.id) ?? {},
     })),
     dailyTotals,

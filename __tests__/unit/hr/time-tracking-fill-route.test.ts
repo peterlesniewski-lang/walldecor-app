@@ -422,6 +422,49 @@ describe('POST /api/hr/time-tracking/monthly/fill', () => {
     })
   })
 
+  it('should store no overtime for a long day filled on a contract of mandate (UZ)', async () => {
+    mockEmployeeFindUnique.mockResolvedValue({ ...employee('employee-1'), employmentType: 'UZ' } as never)
+
+    const response = await POST(request([
+      row('2026-07-02', { clockOut: '2026-07-02T17:30:00.000Z' }),
+    ], { preview: false }))
+
+    expect(response.status).toBe(200)
+    expect(txTimeEntryCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ totalMinutes: 630, overtimeMinutes: 0 }),
+    }))
+  })
+
+  it('should store overtime for the same long day filled on an employment contract', async () => {
+    mockEmployeeFindUnique.mockResolvedValue({ ...employee('employee-1'), employmentType: 'UoP' } as never)
+
+    const response = await POST(request([
+      row('2026-07-02', { clockOut: '2026-07-02T17:30:00.000Z' }),
+    ], { preview: false }))
+
+    expect(response.status).toBe(200)
+    expect(txTimeEntryCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ totalMinutes: 630, overtimeMinutes: 120 }),
+    }))
+  })
+
+  it('should store no overtime for a workable Saturday filled on a contract of mandate (UZ)', async () => {
+    mockEmployeeFindUnique.mockResolvedValue({ ...employee('employee-1'), employmentType: 'UZ' } as never)
+    mockGetHrSettings.mockResolvedValue({
+      saturdayWorkable: true,
+      standardClockIn: '11:00',
+      standardClockOut: '19:00',
+      overtimeThresholdMinutes: 480,
+    })
+
+    const response = await POST(request([row('2026-07-04')], { preview: false }))
+
+    expect(response.status).toBe(200)
+    expect(txTimeEntryCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ totalMinutes: 480, overtimeMinutes: 0 }),
+    }))
+  })
+
   it('never overwrites a day with newly approved leave', async () => {
     txTimeEntryFindMany.mockResolvedValue([{
       id: 'entry-1',

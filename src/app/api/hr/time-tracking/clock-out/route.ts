@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { calculateWorkingHours, calculateOvertimeMinutes } from '@/lib/hr/utils'
+import { overtimeMinutesFor } from '@/lib/hr/overtime-eligibility'
 
 export async function POST() {
   const session = await getServerSession(authOptions)
@@ -44,7 +45,8 @@ export async function POST() {
   // Get daily threshold from division time rule or default 8h
   const timeRule = employee.division?.timeRules?.[0]
   const dailyThresholdHours = timeRule?.dailyHours ?? 8
-  const overtimeMinutes = calculateOvertimeMinutes(netMinutes, dailyThresholdHours)
+  // A person on a contract of mandate (UZ) has no overtime — see overtime-eligibility.ts.
+  const overtimeMinutes = overtimeMinutesFor(employee, calculateOvertimeMinutes(netMinutes, dailyThresholdHours))
 
   const updated = await prisma.timeEntry.update({
     where: { id: openEntry.id },

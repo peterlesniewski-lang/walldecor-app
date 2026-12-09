@@ -420,6 +420,55 @@ describe('POST /api/hr/time-tracking/batch', () => {
     }))
   })
 
+  it('should store no overtime for a Saturday worked on a contract of mandate (UZ)', async () => {
+    mockGetServerSession.mockResolvedValue(session('ADMIN'))
+    mockEmployeeFindUnique.mockResolvedValue({ ...employee('employee-1'), employmentType: 'UZ' } as never)
+
+    const response = await POST(request([row('2026-07-04')]))
+
+    expect(response.status).toBe(200)
+    expect(transactionTimeEntryCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        totalMinutes: 480,
+        breakMinutes: 30,
+        overtimeMinutes: 0,
+      }),
+    }))
+  })
+
+  it('should store no overtime for a weekday above the threshold on a contract of mandate (UZ)', async () => {
+    mockGetServerSession.mockResolvedValue(session('ADMIN'))
+    mockEmployeeFindUnique.mockResolvedValue({ ...employee('employee-1'), employmentType: 'UZ' } as never)
+
+    const response = await POST(request([
+      row('2026-07-02', {
+        clockOut: '2026-07-02T18:00:00.000Z',
+        breakMinutes: 60,
+      }),
+    ]))
+
+    expect(response.status).toBe(200)
+    expect(transactionTimeEntryCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        totalMinutes: 600,
+        breakMinutes: 60,
+        overtimeMinutes: 0,
+      }),
+    }))
+  })
+
+  it('should keep Saturday overtime for a card without an employment type', async () => {
+    mockGetServerSession.mockResolvedValue(session('ADMIN'))
+    mockEmployeeFindUnique.mockResolvedValue({ ...employee('employee-1'), employmentType: null } as never)
+
+    const response = await POST(request([row('2026-07-04')]))
+
+    expect(response.status).toBe(200)
+    expect(transactionTimeEntryCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ overtimeMinutes: 450 }),
+    }))
+  })
+
   it('validates every row and saves the valid subset in one transaction', async () => {
     mockGetServerSession.mockResolvedValue(session('ADMIN'))
 

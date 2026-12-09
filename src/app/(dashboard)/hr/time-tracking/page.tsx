@@ -7,6 +7,7 @@ import { ManagerTimesheet } from '@/components/hr/time-tracking/manager-timeshee
 import { ClockWidget } from '@/components/hr/time-tracking/clock-widget'
 import { getWeekRange, getMonthRange, formatDuration } from '@/lib/hr/utils'
 import { getHrSettings } from '@/lib/hr/hr-settings'
+import { tracksOvertime } from '@/lib/hr/overtime-eligibility'
 
 const DAYS_PL = ['Nie', 'Pon', 'Wto', 'Śro', 'Czw', 'Pią', 'Sob']
 
@@ -92,7 +93,7 @@ export default async function TimeTrackingPage({
   // ── EMPLOYEE → personal dashboard ─────────────────────────────────────────
   const employee = await prisma.employee.findFirst({
     where: { userId: session.user.id },
-    select: { id: true },
+    select: { id: true, employmentType: true },
   })
 
   if (!employee) {
@@ -143,6 +144,7 @@ export default async function TimeTrackingPage({
   const monthBreakMinutes = monthEntries.reduce((sum, e) => sum + (e.breakMinutes ?? 0), 0)
   const monthOvertimeMinutes = monthEntries.reduce((sum, e) => sum + e.overtimeMinutes, 0)
   const monthNetMinutes = monthTotalMinutes - monthBreakMinutes
+  const showOvertime = tracksOvertime(employee)
 
   return (
     <div className="p-6 lg:p-8">
@@ -176,7 +178,7 @@ export default async function TimeTrackingPage({
             <p className="data-label mb-4">
               {now.toLocaleString('pl-PL', { month: 'long', year: 'numeric' })}
             </p>
-            <div className="grid grid-cols-3 gap-4">
+            <div className={`grid gap-4 ${showOvertime ? 'grid-cols-3' : 'grid-cols-2'}`}>
               <div>
                 <p className="data-label mb-1">Brutto</p>
                 <p className="text-xl font-light num" style={{ color: '#1E1E1E' }}>{formatDuration(monthTotalMinutes)}</p>
@@ -185,12 +187,14 @@ export default async function TimeTrackingPage({
                 <p className="data-label mb-1">Netto</p>
                 <p className="text-xl font-light num" style={{ color: '#1E1E1E' }}>{formatDuration(monthNetMinutes)}</p>
               </div>
-              <div>
-                <p className="data-label mb-1">Nadgodziny</p>
-                <p className="text-xl font-light num" style={{ color: monthOvertimeMinutes > 0 ? '#D97706' : '#1E1E1E' }}>
-                  {formatDuration(monthOvertimeMinutes)}
-                </p>
-              </div>
+              {showOvertime && (
+                <div>
+                  <p className="data-label mb-1">Nadgodziny</p>
+                  <p className="text-xl font-light num" style={{ color: monthOvertimeMinutes > 0 ? '#D97706' : '#1E1E1E' }}>
+                    {formatDuration(monthOvertimeMinutes)}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 

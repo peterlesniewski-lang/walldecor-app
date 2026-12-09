@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { getMonthRange } from '@/lib/hr/utils'
 import { canViewEmployeeRecord } from '@/lib/hr/access'
+import { overtimeMinutesFor, tracksOvertime } from '@/lib/hr/overtime-eligibility'
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
 
   const employee = await prisma.employee.findUnique({
     where: { id: employeeId },
-    select: { id: true, firstName: true, lastName: true, divisionId: true, active: true },
+    select: { id: true, firstName: true, lastName: true, divisionId: true, active: true, employmentType: true },
   })
   if (!employee) return NextResponse.json({ error: 'Employee not found' }, { status: 404 })
   if (!canViewEmployeeRecord(session, employee, viewerEmployee)) {
@@ -82,7 +83,8 @@ export async function GET(req: NextRequest) {
       totalMinutes,
       breakMinutes,
       netMinutes,
-      overtimeMinutes: e.overtimeMinutes ?? 0,
+      // 0 for a person without overtime (umowa zlecenie), whatever is stored on the entry.
+      overtimeMinutes: overtimeMinutesFor(employee, e.overtimeMinutes ?? 0),
       status: e.status,
       projectName: e.project?.name ?? null,
       notes: e.notes ?? null,
@@ -105,6 +107,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     employee: { id: employee.id, firstName: employee.firstName, lastName: employee.lastName },
     month: monthParam,
+    tracksOvertime: tracksOvertime(employee),
     entries,
     summary,
   })

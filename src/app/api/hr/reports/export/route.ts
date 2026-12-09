@@ -9,6 +9,7 @@ import {
   HR_NO_EMPLOYEE_ACCESS_ID,
 } from '@/lib/hr/access'
 import { STAFF_WHERE } from '@/lib/hr/contractors'
+import { OVERTIME_ELIGIBLE_WHERE, tracksOvertime } from '@/lib/hr/overtime-eligibility'
 
 function csvRow(cells: (string | number | null | undefined)[]): string {
   return cells
@@ -28,6 +29,14 @@ function formatMinutes(min: number): string {
   const h = Math.floor(min / 60)
   const m = min % 60
   return `${h}:${String(m).padStart(2, '0')}`
+}
+
+// Overtime cell of a person without overtime (umowa zlecenie): a dash, same as in the UI and the PDF,
+// so that "does not apply" is not mistaken for "0:00 worked".
+const NO_OVERTIME_CELL = '—'
+
+function overtimeCell(employee: { employmentType: string | null }, minutes: number): string {
+  return tracksOvertime(employee) ? formatMinutes(minutes) : NO_OVERTIME_CELL
 }
 
 function scheduleMinutes(startTime: string, endTime: string, breakMins: number): number {
@@ -91,7 +100,7 @@ export async function GET(req: NextRequest) {
 
     const emp = await prisma.employee.findUnique({
       where: { id: employeeIdParam },
-      select: { id: true, firstName: true, lastName: true, divisionId: true, active: true },
+      select: { id: true, firstName: true, lastName: true, divisionId: true, active: true, employmentType: true },
     })
     if (!emp) return NextResponse.json({ error: 'Employee not found' }, { status: 404 })
     if (!canViewEmployeeRecord(session, emp, viewerEmployee)) {
@@ -118,7 +127,7 @@ export async function GET(req: NextRequest) {
         formatMinutes(total),
         formatMinutes(brk),
         formatMinutes(net),
-        formatMinutes(e.overtimeMinutes ?? 0),
+        overtimeCell(emp, e.overtimeMinutes ?? 0),
         e.status,
         e.project?.name ?? '',
         e.notes ?? '',
@@ -135,7 +144,7 @@ export async function GET(req: NextRequest) {
       const employees = await prisma.employee.findMany({
         where: empWhere,
         select: {
-          id: true, firstName: true, lastName: true,
+          id: true, firstName: true, lastName: true, employmentType: true,
           division: { select: { name: true } },
           timeEntries: {
             where: { date: { gte: start, lte: end } },
@@ -165,7 +174,7 @@ export async function GET(req: NextRequest) {
           presentDays,
           formatMinutes(totalMin),
           formatMinutes(netMin),
-          formatMinutes(otMin),
+          overtimeCell(emp, otMin),
           absenceDays,
         ]))
       }
@@ -173,7 +182,9 @@ export async function GET(req: NextRequest) {
     }
 
   } else if (type === 'overtime') {
-    const empWhere = scopedActiveEmployeeWhere(divisionIdParam)
+    // People without overtime (umowa zlecenie) are not part of this report at all.
+    const staffWhere = scopedActiveEmployeeWhere(divisionIdParam)
+    const empWhere = staffWhere ? { ...staffWhere, AND: [STAFF_WHERE, OVERTIME_ELIGIBLE_WHERE] } : null
     if (!empWhere) {
       csv = csvRow(['Pracownik', 'Łącznie nadgodzin (h:mm)', 'Wnioski zatw.', 'Oczekujące', 'Czas wolny (h:mm)', 'Wypłata (h:mm)'])
     } else {
