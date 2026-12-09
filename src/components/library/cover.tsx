@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { Camera, Images, X } from 'lucide-react'
@@ -20,7 +21,7 @@ export function Thumbnail({ cover, large = false }: { cover: CoverRef; large?: b
     />
   )
 }
-export function CoverLink({
+export function CoverPreview({
   cover,
   name,
   large = false,
@@ -29,17 +30,78 @@ export function CoverLink({
   name: string
   large?: boolean
 }) {
+  const [open, setOpen] = useState(false)
   if (!cover) return null
   return (
-    <a
-      className={css.zoom}
-      href={base + cover.revision + '?size=full'}
-      target="_blank"
-      rel="noopener"
-      aria-label={'Powiększ okładkę · ' + name}
+    <>
+      <button
+        type="button"
+        className={css.zoom}
+        aria-haspopup="dialog"
+        aria-label={'Powiększ okładkę · ' + name}
+        onClick={() => setOpen(true)}
+      >
+        <Thumbnail cover={cover} large={large} />
+      </button>
+      {open &&
+        createPortal(
+          <Lightbox
+            key={cover.revision}
+            name={name}
+            revision={cover.revision}
+            close={() => setOpen(false)}
+          />,
+          document.body,
+        )}
+    </>
+  )
+}
+
+function Lightbox({ name, revision, close }: { name: string; revision: string; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [failed, setFailed] = useState(false)
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className={css.lightbox}
+      aria-label={'Okładka · ' + name}
+      onCancel={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }}
+      onClick={(event) => {
+        event.stopPropagation()
+        if (event.target === event.currentTarget) close()
+      }}
     >
-      <Thumbnail cover={cover} large={large} />
-    </a>
+      <div className={css.frame}>
+        <div className={css.caption}>
+          <span>{name}</span>
+          <button type="button" aria-label="Zamknij podgląd" onClick={close}>
+            <X size={24} aria-hidden />
+          </button>
+        </div>
+        {failed ? (
+          <p role="alert">Nie udało się wczytać okładki. Odśwież listę i spróbuj ponownie.</p>
+        ) : (
+          <Image
+            unoptimized
+            loading="eager"
+            src={base + revision + '?size=full'}
+            alt={'Okładka katalogu ' + name}
+            width={1440}
+            height={1440}
+            onError={() => setFailed(true)}
+          />
+        )}
+      </div>
+    </dialog>
   )
 }
 
@@ -140,10 +202,10 @@ export function CoverEditor({
       wait(false)
     }
   }
-  if (archived) return <CoverLink cover={cover} name={name} large={large} />
+  if (archived) return <CoverPreview cover={cover} name={name} large={large} />
   return (
     <div className={css.editor}>
-      <CoverLink cover={cover} name={name} large={large} />
+      <CoverPreview cover={cover} name={name} large={large} />
       <button
         className={css.open}
         type="button"

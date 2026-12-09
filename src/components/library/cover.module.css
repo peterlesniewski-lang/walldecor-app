@@ -17,7 +17,13 @@
   width: 160px;
   height: 204px;
 }
-.zoom {
+button.zoom[aria-haspopup],
+button.zoom[aria-haspopup]:hover {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  width: auto;
   display: inline-block;
   vertical-align: middle;
   cursor: zoom-in;
@@ -100,4 +106,60 @@
 .dialog .remove {
   color: var(--rust);
   margin-top: 16px;
+}
+
+:global(html):has(.lightbox[open]) {
+  overflow: hidden;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border: 0;
+  padding: 0;
+  max-width: 94vw;
+  max-height: 94dvh;
+  background: transparent;
+  color: #fffdf6;
+  overscroll-behavior: contain;
+}
+.lightbox::backdrop {
+  background: rgb(11 22 19 / 92%);
+}
+.frame {
+  max-width: min(94vw, 1100px);
+}
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px;
+  font:
+    normal 1.4rem/1.2 Baskerville,
+    Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+.caption button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  height: 46px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.caption button:hover {
+  background: #fffdf6;
+  color: #152b25;
+}
+.frame img {
+  display: block;
+  margin: auto;
+  width: auto;
+  height: auto;
+  max-width: min(94vw, 1100px);
+  max-height: 80dvh;
+  object-fit: contain;
 }

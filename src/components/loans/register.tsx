@@ -18,7 +18,7 @@ import {
   status,
   type Loan,
 } from '@/lib/loans/model'
-import { Thumbnail, CoverLink } from '@/components/library/cover'
+import { Thumbnail, CoverPreview } from '@/components/library/cover'
 import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
 import { Editor, type Edit, type Destination } from './editor'
 import { Receipt } from './receipt'
@@ -303,7 +303,7 @@ export function LoanRegister({
                   <div key={i.id} className={css.line}>
                     <span>
                       {itemCover(i, manual) ? (
-                        <CoverLink cover={itemCover(i, manual)} name={i.name} />
+                        <CoverPreview cover={itemCover(i, manual)} name={i.name} />
                       ) : (
                         <BookOpen size={16} />
                       )}

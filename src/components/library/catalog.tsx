@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { CoverLink, type CoverRef } from './cover'
+import { CoverPreview, type CoverRef } from './cover'
 import { compareLabels, parts } from '@/lib/library/names'
 import { useMemo, useState } from 'react'
 import { matchCopy, salons } from '@/lib/loans/model'
@@ -323,7 +323,7 @@ export function Catalog({
               <tr key={r.id}>
                 <td>{r.brand || <small>Do ustalenia</small>}</td>
                 <td>
-                  <CoverLink cover={r.cover} name={r.name} />
+                  <CoverPreview cover={r.cover} name={r.name} />
                   <Link href={'/biblioteka?id=' + r.id}>{r.title}</Link>
                   {design && <small>Pasuje · {design}</small>}
                   {r.review && <small>Wymaga decyzji</small>}

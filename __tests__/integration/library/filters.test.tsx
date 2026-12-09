@@ -75,3 +75,27 @@ it('uses copies from the selected salon only, including mixed availability', () 
   choose('Dostępność', 'busy')
   expect(shown()).toBe(false)
 })
+
+it('opens the full cover in place and preserves the salon filter when dismissed', () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  render(<Catalog rows={[{ ...row, cover: { revision: 'photo' } }]} enabled={[]} />)
+  choose('Salon', 'PUL')
+  const trigger = screen.getByRole('button', { name: /Powiększ okładkę/ })
+  expect(document.querySelector('img[src*="size=full"]')).toBeNull()
+  fireEvent.click(trigger)
+  const photo = screen.getByAltText('Okładka katalogu Alpha')
+  expect((photo as HTMLImageElement).src).toBe(location.origin + '/api/biblioteka/okladka/photo?size=full')
+  fireEvent.click(photo)
+  fireEvent.click(screen.getByRole('button', { name: 'Zamknij podgląd' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('dialog'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect((screen.getByLabelText('Salon') as HTMLSelectElement).value).toBe('PUL')
+  expect(shown()).toBe(true)
+})
