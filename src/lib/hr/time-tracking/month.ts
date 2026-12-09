@@ -92,3 +92,16 @@ export function formatDateKey(date: Date): string {
   requireValidDate(date)
   return `${formatMonth(date.getFullYear(), date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`
 }
+
+/** First and last moment of a calendar month in the server's local time (the range the loaders take). */
+export function getPlainCalendarMonthRange(year: number, month: number): { start: Date; end: Date } {
+  const start = new Date(0)
+  start.setFullYear(year, month - 1, 1)
+  start.setHours(0, 0, 0, 0)
+
+  const end = new Date(0)
+  end.setFullYear(year, month, 0)
+  end.setHours(23, 59, 59, 999)
+
+  return { start, end }
+}

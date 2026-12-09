@@ -15,6 +15,15 @@ import {
 import { getHrSettings } from '@/lib/hr/hr-settings'
 import { overtimeMinutesFor } from '@/lib/hr/overtime-eligibility'
 import {
+  OWN_HOURS_FORBIDDEN_ERROR,
+  OWN_HOURS_LOCKED_ERROR,
+  OWN_HOURS_WINDOW_ERROR,
+  canEnterOwnHours,
+  isLockedForOwner,
+  isWithinOwnHoursWindow,
+} from '@/lib/hr/own-hours'
+import { notifyOwnHoursPending } from '@/lib/hr/own-hours-notification'
+import {
   runSerializableTransactionWithRetry,
   SerializableTransactionConflictError,
 } from '@/lib/hr/serializable-transaction'
@@ -129,7 +138,10 @@ async function saveValidRows(
   db: PrismaClient,
   employeeId: string,
   rows: ValidRow[],
-  failedByIndex: Map<number, string>
+  failedByIndex: Map<number, string>,
+  // "Moje godziny": the person saves their own rows. An approved entry stays untouched and a
+  // corrected (also a rejected) one goes back to waiting for approval.
+  ownHours: boolean
 ): Promise<SavedRow[]> {
   let pendingRows = rows
 
@@ -161,7 +173,7 @@ async function saveValidRows(
               })
             : []
           const saved: SavedRow[] = []
-          const leaveFailures: Array<{ index: number; error: string }> = []
+          const rowFailures: Array<{ index: number; error: string }> = []
 
           for (const candidate of pendingRows) {
             if (
@@ -170,7 +182,7 @@ async function saveValidRows(
                 leaveOverlapsDate(leave, candidate.row.date)
               )
             ) {
-              leaveFailures.push({
+              rowFailures.push({
                 index: candidate.index,
                 error: APPROVED_LEAVE_ERROR,
               })
@@ -185,6 +197,24 @@ async function saveValidRows(
               breakMinutes: candidate.breakMinutes,
               overtimeMinutes: candidate.overtimeMinutes,
               source: 'bulk',
+            }
+
+            if (candidate.row.entryId && ownHours) {
+              // The status is checked inside the transaction: an entry approved a moment ago is not overwritten.
+              const updated = await tx.timeEntry.updateMany({
+                where: { id: candidate.row.entryId, employeeId, status: { not: 'approved' } },
+                data: { ...data, status: 'pending', approvedById: null },
+              })
+              if (updated.count === 0) {
+                rowFailures.push({ index: candidate.index, error: OWN_HOURS_LOCKED_ERROR })
+                continue
+              }
+              saved.push({
+                index: candidate.index,
+                date: candidate.row.date,
+                entryId: candidate.row.entryId,
+              })
+              continue
             }
 
             try {
@@ -216,11 +246,11 @@ async function saveValidRows(
             }
           }
 
-          return { saved, leaveFailures }
+          return { saved, rowFailures }
         }, { isolationLevel: 'Serializable' })
       )
 
-      for (const failure of result.leaveFailures) {
+      for (const failure of result.rowFailures) {
         failedByIndex.set(failure.index, failure.error)
       }
       return result.saved
@@ -245,7 +275,10 @@ async function handleTimeEntryBatch(
 ) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER') {
+  // "Moje godziny": an EMPLOYEE may save rows, but only for their own card on a contract of mandate
+  // (checked once the card is loaded).
+  const ownHours = session.user.role === 'EMPLOYEE'
+  if (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER' && !ownHours) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -268,7 +301,7 @@ async function handleTimeEntryBatch(
   const [targetEmployee, viewerEmployee] = await Promise.all([
     db.employee.findUnique({
       where: { id: employeeId },
-      select: { id: true, divisionId: true, active: true, employmentType: true },
+      select: { id: true, firstName: true, lastName: true, divisionId: true, active: true, employmentType: true },
     }),
     session.user.role === 'MANAGER' && session.user.employeeId
       ? db.employee.findUnique({
@@ -278,14 +311,18 @@ async function handleTimeEntryBatch(
       : Promise.resolve(null),
   ])
   if (!targetEmployee) {
-    return session.user.role === 'MANAGER'
-      ? NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-      : NextResponse.json({ error: 'Employee not found' }, { status: 404 })
+    return session.user.role === 'ADMIN'
+      ? NextResponse.json({ error: 'Employee not found' }, { status: 404 })
+      : NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
   if (!canViewEmployeeRecord(session, targetEmployee, viewerEmployee)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
+  if (ownHours && (!canEnterOwnHours(targetEmployee) || targetEmployee.active === false)) {
+    return NextResponse.json({ error: OWN_HOURS_FORBIDDEN_ERROR }, { status: 403 })
+  }
+  const today = getWarsawBusinessDate().isoDate
 
   const [timeRule, hrSettings] = await Promise.all([
     targetEmployee.divisionId
@@ -329,6 +366,7 @@ async function handleTimeEntryBatch(
       id: true,
       employeeId: true,
       date: true,
+      status: true,
     },
   })
 
@@ -355,6 +393,10 @@ async function handleTimeEntryBatch(
       failedByIndex.set(index, validation.error)
       return
     }
+    if (ownHours && !isWithinOwnHoursWindow(row.date, today)) {
+      failedByIndex.set(index, OWN_HOURS_WINDOW_ERROR)
+      return
+    }
 
     const existingForDate = entriesByDate.get(row.date) ?? []
     if (row.entryId) {
@@ -369,6 +411,10 @@ async function handleTimeEntryBatch(
       }
       if (existingForDate.some((entry) => entry.id !== row.entryId)) {
         failedByIndex.set(index, ENTRY_EXISTS_ERROR)
+        return
+      }
+      if (ownHours && isLockedForOwner(referencedEntry.status)) {
+        failedByIndex.set(index, OWN_HOURS_LOCKED_ERROR)
         return
       }
     } else {
@@ -402,7 +448,7 @@ async function handleTimeEntryBatch(
 
   let savedRows: SavedRow[]
   try {
-    savedRows = await saveValidRows(db, employeeId, validRows, failedByIndex)
+    savedRows = await saveValidRows(db, employeeId, validRows, failedByIndex, ownHours)
   } catch (error) {
     if (error instanceof SerializableTransactionConflictError) {
       return NextResponse.json(
@@ -419,6 +465,15 @@ async function handleTimeEntryBatch(
     const error = failedByIndex.get(index)
     return error ? [{ date: row.date, error }] : []
   })
+
+  if (ownHours && saved.length > 0) {
+    // The hours are saved whatever happens here: a failed notice must not turn the save into an error.
+    try {
+      await notifyOwnHoursPending(db, targetEmployee, saved.map((row) => row.date))
+    } catch (error) {
+      console.error('[own-hours] could not notify the owner about hours waiting for approval', error)
+    }
+  }
 
   return NextResponse.json({ saved, failed })
 }

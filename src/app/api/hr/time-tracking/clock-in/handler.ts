@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Session } from 'next-auth'
 import type { PrismaClient } from '@/generated/prisma'
+import { ownEmployeeWhere } from '@/lib/hr/account-link'
 import {
   ApprovedLeaveBlocksTimeEntryError,
   createTimeEntryRespectingApprovedLeave,
@@ -27,7 +28,7 @@ async function handleClockIn(
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const employee = await db.employee.findFirst({
-    where: { userId: session.user.id },
+    where: ownEmployeeWhere(session.user),
     select: { id: true },
   })
   if (!employee) {

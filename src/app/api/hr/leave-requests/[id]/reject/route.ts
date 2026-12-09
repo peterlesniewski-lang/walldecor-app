@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { canViewEmployeeRecord } from '@/lib/hr/access'
+import { findUserIdOfEmployee } from '@/lib/hr/account-link'
 import {
   LeaveBalancePolicyConfigurationError,
   resolveLeaveBalancePoolId,
@@ -184,7 +185,7 @@ export async function PATCH(
     throw error
   }
 
-  const userId = leaveRequest.employee.userId
+  const userId = await findUserIdOfEmployee(prisma, leaveRequest.employee)
   if (userId) {
     await prisma.notification.create({
       data: {

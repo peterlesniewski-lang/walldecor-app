@@ -44,6 +44,10 @@ _Avoid_: miesiąc wypłaty
 Osoba z rodzajem umowy `UZ` (umowa zlecenie). Jest pracownikiem w HR (inaczej niż Wykonawca zewnętrzny), ale nie ma nadgodzin: każda przepracowana godzina, także w sobotę i ponad dzienną normę, jest zwykłą godziną płatną tą samą stawką. Nie widzi działu Nadgodziny, nie składa wniosków o nadgodziny, a raporty pokazują u niej same godziny. Regułę wyznacza rodzaj umowy (`src/lib/hr/overtime-eligibility.ts`), nie podstawa wynagrodzenia. Karta bez wpisanego rodzaju umowy zachowuje nadgodziny.
 _Avoid_: pracownik godzinowy, nadgodziny zleceniobiorcy, sobota ×2 (przy umowie zlecenie)
 
+**Moje godziny**:
+Ekran, na którym Zleceniobiorca sam wpisuje przepracowane godziny (od–do i przerwa) zamiast odbijać wejście i wyjście. Wpis czeka na zatwierdzenie; do wypłaty liczą się tylko godziny zatwierdzone. Zatwierdzonego dnia Zleceniobiorca nie zmieni ani nie usunie — poprawia go właściciel. Odrzucony dzień można poprawić i wtedy znów czeka na zatwierdzenie. Wpisywać można dni od 1. dnia poprzedniego miesiąca do dzisiaj, nigdy z wyprzedzeniem. Reguły: `src/lib/hr/own-hours.ts`.
+_Avoid_: samodzielna ewidencja, karta godzin, timesheet pracownika
+
 **Wykonawca zewnętrzny**:
 Podwykonawca rozliczany fakturą za pracę, a nie pracownik: karta osoby z rodzajem umowy `B2B` (bez osobnego pola w bazie). Karta istnieje po to, żeby wykonawca miał konto instalatora i mógł być przypisany w Montażach. Widoczny tylko w zakładce „Wykonawcy” listy pracowników, w module Montaże i w Ustawienia → Użytkownicy; nie ma go w Wynagrodzeniach, Czasie pracy, Urlopach, raportach HR, strukturze ani na listach wyboru przełożonego i nie ma salda urlopowego. Karta bez wpisanego rodzaju umowy jest pracownikiem — nikt nie znika z HR przez brak danych.
 _Avoid_: pracownik B2B, współpracownik

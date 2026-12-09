@@ -2,20 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { getWarsawBusinessDate } from '@/lib/hr/business-date'
-import { parseMonthParam } from '@/lib/hr/time-tracking/month'
+import { getPlainCalendarMonthRange, parseMonthParam } from '@/lib/hr/time-tracking/month'
 import { loadTimeTrackingRange } from '@/lib/hr/time-tracking/range-loader'
-
-function getPlainCalendarMonthRange(year: number, month: number): { start: Date; end: Date } {
-  const start = new Date(0)
-  start.setFullYear(year, month - 1, 1)
-  start.setHours(0, 0, 0, 0)
-
-  const end = new Date(0)
-  end.setFullYear(year, month, 0)
-  end.setHours(23, 59, 59, 999)
-
-  return { start, end }
-}
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions)

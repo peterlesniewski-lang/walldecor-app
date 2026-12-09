@@ -172,8 +172,8 @@ export function ClockWidget({ weekStats }: ClockWidgetProps) {
         setError(d.error ?? 'Błąd clock-out')
         return
       }
-      const d = await res.json() as { entry: TimeEntryData }
-      setEntry(d.entry)
+      // The entry is closed: there is no active entry any more (keeping it showed "Pracujesz" after clocking out).
+      setEntry(null)
     } catch {
       setError('Błąd połączenia')
     } finally {

@@ -118,13 +118,19 @@ beforeEach(() => {
 })
 
 describe('POST /api/hr/time-tracking/batch', () => {
-  it('rejects employee accounts', async () => {
+  // Since "Moje godziny" an EMPLOYEE is no longer turned away before the card is loaded: the card
+  // decides (only a contract of mandate may save). The own-hours mode itself is covered in
+  // time-tracking-own-hours-batch.test.ts.
+  it('rejects employee accounts whose card is not on a contract of mandate', async () => {
     mockGetServerSession.mockResolvedValue(session('EMPLOYEE', 'employee-1'))
 
     const response = await POST(request([row('2026-07-02')]))
 
     expect(response.status).toBe(403)
-    expect(mockEmployeeFindUnique).not.toHaveBeenCalled()
+    expect(await response.json()).toEqual({
+      error: 'Swoje godziny wpisują tylko osoby na umowie zlecenie.',
+    })
+    expect(mockTimeEntryFindMany).not.toHaveBeenCalled()
     expect(mockTransaction).not.toHaveBeenCalled()
   })
 

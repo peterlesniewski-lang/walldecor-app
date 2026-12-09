@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ownEmployeeWhere } from '@/lib/hr/account-link'
 import { calculateWorkingHours, calculateOvertimeMinutes } from '@/lib/hr/utils'
 import { overtimeMinutesFor } from '@/lib/hr/overtime-eligibility'
 
@@ -10,7 +11,7 @@ export async function POST() {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const employee = await prisma.employee.findFirst({
-    where: { userId: session.user.id },
+    where: ownEmployeeWhere(session.user),
     include: { division: { include: { timeRules: true } } },
   })
   if (!employee) {
