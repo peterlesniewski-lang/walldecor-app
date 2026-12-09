@@ -5,8 +5,8 @@
   "environment_uuid": "bckogwk400o8kg8ks08cs8c4",
   "server_uuid": "tgso04og4wcwk0oc0o84s8gw",
   "url": "https://app.walldecor.pl",
-  "deployed_commit": "7ccaa29155a6543b89a8b517a3e1410039184904",
-  "deployment_uuid": "5okfopni6eqhseayghhaxkka",
+  "deployed_commit": "953a214aa87df4ceaa796a6c718030dcd8955dca",
+  "deployment_uuid": "5gtcnlflzfic9bznomgccunv",
   "status": "finished",
   "verified_at": "2026-12-09",
   "verified": [
@@ -15,7 +15,7 @@
     "sqlite_backup_quick_check",
     "approved_image_reference",
     "anonymous_loans_and_library_login_redirect",
-    "authenticated_cover_lightbox_image_filter_focus"
+    "authenticated_loan_phone_error_and_correction"
   ],
   "build_pipeline": {
     "workflow": ".github/workflows/build-image.yml",
@@ -30,9 +30,9 @@
     "package_visibility": "private",
     "registry_login": "verified_read_packages",
     "configured_at": "2026-10-14",
-    "image_source_commit": "7ccaa29155a6543b89a8b517a3e1410039184904",
-    "candidate_digest": "sha256:fd6dad32193a4c9148dc278b879a45469e2519c11088216b9ac4c3e0eef41abc",
-    "workflow_run_id": 48294508720,
+    "image_source_commit": "953a214aa87df4ceaa796a6c718030dcd8955dca",
+    "candidate_digest": "sha256:aa595f7807fd8db403aba8100192dd7dfef16e4ff238a42098154bc4018f396a",
+    "workflow_run_id": 48309883685,
     "build_status": "success",
     "package_visibility_verified": true,
     "inherit_repository_access": false,
@@ -42,16 +42,17 @@
     "registry_login_verified_at": "2026-12-03"
   },
   "previous_verification": {
-    "deployed_commit": "977a6113f114e4f7862846184394c795b6f1c8a1",
+    "deployed_commit": "7ccaa29155a6543b89a8b517a3e1410039184904",
     "verified_at": "2026-12-09",
     "verified": [
       "healthy",
       "health_http_200",
       "sqlite_backup_quick_check",
       "approved_image_reference",
-      "anonymous_loans_and_library_login_redirect"
+      "anonymous_loans_and_library_login_redirect",
+      "authenticated_cover_lightbox_image_filter_focus"
     ],
-    "digest": "sha256:e911baffbffba4ae3abe4744c817bada01434a91b691e5d3696b8ea625c8f524"
+    "digest": "sha256:fd6dad32193a4c9148dc278b879a45469e2519c11088216b9ac4c3e0eef41abc"
   },
   "library_studio": {
     "application_uuid": "gk8gocw44wkg08kk0gc0c0ow",
@@ -59,5 +60,5 @@
     "deployment_uuid": "qawvga5wsufbsz9mxenj3dza"
   },
   "container_image_id_compared": false,
-  "coolify_checkout_commit": "7ccaa29155a6543b89a8b517a3e1410039184904"
+  "coolify_checkout_commit": "953a214aa87df4ceaa796a6c718030dcd8955dca"
 }
