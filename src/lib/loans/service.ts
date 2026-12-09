@@ -15,7 +15,20 @@ import {
   today,
 } from './model'
 
-export class LoanError extends Error {}
+import { changeErrors, fieldHints, issueErrors, validPhone, type Fields } from './validation'
+
+export class LoanError extends Error {
+  constructor(
+    message: string,
+    readonly fields?: Fields,
+  ) {
+    super(message)
+  }
+}
+function checkFields(fields: Fields) {
+  const first = Object.values(fields).find(Boolean)
+  if (first) throw new LoanError(first, fields)
+}
 const include = {
   items: {
     orderBy: { id: 'asc' },
@@ -33,11 +46,7 @@ const command = z.discriminatedUnion('kind', [
       centerId: CashierCenterSchema,
       customer: z.string().trim().min(1).max(150),
       office: z.string().trim().max(150).optional(),
-      phone: z
-        .string()
-        .trim()
-        .regex(/^[+0-9 ()-]{6,30}$/)
-        .refine((v) => v.replace(/\D/g, '').length >= 6),
+      phone: z.string().trim().refine(validPhone),
       issued: CashierDateSchema,
       due: CashierDateSchema.optional(),
       deposit: CashierMoneySchema,
@@ -169,15 +178,16 @@ export async function record(
   selected?: string,
 ) {
   const parsed = command.safeParse(input)
-  if (!parsed.success)
-    throw new LoanError(
-      'Sprawdź daty, telefon, kwotę i wymagane pola. Podaj do 100 wzorników, każdy do 150 znaków.',
-    )
+  if (!parsed.success) {
+    const fields: Fields = {}
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as keyof Fields
+      if (Object.hasOwn(fieldHints, key)) fields[key] = fieldHints[key]
+    }
+    checkFields(fields)
+    throw new LoanError('Nie rozpoznano danych wypożyczenia. Odśwież rejestr.')
+  }
   const c = parsed.data
-  if (c.kind === 'issue' && (c.method === architectMethod) !== (c.deposit === 0))
-    throw new LoanError(
-      'Dla biura archi kaucja wynosi 0 zł. Przy pozostałych formach płatności podaj kwotę większą od zera.',
-    )
   const conflict = new LoanError(
     'Wpis zmienił się na innym stanowisku. Odśwież rejestr i sprawdź stan przed ponownym zapisem.',
   )
@@ -190,8 +200,7 @@ export async function record(
       if (c.kind === 'issue') {
         if (centerId && centerId !== c.centerId) throw new LoanError('Wybierz swój salon.')
         const due = c.due ?? defaultDue(c.issued)
-        if (c.issued > now || due < c.issued)
-          throw new LoanError('Data wydania nie może być przyszła, a termin nie może poprzedzać wydania.')
+        checkFields(issueErrors({ ...c, due }, now))
         const salon = await tx.libraryCenter.findUnique({ where: { id: c.centerId } })
         const ids = c.items.filter((i): i is number => typeof i === 'number')
         if (Boolean(salon?.enabled) !== Boolean(ids.length))
@@ -227,6 +236,7 @@ export async function record(
       if (loan.version !== c.version) throw conflict
       const s = snapshot(loan),
         version = c.version + 1
+      checkFields(changeErrors(loan, c, now))
       const changed = await tx.sampleLoan.updateMany({
         where: { id: c.id, version: c.version },
         data: { version },
@@ -234,17 +244,9 @@ export async function record(
       if (!changed.count) throw conflict
       const event = { ...staff, loanId: c.id, version }
       if (c.kind === 'deadline') {
-        if (!s.remaining.length || c.due < loan.issued || c.due === s.due)
-          throw new LoanError('Wybierz nowy termin dla wydanych wzorników.')
+        if (!s.remaining.length) throw new LoanError('Wybierz nowy termin dla wydanych wzorników.')
         await tx.sampleLoanEvent.create({ data: { ...event, day: now, newDue: c.due } })
       } else {
-        const previousReturn = loan.events.filter((e) => !e.newDue).at(-1)
-        if (c.day < (previousReturn?.day ?? loan.issued) || c.day > now)
-          throw new LoanError('Sprawdź datę zwrotu względem wydania, poprzedniego zwrotu i dzisiejszej daty.')
-        if (!c.items.length && !c.refund)
-          throw new LoanError('Zaznacz oddane wzorniki lub podaj zwróconą kwotę.')
-        if (c.refund > s.balance || (c.refund && !c.method))
-          throw new LoanError('Sprawdź saldo i sposób zwrotu kaucji.')
         const updated = await tx.sampleLoanItem.updateMany({
           where: { loanId: c.id, id: { in: c.items }, returnedAtVersion: null },
           data: { returnedAtVersion: version, activeKey: null },
@@ -268,16 +270,17 @@ export async function record(
 
 async function issueNames(tx: Prisma.TransactionClient, centerId: string, names: string[]) {
   const items = names.map((name) => ({ name, activeKey: centerId + ':' + normalize(name) }))
-  if (new Set(items.map((i) => i.activeKey)).size !== items.length || items.some((i) => !normalize(i.name)))
-    throw new LoanError('Podaj różne nazwy. Przy kilku egzemplarzach dopisz numer każdego z nich.')
   const busy = await tx.sampleLoanItem.findFirst({
     where: { activeKey: { in: items.map((i) => i.activeKey) } },
     include: { loan: { include } },
   })
-  if (busy)
-    throw new LoanError(
-      busy.name + ' jest już wypożyczony (' + numberOf(busy.loan) + '). Dla innego egzemplarza dopisz numer.',
-    )
+  if (busy) {
+    const message =
+      busy.name + ' jest już wypożyczony (' + numberOf(busy.loan) + '). Dla innego egzemplarza dopisz numer.'
+    throw new LoanError(message, {
+      [`book${items.findIndex((i) => i.activeKey === busy.activeKey)}`]: message,
+    })
+  }
   return items
 }
 
@@ -296,8 +299,10 @@ async function issueCopies(tx: Prisma.TransactionClient, centerId: string, ids: 
   const byId = new Map(copies.map((copy) => [copy.id, copy]))
   return ids.map((copyId) => {
     const copy = byId.get(copyId)
-    if (!copy)
-      throw new LoanError('Wybrany egzemplarz jest już zajęty lub niedostępny w tym salonie. Sprawdź listę.')
+    if (!copy) {
+      const message = 'Wybrany egzemplarz jest już zajęty lub niedostępny w tym salonie. Sprawdź listę.'
+      throw new LoanError(message, { items: message })
+    }
     return { copyId, copyCode: copy.code, name: copy.collection.name, activeKey: 'copy:' + copyId }
   })
 }

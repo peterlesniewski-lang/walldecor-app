@@ -19,6 +19,7 @@ import {
   type Loan,
 } from '@/lib/loans/model'
 import { Scanner } from './scanner'
+import { cents, issueErrors, changeErrors, type Fields } from '@/lib/loans/validation'
 import css from './loans.module.css'
 
 export type Destination = 'print' | 'tablet' | 'register'
@@ -82,49 +83,91 @@ export function Editor({
     dialog.showModal()
     return () => dialog.close()
   }, [])
+  const [deadline, setDeadline] = useState(s?.due ?? '')
+  const [returned, setReturned] = useState(day)
+  const [submitted, setSubmitted] = useState(false)
+  const [server, setServer] = useState<Fields>({})
+  const rows = books.map((name, index) => ({ name: name.trim(), index })).filter((row) => row.name)
+  const input =
+    edit.kind === 'issue'
+      ? {
+          kind: edit.kind,
+          centerId: salon,
+          customer: customer.trim(),
+          phone: phone.trim(),
+          ...(waived ? { office: office.trim() } : {}),
+          issued,
+          due: custom ?? defaultDue(issued),
+          items: linked ? selected.map((c) => c.id) : rows.map((row) => row.name),
+          deposit: waived ? 0 : cents(deposit),
+          method,
+        }
+      : edit.kind === 'deadline'
+        ? { kind: edit.kind, id: edit.loan.id, version: edit.loan.version, due: deadline }
+        : {
+            kind: edit.kind,
+            id: edit.loan.id,
+            version: edit.loan.version,
+            day: returned,
+            items: checked,
+            refund: cents(refund),
+            method: method || null,
+          }
+  const localErrors = input.kind === 'issue' ? issueErrors(input, day) : changeErrors(r!, input, day)
+  const visible: Fields = {
+    ...server,
+    ...(submitted ? localErrors : /[^+0-9 ()-]/.test(phone) ? { phone: localErrors.phone } : {}),
+  }
+  const errors: Fields = { ...visible }
+  if (!r && !linked) {
+    // Optional blank rows are omitted from the payload. Map compact indices back to visible inputs.
+    for (const key of Object.keys(visible) as (keyof Fields)[]) if (key.startsWith('book')) delete errors[key]
+    rows.forEach(({ index }, i) => {
+      errors[`book${index}`] = visible[`book${i}`]
+    })
+    if (visible.items) errors.book0 = visible.items
+  }
+  function field(key: keyof Fields) {
+    return errors[key] ? { 'aria-invalid': true as const, 'aria-describedby': 'loan-error-' + key } : {}
+  }
+  function hint(key: keyof Fields) {
+    return errors[key] ? (
+      <span className={css.fieldError} id={'loan-error-' + key}>
+        {errors[key]}
+      </span>
+    ) : null
+  }
+  const [focusRequest, requestFocus] = useState(0)
+  useEffect(() => {
+    if (!focusRequest) return
+    const first = ref.current?.querySelector<HTMLElement>('[aria-invalid="true"],[data-save-error]')
+    first?.focus({ preventScroll: true })
+    first?.scrollIntoView?.({ block: 'center' })
+  }, [focusRequest])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const f = new FormData(event.currentTarget),
-      get = (k: string) => String(f.get(k) ?? '').trim()
-    const input = !r
-      ? {
-          kind: 'issue',
-          centerId: salon,
-          customer: get('customer'),
-          phone: get('phone'),
-          ...(waived ? { office: office.trim() } : {}),
-          issued,
-          due: get('due'),
-          items: linked ? selected.map((copy) => copy.id) : books.map((b) => b.trim()).filter(Boolean),
-          deposit: Math.round(Number(get('deposit')) * 100),
-          method,
-        }
-      : {
-          kind: edit.kind,
-          id: r.id,
-          version: r.version,
-          ...(edit.kind === 'deadline'
-            ? { due: get('due') }
-            : {
-                day: get('day'),
-                items: f.getAll('item').map(Number),
-                refund: Math.round(Number(refund) * 100),
-                method: method || null,
-              }),
-        }
+    setSubmitted(true)
+    setServer({})
+    setError('')
+    if (Object.keys(localErrors).length) {
+      requestFocus((n) => n + 1)
+      return
+    }
     const submitter = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')
     const destination = submitter === 'print' || submitter === 'tablet' ? submitter : 'register'
     setBusy(true)
-    setError('')
     try {
       const result = r ? await saveLoan(input, center || undefined) : await saveLoan(input)
       if (result.loan) saved(result.loan, destination)
       else {
-        setError(result.error)
+        if (result.fields) setServer(result.fields)
+        else setError(result.error)
+        requestFocus((n) => n + 1)
         refresh()
       }
     } catch {
+      requestFocus((n) => n + 1)
       setError('Nie można potwierdzić zapisu. Sprawdź połączenie i odśwież rejestr przed kolejną próbą.')
     } finally {
       setBusy(false)
@@ -135,6 +178,7 @@ export function Editor({
       {r ? 'Forma zwrotu' : 'Forma płatności'}
       <select
         name="method"
+        {...field('method')}
         value={method}
         onChange={(e) => setMethod(e.target.value)}
         required={!r || Number(refund) > 0}
@@ -144,6 +188,7 @@ export function Editor({
           <option key={m}>{m}</option>
         ))}
       </select>
+      {hint('method')}
     </label>
   )
   return (
@@ -156,7 +201,7 @@ export function Editor({
         if (!busy) close()
       }}
     >
-      <form onSubmit={submit}>
+      <form noValidate onSubmit={submit}>
         <small>WallDecor · {staff}</small>
         <h2 id="loan-title">
           {!r
@@ -176,7 +221,16 @@ export function Editor({
               {edit.kind === 'deadline' ? (
                 <label>
                   Nowy termin zwrotu
-                  <input required type="date" name="due" min={r.issued} defaultValue={s.due} />
+                  <input
+                    required
+                    type="date"
+                    name="due"
+                    {...field('due')}
+                    min={r.issued}
+                    value={deadline}
+                    onChange={(e) => setDeadline(e.target.value)}
+                  />
+                  {hint('due')}
                 </label>
               ) : (
                 <>
@@ -193,11 +247,13 @@ export function Editor({
                       }}
                     />
                   )}
+                  {hint('items')}
                   {s.remaining.map((i) => (
                     <label className={css.check} key={i.id}>
                       <input
                         type="checkbox"
                         name="item"
+                        {...field('items')}
                         value={i.id}
                         checked={checked.includes(i.id)}
                         onChange={(e) =>
@@ -215,11 +271,14 @@ export function Editor({
                     <input
                       type="date"
                       name="day"
+                      {...field('day')}
                       required
-                      defaultValue={day}
+                      value={returned}
+                      onChange={(e) => setReturned(e.target.value)}
                       max={day}
                       min={r.events.filter((e) => !e.newDue).at(-1)?.day ?? r.issued}
                     />
+                    {hint('day')}
                   </label>
                   {s.balance > 0 && (
                     <>
@@ -235,9 +294,12 @@ export function Editor({
                             min="0"
                             max={s.balance / 100}
                             step=".01"
+                            name="refund"
+                            {...field('refund')}
                             value={refund}
                             onChange={(e) => setRefund(e.target.value)}
                           />
+                          {hint('refund')}
                         </label>
                         {payment}
                       </div>
@@ -263,9 +325,11 @@ export function Editor({
                   <select
                     required
                     name="center"
+                    {...field('centerId')}
                     value={salon}
                     onChange={(e) => {
                       setQuery('')
+                      setServer({})
                       setSalon(e.target.value)
                       setSelected([])
                     }}
@@ -277,6 +341,7 @@ export function Editor({
                       </option>
                     ))}
                   </select>
+                  {hint('centerId')}
                 </label>
               )}
               <div className={css.pair}>
@@ -285,6 +350,7 @@ export function Editor({
                   Kaucja zwrotna (zł)
                   <input
                     name="deposit"
+                    {...field('deposit')}
                     type="number"
                     min={waived ? '0' : '.01'}
                     step=".01"
@@ -293,6 +359,7 @@ export function Editor({
                     readOnly={waived}
                     required={!waived}
                   />
+                  {hint('deposit')}
                 </label>
               </div>
               {waived && (
@@ -336,10 +403,12 @@ export function Editor({
                     Nazwa biura (opcjonalnie)
                     <input
                       name="office"
+                      {...field('office')}
                       maxLength={150}
                       value={office}
                       onChange={(e) => setOffice(e.target.value)}
                     />
+                    {hint('office')}
                   </label>
                 </>
               )}
@@ -348,22 +417,28 @@ export function Editor({
                   Imię i nazwisko
                   <input
                     name="customer"
+                    {...field('customer')}
                     required
                     maxLength={150}
                     value={customer}
                     onChange={(e) => setCustomer(e.target.value)}
                   />
+                  {hint('customer')}
                 </label>
                 <label>
                   Telefon
                   <input
                     name="phone"
+                    {...field('phone')}
                     type="tel"
+                    placeholder="np. 500 000 000"
+                    autoComplete="tel"
                     required
                     maxLength={30}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                   />
+                  {hint('phone')}
                 </label>
                 <label>
                   Data wydania
@@ -371,9 +446,12 @@ export function Editor({
                     type="date"
                     required
                     max={day}
+                    name="issued"
+                    {...field('issued')}
                     value={issued}
                     onChange={(e) => setIssued(e.target.value)}
                   />
+                  {hint('issued')}
                 </label>
                 <label>
                   Termin zwrotu
@@ -381,10 +459,12 @@ export function Editor({
                     type="date"
                     required
                     name="due"
+                    {...field('due')}
                     min={issued}
                     value={custom ?? defaultDue(issued)}
                     onChange={(e) => setCustom(e.target.value)}
                   />
+                  {hint('due')}
                 </label>
               </div>
               <button className={css.link} type="button" onClick={() => setCustom(null)}>
@@ -407,14 +487,22 @@ export function Editor({
                       copies,
                       center: salon,
                       selected,
-                      accept: (added) => setSelected([...selected, ...added]),
+                      accept: (added) => {
+                        setServer({})
+                        setSelected([...selected, ...added])
+                      },
                     }}
                   />
+                  {hint('items')}
                   <CopyPicker
+                    validation={field('items')}
                     key={salon}
                     copies={local}
                     selected={selected}
-                    setSelected={setSelected}
+                    setSelected={(next) => {
+                      setServer({})
+                      setSelected(next)
+                    }}
                     refresh={refresh}
                   />
                 </>
@@ -431,26 +519,36 @@ export function Editor({
                     ))}
                   </datalist>
                   {books.map((b, i) => (
-                    <div className={css.line} key={i}>
-                      <Thumbnail cover={manual.get(coverName(b))} />
-                      <input
-                        aria-label={'Wzornik ' + (i + 1)}
-                        list="copies"
-                        placeholder="Producent i kolekcja"
-                        required={books.length === 1}
-                        maxLength={150}
-                        value={b}
-                        onChange={(e) => setBooks(books.map((v, j) => (i === j ? e.target.value : v)))}
-                      />
-                      {books.length > 1 && (
-                        <button
-                          type="button"
-                          aria-label={'Usuń wzornik ' + (i + 1)}
-                          onClick={() => setBooks(books.filter((_, j) => j !== i))}
-                        >
-                          ×
-                        </button>
-                      )}
+                    <div key={i}>
+                      <div className={css.line}>
+                        <Thumbnail cover={manual.get(coverName(b))} />
+                        <input
+                          {...field(`book${i}`)}
+                          aria-label={'Wzornik ' + (i + 1)}
+                          list="copies"
+                          placeholder="Producent i kolekcja"
+                          required={books.length === 1}
+                          maxLength={150}
+                          value={b}
+                          onChange={(e) => {
+                            setServer({})
+                            setBooks(books.map((v, j) => (i === j ? e.target.value : v)))
+                          }}
+                        />
+                        {books.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={'Usuń wzornik ' + (i + 1)}
+                            onClick={() => {
+                              setServer({})
+                              setBooks(books.filter((_, j) => j !== i))
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      {hint(`book${i}`)}
                     </div>
                   ))}
                   <button
@@ -469,18 +567,18 @@ export function Editor({
           {!waived && edit.kind !== 'deadline' && (
             <small>Wpis dotyczy rejestru wypożyczeń. Operację w kasie salonu zapisz osobno.</small>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p data-save-error tabIndex={-1} role="alert">
+              {error}
+            </p>
+          )}
           <div className={css.actions}>
-            <button
-              disabled={!r && linked && (!selected.length || unavailable)}
-              className={css.primary}
-              value="print"
-            >
+            <button disabled={!r && linked && unavailable} className={css.primary} value="print">
               Zapisz i drukuj
             </button>
-            <button disabled={!r && linked && (!selected.length || unavailable)}>Zapisz</button>
+            <button disabled={!r && linked && unavailable}>Zapisz</button>
             {displayCenters.includes(r?.centerId ?? salon) && (
-              <button value="tablet" disabled={!r && linked && (!selected.length || unavailable)}>
+              <button value="tablet" disabled={!r && linked && unavailable}>
                 Zapisz i przejdź do podpisu
               </button>
             )}

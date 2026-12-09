@@ -14,6 +14,7 @@ export async function saveLoan(input: unknown, center?: string) {
     return { loan }
   } catch (error) {
     return {
+      fields: error instanceof LoanError ? error.fields : undefined,
       error:
         error instanceof LoanError
           ? error.message

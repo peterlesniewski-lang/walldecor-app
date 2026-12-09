@@ -427,3 +427,17 @@
 .scanner button:disabled {
   opacity: 0.55;
 }
+
+.editor [aria-invalid='true'] {
+  border-color: var(--rust);
+  box-shadow: 0 0 0 1px var(--rust);
+  background-color: #fff6f1;
+}
+.editor .fieldError {
+  display: block;
+  margin-top: 6px;
+  color: var(--rust);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+}

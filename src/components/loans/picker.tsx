@@ -8,11 +8,13 @@ export function CopyPicker({
   selected,
   setSelected,
   refresh,
+  validation,
 }: {
   copies: LoanCopy[]
   selected: LoanCopy[]
   setSelected: (copies: LoanCopy[]) => void
   refresh: () => void
+  validation?: Pick<React.AriaAttributes, 'aria-invalid' | 'aria-describedby'>
 }) {
   const [query, setQuery] = useState('')
   const [showBusy, setShowBusy] = useState(false)
@@ -46,6 +48,7 @@ export function CopyPicker({
         Szukaj egzemplarza
         <input
           type="search"
+          {...validation}
           placeholder="Marka, kolekcja, kod, wzór lub tag"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

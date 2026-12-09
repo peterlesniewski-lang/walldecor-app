@@ -119,3 +119,54 @@ it('preselects a copy, refreshes on conflict and keeps customer details while re
     ),
   )
 })
+
+it('points to the first invalid field, retains values and maps server errors around blank rows', async () => {
+  vi.mocked(saveLoan).mockReset()
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  render(
+    <Editor
+      edit={{ kind: 'issue' }}
+      day="2026-12-09"
+      staff="Test"
+      center="PUL"
+      history={[]}
+      suggestions={[]}
+      enabled={[]}
+      copies={[]}
+      refresh={vi.fn()}
+      close={vi.fn()}
+      saved={vi.fn()}
+    />,
+  )
+  const phone = screen.getByLabelText('Telefon')
+  const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
+  change(screen.getByLabelText(/Forma płatności/), 'Karta')
+  change(screen.getByLabelText(/Kaucja zwrotna/), '200')
+  change(screen.getByLabelText(/Imię/), 'Jan')
+  change(phone, 'Kowalski')
+  fireEvent.click(screen.getByText(/Dodaj wzornik/))
+  const book = screen.getByLabelText('Wzornik 2')
+  change(book, 'Arte')
+  fireEvent.click(screen.getByText('Zapisz i drukuj'))
+  expect(document.activeElement).toBe(phone)
+  expect(phone.getAttribute('aria-invalid')).toBe('true')
+  expect(document.getElementById(phone.getAttribute('aria-describedby')!)?.textContent).toContain(
+    '500 000 000',
+  )
+  expect(saveLoan).not.toHaveBeenCalled()
+  change(phone, '+48 500 000 000')
+  expect(phone.hasAttribute('aria-invalid')).toBe(false)
+  expect(screen.getByDisplayValue('200')).toBeTruthy()
+  vi.mocked(saveLoan).mockResolvedValueOnce({ error: 'Zajęty', fields: { book0: 'Zajęty' } })
+  fireEvent.click(screen.getByText('Zapisz'))
+  await screen.findByText('Zajęty')
+  expect(document.activeElement).toBe(book)
+  expect(screen.getByDisplayValue('Jan')).toBeTruthy()
+  change(book, 'Arte 2')
+  expect(screen.queryByText('Zajęty')).toBeNull()
+})

@@ -310,3 +310,14 @@ it('isolates dual-salon registers and updates, including after access is revoked
   await expect(register(db, id, 'JAG')).rejects.toThrow()
   await expect(record(db, id, { ...issue, centerId: 'JAG', items: ['Blocked'] })).rejects.toThrow()
 })
+
+it('returns actionable field errors for malformed issues and duplicate manual names', async () => {
+  await expect(record(db, 'PUL', { ...issue, phone: 'Kowalski', customer: ' ' })).rejects.toMatchObject({
+    fields: { phone: expect.stringMatching(/numer telefonu/), customer: expect.stringMatching(/imię/) },
+  })
+  await expect(
+    record(db, 'PUL', { ...issue, items: ['Arte', ' arte '], due: '2024-01-01' }),
+  ).rejects.toMatchObject({
+    fields: { book1: expect.stringMatching(/już/), due: expect.stringMatching(/wydania/) },
+  })
+})
