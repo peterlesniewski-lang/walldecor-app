@@ -5,20 +5,16 @@
   "environment_uuid": "bckogwk400o8kg8ks08cs8c4",
   "server_uuid": "tgso04og4wcwk0oc0o84s8gw",
   "url": "https://app.walldecor.pl",
-  "deployed_commit": "7b409ed3953f2df98e1854a73be0197d750c56b5",
-  "deployment_uuid": "jvcgjwsxbdtol3phu8f7uur1",
+  "deployed_commit": "977a6113f114e4f7862846184394c795b6f1c8a1",
+  "deployment_uuid": "pab3ivgo4cbtdczgz73ipz1f",
   "status": "finished",
-  "verified_at": "2026-12-08",
+  "verified_at": "2026-12-09",
   "verified": [
     "healthy",
     "health_http_200",
     "sqlite_backup_quick_check",
-    "customer_display_migrations_both_salons",
     "approved_image_reference",
-    "public_tablet_phone_no_store",
-    "anonymous_file_401",
-    "staff_login_redirect",
-    "authenticated_pul_stations_and_upload_form"
+    "anonymous_loans_and_library_login_redirect"
   ],
   "build_pipeline": {
     "workflow": ".github/workflows/build-image.yml",
@@ -33,9 +29,9 @@
     "package_visibility": "private",
     "registry_login": "verified_read_packages",
     "configured_at": "2026-10-14",
-    "image_source_commit": "7b409ed3953f2df98e1854a73be0197d750c56b5",
-    "candidate_digest": "sha256:a655f1821fea98eec72f6b5d9ee95ef4ffdffff59afbf56d6a3dd408d164dff1",
-    "workflow_run_id": 48165375131,
+    "image_source_commit": "977a6113f114e4f7862846184394c795b6f1c8a1",
+    "candidate_digest": "sha256:e911baffbffba4ae3abe4744c817bada01434a91b691e5d3696b8ea625c8f524",
+    "workflow_run_id": 48249733931,
     "build_status": "success",
     "package_visibility_verified": true,
     "inherit_repository_access": false,
@@ -45,20 +41,20 @@
     "registry_login_verified_at": "2026-12-03"
   },
   "previous_verification": {
-    "deployed_commit": "372cccf1d3f7d8b4d2787aacf1f1aa8b5b696aa3",
+    "deployed_commit": "7b409ed3953f2df98e1854a73be0197d750c56b5",
     "verified_at": "2026-12-08",
     "verified": [
       "healthy",
       "health_http_200",
       "sqlite_backup_quick_check",
-      "library_cover_migration",
-      "anonymous_cover_login_redirect",
+      "customer_display_migrations_both_salons",
       "approved_image_reference",
-      "authenticated_stock_camera_and_file_dialog",
-      "catalog_missing_cover_filter",
-      "loan_register"
+      "public_tablet_phone_no_store",
+      "anonymous_file_401",
+      "staff_login_redirect",
+      "authenticated_pul_stations_and_upload_form"
     ],
-    "digest": "sha256:20ab2415f7c4605372472b17742d58e470a099b78b16e109fe948b8975cbbf89"
+    "digest": "sha256:a655f1821fea98eec72f6b5d9ee95ef4ffdffff59afbf56d6a3dd408d164dff1"
   },
   "library_studio": {
     "application_uuid": "gk8gocw44wkg08kk0gc0c0ow",
@@ -66,5 +62,5 @@
     "deployment_uuid": "qawvga5wsufbsz9mxenj3dza"
   },
   "container_image_id_compared": false,
-  "coolify_checkout_commit": "c74cdffc35e791f120520c156fa2fec97f602bf7"
+  "coolify_checkout_commit": "977a6113f114e4f7862846184394c795b6f1c8a1"
 }
