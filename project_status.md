@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## HR: umowa zlecenie bez nadgodzin (etap 1 z 4) — 09.12.2026 (gałąź `claude/upbeat-wiles-1ba755`, lokalnie, bez commita)
+## HR: umowa zlecenie bez nadgodzin (etap 1 z 4) — 09.12.2026 (PR #77, commit `62ac680`, wdrożone na produkcję 09.12.2026 15:42)
 
 Decyzja właściciela: osoba na umowie zlecenie (`UZ`) ma sztywną stawkę za godzinę — bez nadgodzin, bez soboty ×2, bez działu Nadgodziny na koncie. Regułę wyznacza rodzaj umowy, w jednym miejscu: `src/lib/hr/overtime-eligibility.ts` (`tracksOvertime`, `overtimeMinutesFor`, `OVERTIME_ELIGIBLE_WHERE`). Karta bez rodzaju umowy zachowuje nadgodziny.
 
