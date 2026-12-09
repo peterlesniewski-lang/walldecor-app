@@ -23,7 +23,7 @@ const MARCH = { year: 2026, month: 3 }
 const DAYS = [
   { date: '2026-03-02', from: '09:00', to: '17:00' }, // Monday, 8 h
   { date: '2026-03-03', from: '09:00', to: '17:00' }, // 8 h
-  { date: '2026-03-07', from: '10:00', to: '14:00' }, // Saturday, 4 h — counted by the calendar as overtime
+  { date: '2026-03-07', from: '10:00', to: '14:00' }, // Saturday, 4 h — plain hours: a contract of mandate has no overtime
   { date: '2026-03-27', from: '09:00', to: '15:00' }, // 6 h, entered ahead for the end of the month
 ] as const
 
@@ -128,7 +128,7 @@ test.describe('HR payroll — stawka godzinowa', () => {
     expect(entered.map((e) => [e.date.toISOString().slice(0, 10), e.status, e.totalMinutes, e.overtimeMinutes])).toEqual([
       ['2026-03-02', 'pending', 480, 0],
       ['2026-03-03', 'pending', 480, 0],
-      ['2026-03-07', 'pending', 240, 240],
+      ['2026-03-07', 'pending', 240, 0],
       ['2026-03-27', 'pending', 360, 0],
     ])
 
@@ -232,11 +232,11 @@ test.describe('HR payroll — stawka godzinowa', () => {
     expect([after.approvedWorkedMinutes, after.hourlyRateGrosze]).toEqual([1560, 5000])
     await shot(page, '04-approved.png')
 
-    // Detail page: the Saturday line is paid at the rate — no "Wypłata / Czas wolny".
+    // Detail page: a contract of mandate has no overtime line for the Saturday — no "Wypłata / Czas wolny".
     await row.getByRole('button', { name: `Akcje — ${NAME}` }).click()
     await page.getByRole('menuitem', { name: 'Szczegóły rozliczenia' }).click()
     await expect(page.getByTestId('hourly-overtime-info')).toBeVisible()
-    await expect(page.getByTestId('ot-2026-03-07')).toContainText('płatne stawką')
+    await expect(page.getByTestId('ot-2026-03-07')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Wypłata' })).toHaveCount(0)
     // The change history is the folded "Historia zmian" panel since stage 5 (§12): open it by click.
     await page.getByTestId('fold-history-summary').click()

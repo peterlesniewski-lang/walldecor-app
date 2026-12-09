@@ -82,6 +82,7 @@ const monthlyGridEmployees: TimeTrackingEmployeeRow[] = [
     divisionId: 'JAG',
     divisionName: 'Jagiellońska',
     avatarUrl: null,
+    tracksOvertime: true,
     entries: {
       '2026-07-01': {
         id: 'entry-approved',
@@ -111,6 +112,7 @@ const monthlyGridEmployees: TimeTrackingEmployeeRow[] = [
     divisionId: 'PUL',
     divisionName: 'Puławska',
     avatarUrl: null,
+    tracksOvertime: true,
     entries: {},
   },
 ]

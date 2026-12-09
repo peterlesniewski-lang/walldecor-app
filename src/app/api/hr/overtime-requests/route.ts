@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { overtimeRequestSchema } from '@/lib/hr/schemas'
 import { STAFF_WHERE } from '@/lib/hr/contractors'
+import { tracksOvertime } from '@/lib/hr/overtime-eligibility'
 import {
   canViewEmployeeRecord,
   getScopedEmployeeWhere,
@@ -123,6 +124,9 @@ export async function POST(req: NextRequest) {
     if (!canViewEmployeeRecord(session, employee, viewerEmployee)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
+  }
+  if (!tracksOvertime(employee)) {
+    return NextResponse.json({ error: 'Osoba na umowie zlecenie nie ma nadgodzin.' }, { status: 409 })
   }
 
   const request = await prisma.overtimeRequest.create({

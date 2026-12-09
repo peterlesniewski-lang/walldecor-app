@@ -245,6 +245,30 @@ describe('carryover flags (each on its own)', () => {
     expect(result.flags).toEqual(['EMPLOYMENT_TYPE_MISSING'])
   })
 
+  it('should flag a contract of mandate on a monthly base and not mark it as ready', () => {
+    const result = evaluateCarryover(input({ employee: { startDate: new Date('2025-01-01T00:00:00Z'), endDate: null, employmentType: 'UZ' } }))
+    expect([result.flags, result.autoEligible]).toEqual([['MANDATE_WITHOUT_HOURLY_RATE'], false])
+  })
+
+  it('should not flag a contract of mandate that has an hourly rate', () => {
+    const result = evaluateCarryover(input({
+      employee: { startDate: new Date('2025-01-01T00:00:00Z'), endDate: null, employmentType: 'UZ' },
+      baseSegments: [{ baseSalaryId: 'base-h', from: '2026-10-01', amountGrosze: 5000, basis: 'HOURLY_GROSS' }],
+      source: source({ baseSalaryGrosze: 5000, baseBasis: 'HOURLY_GROSS' }),
+      approvedWorkedMinutes: 600,
+    }))
+    expect(result.flags).toEqual(['HOURLY_BASIS'])
+  })
+
+  it('should not flag a contract of mandate that has no base at all', () => {
+    const result = evaluateCarryover(input({
+      employee: { startDate: new Date('2025-01-01T00:00:00Z'), endDate: null, employmentType: 'UZ' },
+      baseSegments: [],
+      blockers: ['BASE_MISSING'],
+    }))
+    expect(result.flags).not.toContain('MANDATE_WITHOUT_HOURLY_RATE')
+  })
+
   it('should not mark a row with a blocker as ready', () => {
     expect(evaluateCarryover(input({ blockers: ['OVERTIME_UNRESOLVED'] })).autoEligible).toBe(false)
   })
@@ -266,6 +290,7 @@ describe('carryover flag descriptions', () => {
     ['HOURLY_BASIS', 'stawka godzinowa — sprawdź kwotę'],
     ['HOURLY_NO_HOURS', 'brak godzin — sprawdź kwotę'],
     ['EMPLOYMENT_TYPE_MISSING', 'brak rodzaju umowy — uzupełnij w karcie'],
+    ['MANDATE_WITHOUT_HOURLY_RATE', 'umowa zlecenie bez stawki godzinowej — zmień podstawę na stawkę godzinową'],
   ] as const)('should describe %s in Polish', (flag, text) => {
     expect(describeCarryoverFlag(flag, { period: OCTOBER, employment })).toBe(text)
   })

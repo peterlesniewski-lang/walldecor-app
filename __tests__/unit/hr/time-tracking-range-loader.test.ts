@@ -142,6 +142,7 @@ describe('loadTimeTrackingRange', () => {
         lastName: true,
         divisionId: true,
         avatarUrl: true,
+        employmentType: true,
         division: { select: { name: true } },
       },
     })
@@ -182,6 +183,30 @@ describe('loadTimeTrackingRange', () => {
       leaveCode: 'UB',
       leaveColor: '#64748B',
     })
+  })
+
+  it('should mark a contract-of-mandate employee as not tracking overtime', async () => {
+    mockEmployeeFindMany.mockResolvedValue([{ ...employee, employmentType: 'UZ' }] as never)
+
+    const result = await loadTimeTrackingRange({ session: session('ADMIN'), ...julyRange() })
+
+    expect(result.employees[0].tracksOvertime).toBe(false)
+  })
+
+  it('should keep overtime tracking for an employment contract', async () => {
+    mockEmployeeFindMany.mockResolvedValue([{ ...employee, employmentType: 'UOP' }] as never)
+
+    const result = await loadTimeTrackingRange({ session: session('ADMIN'), ...julyRange() })
+
+    expect(result.employees[0].tracksOvertime).toBe(true)
+  })
+
+  it('should keep overtime tracking for a card without an employment type', async () => {
+    mockEmployeeFindMany.mockResolvedValue([{ ...employee, employmentType: null }] as never)
+
+    const result = await loadTimeTrackingRange({ session: session('ADMIN'), ...julyRange() })
+
+    expect(result.employees[0].tracksOvertime).toBe(true)
   })
 
   it('computes stable date keys and daily totals for the full range', async () => {

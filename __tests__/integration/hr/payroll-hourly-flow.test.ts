@@ -277,10 +277,10 @@ describe('hourly basis — hours from Czas pracy', () => {
     expect([row.hours?.approvedMinutes, row.hours?.pendingEntries, row.suggestion?.finalGrossGrosze, row.blockers]).toEqual([1560, 0, 130000, []])
   })
 
-  it('should count the Saturday entry (automatic overtime) at the same rate without blocking', async () => {
+  it('should store no overtime for the Saturday entry on a contract of mandate and count it at the same rate without blocking', async () => {
     const saturday = await prisma.timeEntry.findFirst({ where: { employeeId: 'h-main', date: new Date(`${SAT}T00:00:00Z`) } })
     const row = await sheetRow('2026-10', 'h-main')
-    expect([saturday?.overtimeMinutes, row.hours?.approvedMinutes, row.blockers]).toEqual([240, 1560, []])
+    expect([saturday?.overtimeMinutes, row.hours?.approvedMinutes, row.blockers]).toEqual([0, 1560, []])
   })
 
   it('should suggest the net from the last approved proportion (0,8) and calculate the cost from rates', async () => {
@@ -352,7 +352,7 @@ describe('hourly basis — hours from Czas pracy', () => {
     })
   })
 
-  it('should show on the detail page a Saturday line without blockers or overtime to pay out', async () => {
+  it('should show on the detail page no overtime lines, blockers or overtime to pay out for a contract of mandate', async () => {
     const id = (await prisma.payrollSettlement.findFirstOrThrow({ where: { employeeId: 'h-main', ...OCT } })).id
     as('ADMIN')
     const detail = await (await m.settlement.GET(req(`/api/hr/payroll/settlements/${id}`), { params: Promise.resolve({ id }) })).json()
@@ -360,7 +360,7 @@ describe('hourly basis — hours from Czas pracy', () => {
       lines: detail.overtimeLines.map((l: { date: string; isSaturday: boolean; overtimeMinutes: number }) => [l.date, l.isSaturday, l.overtimeMinutes]),
       blockers: detail.summary.approvalBlockers,
       payout: detail.summary.payoutOvertimeMinutes,
-    }).toEqual({ lines: [[SAT, true, 240]], blockers: [], payout: 0 })
+    }).toEqual({ lines: [], blockers: [], payout: 0 })
   })
 
   it('should label the approved row "zmiana po zatwierdzeniu" when the hours change afterwards', async () => {

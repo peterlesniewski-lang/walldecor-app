@@ -17,6 +17,8 @@ export interface TimeTrackingEmployeeRow {
   divisionId: string | null
   divisionName: string | null
   avatarUrl: string | null
+  /** False for people without overtime (contract of mandate): their Saturday is an ordinary day. */
+  tracksOvertime: boolean
   entries: Record<string, TimeTrackingDayEntry>
 }
 

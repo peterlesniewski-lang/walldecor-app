@@ -155,6 +155,7 @@ describe('HR operational access scoping', () => {
         divisionId: 'JAG',
         divisionName: 'Jagiellonska',
         avatarUrl: null,
+        tracksOvertime: true,
         entries: {
           '2026-07-02': {
             id: 'entry-1',

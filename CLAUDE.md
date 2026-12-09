@@ -234,6 +234,7 @@ Ecommerce to kanał przychodów przypisany zawsze do `PUL`.
 - Typy zatrudnienia: `UOP | B2B | UZ`
 - Godziny pracy: 11:00–19:00 (poniedziałek–piątek), 11:00–14:00 (sobota)
 - Soboty = **automatycznie liczone jako nadgodziny**
+- Umowa zlecenie (`UZ`) **nie ma nadgodzin** — ani sobotnich, ani ponad normę. Każdy zapis i odczyt nadgodzin przechodzi przez `tracksOvertime` / `overtimeMinutesFor` / `OVERTIME_ELIGIBLE_WHERE` z `src/lib/hr/overtime-eligibility.ts`; nigdy własne porównanie z `'UZ'`. Zapisane dawniej `TimeEntry.overtimeMinutes` osób na UZ mogą być niezerowe — odczyt ma je zerować, bez migracji danych.
 - Raport nadgodzin generowany automatycznie na koniec miesiąca
 - Saldo urlopowe: automatycznie aktualizowane po zatwierdzeniu wniosku
 - Każde zapytanie HR zwracające listę lub liczbę osób używa `STAFF_WHERE` z `src/lib/hr/contractors.ts` (wykonawcy B2B są poza HR); nigdy `{ not: 'B2B' }` samo — w Prisma odrzuca też karty z pustym rodzajem umowy (NULL), które mają zostać na liście. Przy własnym `OR` łącz przez `AND: [STAFF_WHERE, …]`.

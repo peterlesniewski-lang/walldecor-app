@@ -1,4 +1,5 @@
 import { getWarsawBusinessDate } from '@/lib/hr/business-date'
+import { isMandateContract } from '@/lib/hr/overtime-eligibility'
 import type { BaseSegment } from './calendar'
 import type { EmployerCostContext } from './cost-context'
 import { calculateEmployerCostGrosze } from './employer-cost'
@@ -38,6 +39,7 @@ export const CARRYOVER_FLAGS = [
   'HOURLY_BASIS',
   'HOURLY_NO_HOURS',
   'EMPLOYMENT_TYPE_MISSING',
+  'MANDATE_WITHOUT_HOURLY_RATE',
 ] as const
 export type CarryoverFlag = typeof CARRYOVER_FLAGS[number]
 
@@ -244,6 +246,9 @@ export function evaluateCarryover(input: CarryoverInput): CarryoverEvaluation {
     }
   }
   if (!input.employee.employmentType) flags.push('EMPLOYMENT_TYPE_MISSING')
+  // Owner decision 2026-12-09: a contract of mandate is always paid by the hour. A monthly base on such
+  // a card is a data mistake, so the row is flagged and never approved automatically.
+  if (isMandateContract(input.employee) && segments.length > 0 && !hourlyBasis) flags.push('MANDATE_WITHOUT_HOURLY_RATE')
 
   const monthlyBase = segments.length > 0 && segments.every((segment) => segment.basis === 'MONTHLY_GROSS')
 
@@ -306,5 +311,7 @@ export function describeCarryoverFlag(
       return 'brak godzin — sprawdź kwotę'
     case 'EMPLOYMENT_TYPE_MISSING':
       return 'brak rodzaju umowy — uzupełnij w karcie'
+    case 'MANDATE_WITHOUT_HOURLY_RATE':
+      return 'umowa zlecenie bez stawki godzinowej — zmień podstawę na stawkę godzinową'
   }
 }

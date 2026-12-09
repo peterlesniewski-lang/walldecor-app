@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getMonthRange } from '@/lib/hr/utils'
 import { getScopedEmployeeWhere, HR_NO_EMPLOYEE_ACCESS_ID } from '@/lib/hr/access'
 import { STAFF_WHERE } from '@/lib/hr/contractors'
+import { overtimeMinutesFor, tracksOvertime } from '@/lib/hr/overtime-eligibility'
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -59,6 +60,7 @@ export async function GET(req: NextRequest) {
       id: true,
       firstName: true,
       lastName: true,
+      employmentType: true,
       division: { select: { name: true } },
       timeEntries: {
         where: { date: { gte: start, lte: end } },
@@ -85,7 +87,12 @@ export async function GET(req: NextRequest) {
     const totalMinutes = emp.timeEntries.reduce((s, e) => s + (e.totalMinutes ?? 0), 0)
     const breakMinutes = emp.timeEntries.reduce((s, e) => s + (e.breakMinutes ?? 0), 0)
     const netMinutes = totalMinutes - breakMinutes
-    const overtimeMinutes = emp.timeEntries.reduce((s, e) => s + (e.overtimeMinutes ?? 0), 0)
+    // Stored overtime of a person without overtime (umowa zlecenie) may be non-zero from before the
+    // rule; it is neutralised here, never migrated.
+    const overtimeMinutes = overtimeMinutesFor(
+      emp,
+      emp.timeEntries.reduce((s, e) => s + (e.overtimeMinutes ?? 0), 0)
+    )
     const absenceDays = emp.leaveRequestsNew.reduce((s, lr) => s + lr.days, 0)
 
     return {
@@ -97,6 +104,7 @@ export async function GET(req: NextRequest) {
       totalMinutes,
       netMinutes,
       overtimeMinutes,
+      tracksOvertime: tracksOvertime(emp),
       absenceDays,
     }
   })

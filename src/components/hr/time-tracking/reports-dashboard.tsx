@@ -42,6 +42,8 @@ interface TimecardSummary {
 interface TimecardData {
   employee: { id: string; firstName: string; lastName: string }
   month: string
+  /** False for a person without overtime; the API decides, the UI never looks at contract types. */
+  tracksOvertime?: boolean
   entries: TimecardEntry[]
   summary: TimecardSummary
 }
@@ -55,6 +57,7 @@ interface AttendanceEmployee {
   totalMinutes: number
   netMinutes: number
   overtimeMinutes: number
+  tracksOvertime?: boolean
   absenceDays: number
 }
 
@@ -88,6 +91,8 @@ interface EmployeeListItem {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const NO_OVERTIME_NOTE = 'Umowa zlecenie — bez nadgodzin'
 
 const PL_MONTHS = [
   'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
@@ -370,8 +375,11 @@ function TimecardTab({ divisions: _divisions }: { divisions: Division[] }) {
                       <td className="px-4 py-2.5 num text-right">{formatDuration(e.totalMinutes)}</td>
                       <td className="px-4 py-2.5 num text-right text-[var(--wd-text-muted)]">{formatDuration(e.breakMinutes)}</td>
                       <td className="px-4 py-2.5 num text-right font-semibold">{formatDuration(e.netMinutes)}</td>
-                      <td className="px-4 py-2.5 num text-right">
-                        {e.overtimeMinutes > 0 ? (
+                      <td
+                        className="px-4 py-2.5 num text-right"
+                        title={data.tracksOvertime === false ? NO_OVERTIME_NOTE : undefined}
+                      >
+                        {data.tracksOvertime !== false && e.overtimeMinutes > 0 ? (
                           <span className="text-amber-600">{formatDuration(e.overtimeMinutes)}</span>
                         ) : '—'}
                       </td>
@@ -389,12 +397,21 @@ function TimecardTab({ divisions: _divisions }: { divisions: Division[] }) {
                     <td className="px-4 py-2.5 num text-right">{formatDuration(data.summary.totalMinutes)}</td>
                     <td className="px-4 py-2.5 num text-right text-[var(--wd-text-muted)]">{formatDuration(data.summary.breakMinutes)}</td>
                     <td className="px-4 py-2.5 num text-right">{formatDuration(data.summary.netMinutes)}</td>
-                    <td className="px-4 py-2.5 num text-right text-amber-600">{formatDuration(data.summary.overtimeMinutes)}</td>
+                    {data.tracksOvertime === false ? (
+                      <td className="px-4 py-2.5 num text-right" title={NO_OVERTIME_NOTE}>—</td>
+                    ) : (
+                      <td className="px-4 py-2.5 num text-right text-amber-600">{formatDuration(data.summary.overtimeMinutes)}</td>
+                    )}
                     <td colSpan={3} />
                   </tr>
                 </tfoot>
               </table>
             </div>
+          )}
+          {data.tracksOvertime === false && (
+            <p className="mt-2 text-xs text-[var(--wd-text-muted)]">
+              {NO_OVERTIME_NOTE}: każda przepracowana godzina liczona według stawki godzinowej, także w sobotę.
+            </p>
           )}
         </>
       )}
@@ -471,8 +488,11 @@ function AttendanceTab({ divisions }: { divisions: Division[] }) {
                     <td className="px-4 py-2.5 num text-right">{emp.presentDays}</td>
                     <td className="px-4 py-2.5 num text-right">{formatDuration(emp.totalMinutes)}</td>
                     <td className="px-4 py-2.5 num text-right font-semibold">{formatDuration(emp.netMinutes)}</td>
-                    <td className="px-4 py-2.5 num text-right">
-                      {emp.overtimeMinutes > 0 ? (
+                    <td
+                      className="px-4 py-2.5 num text-right"
+                      title={emp.tracksOvertime === false ? NO_OVERTIME_NOTE : undefined}
+                    >
+                      {emp.tracksOvertime !== false && emp.overtimeMinutes > 0 ? (
                         <span className="text-amber-600">{formatDuration(emp.overtimeMinutes)}</span>
                       ) : '—'}
                     </td>
@@ -534,6 +554,10 @@ function OvertimeTab({ divisions }: { divisions: Division[] }) {
           <ExportButton href={exportUrl} />
         </div>
       </FilterPanel>
+
+      <p className="mb-3 text-xs text-[var(--wd-text-muted)]">
+        Raport nie obejmuje osób na umowie zlecenie — nie mają nadgodzin.
+      </p>
 
       {loading && <TableSkeleton rows={6} cols={6} />}
       {error && <div className="py-6 text-center text-sm text-red-600">{error}</div>}
@@ -915,7 +939,7 @@ function PdfTab() {
             Wybierz miesiąc i pracownika, następnie kliknij „Generuj i pobierz PDF”
           </p>
           <p className="text-xs mt-0.5" style={{ color: 'var(--wd-text-muted)' }}>
-            PDF zawiera dzień po dniu: wejścia, wyjścia, godziny, urlopy, sobotnie nadgodziny
+            PDF zawiera dzień po dniu: wejścia, wyjścia, godziny, urlopy, sobotnie nadgodziny (nie dotyczy umowy zlecenie)
           </p>
         </div>
       )}

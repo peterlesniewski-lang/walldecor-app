@@ -49,6 +49,7 @@ const julyData = {
     divisionId: 'JAG',
     divisionName: 'Jagiellonska',
     avatarUrl: null,
+    tracksOvertime: true,
     entries: {
       '2026-07-01': {
         id: 'entry-1',

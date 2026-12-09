@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { OVERTIME_RESOLUTION } from '@/lib/hr/constants'
 import { canViewEmployeeRecord } from '@/lib/hr/access'
+import { tracksOvertime } from '@/lib/hr/overtime-eligibility'
 
 const approveSchema = z.object({
   resolution: z.enum(OVERTIME_RESOLUTION),
@@ -26,7 +27,7 @@ export async function PATCH(
 
   const existing = await prisma.overtimeRequest.findUnique({
     where: { id },
-    include: { employee: { select: { id: true, divisionId: true, active: true } } },
+    include: { employee: { select: { id: true, divisionId: true, active: true, employmentType: true } } },
   })
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (role === 'MANAGER') {
@@ -39,6 +40,10 @@ export async function PATCH(
     if (!canViewEmployeeRecord(session, existing.employee, viewerEmployee)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
+  }
+  // A request filed before the person moved to a contract of mandate can only be rejected.
+  if (!tracksOvertime(existing.employee)) {
+    return NextResponse.json({ error: 'Osoba na umowie zlecenie nie ma nadgodzin.' }, { status: 409 })
   }
   if (existing.status !== 'pending') {
     return NextResponse.json({ error: 'Only pending requests can be approved' }, { status: 409 })

@@ -27,6 +27,8 @@ interface EmployeeRow {
   divisionId: string | null
   divisionName: string | null
   avatarUrl: string | null
+  /** False for people without overtime; a missing flag keeps the Saturday overtime marking. */
+  tracksOvertime?: boolean
   entries: Record<string, DayEntry>
 }
 
@@ -144,7 +146,7 @@ function getPendingEntryIds(employee: EmployeeRow, days: string[]): string[] {
 function EntryCell({
   entry,
   isBlocked,
-  isSat,
+  isSatOvertime,
   isCurrentDay,
   isHoliday,
   onClick,
@@ -154,7 +156,8 @@ function EntryCell({
 }: {
   entry: DayEntry | undefined
   isBlocked: boolean
-  isSat: boolean
+  /** Workable Saturday of a person who has overtime — marked as "Nadg. 2×". */
+  isSatOvertime: boolean
   isCurrentDay: boolean
   isHoliday: boolean
   onClick: () => void
@@ -185,7 +188,7 @@ function EntryCell({
     )
   }
 
-  const isSatOT = isSat && !isHoliday
+  const isSatOT = isSatOvertime && !isHoliday
 
   // Empty cell
   if (!entry || (!entry.id && !entry.leaveType)) {
@@ -666,7 +669,7 @@ export function WeeklyTimesheet({ userRole, divisions, initialWeek, saturdayWork
                             key={day}
                             entry={entry}
                             isBlocked={isSunday || (isSat && !saturdayWorkable)}
-                            isSat={isSat && saturdayWorkable}
+                            isSatOvertime={isSat && saturdayWorkable && emp.tracksOvertime !== false}
                             isCurrentDay={isToday(day)}
                             isHoliday={isHoliday}
                             isSelectable={isAdminOrManager}

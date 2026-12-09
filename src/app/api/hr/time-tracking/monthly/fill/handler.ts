@@ -8,6 +8,7 @@ import {
   toWarsawBusinessDateUtcMidnight,
 } from '@/lib/hr/business-date'
 import { getHrSettings } from '@/lib/hr/hr-settings'
+import { tracksOvertime } from '@/lib/hr/overtime-eligibility'
 import { timeEntryFillSchema } from '@/lib/hr/schemas'
 import {
   calculateBatchOvertimeMinutes,
@@ -195,6 +196,8 @@ function evaluateRows(input: {
   saturdayWorkable: boolean
   overwrite: boolean
   overtimeThresholdMinutes: number
+  /** False for a person on a contract of mandate (UZ): no overtime, Saturdays included. */
+  tracksOvertime: boolean
 }): EvaluatedRow[] {
   const {
     rows,
@@ -202,6 +205,7 @@ function evaluateRows(input: {
     saturdayWorkable,
     overwrite,
     overtimeThresholdMinutes,
+    tracksOvertime: hasOvertime,
   } = input
 
   return rows.map((row) => {
@@ -240,12 +244,14 @@ function evaluateRows(input: {
       canonicalDate: toWarsawBusinessDateUtcMidnight(clockIn),
       totalMinutes: validation.totalMinutes,
       breakMinutes: validation.breakMinutes,
-      overtimeMinutes: calculateBatchOvertimeMinutes({
-        date: row.date,
-        totalMinutes: validation.totalMinutes,
-        breakMinutes: validation.breakMinutes,
-        overtimeThresholdMinutes,
-      }),
+      overtimeMinutes: hasOvertime
+        ? calculateBatchOvertimeMinutes({
+            date: row.date,
+            totalMinutes: validation.totalMinutes,
+            breakMinutes: validation.breakMinutes,
+            overtimeThresholdMinutes,
+          })
+        : 0,
     }
   })
 }
@@ -321,7 +327,7 @@ async function handleTimeEntryFill(
   const [targetEmployee, viewerEmployee] = await Promise.all([
     db.employee.findUnique({
       where: { id: employeeId },
-      select: { id: true, divisionId: true, active: true },
+      select: { id: true, divisionId: true, active: true, employmentType: true },
     }),
     session.user.role === 'MANAGER' && session.user.employeeId
       ? db.employee.findUnique({
@@ -374,6 +380,7 @@ async function handleTimeEntryFill(
       saturdayWorkable: settings.saturdayWorkable,
       overwrite,
       overtimeThresholdMinutes,
+      tracksOvertime: tracksOvertime(targetEmployee),
     })
     return NextResponse.json({
       preview: true,
@@ -398,6 +405,7 @@ async function handleTimeEntryFill(
           saturdayWorkable: settings.saturdayWorkable,
           overwrite,
           overtimeThresholdMinutes,
+          tracksOvertime: tracksOvertime(targetEmployee),
         })
         const saved: Array<{ date: string; entryId: string }> = []
 

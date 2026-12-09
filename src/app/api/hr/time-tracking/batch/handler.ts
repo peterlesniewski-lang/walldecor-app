@@ -13,6 +13,7 @@ import {
   validateTimeMutationRow,
 } from '@/lib/hr/time-tracking/batch-policy'
 import { getHrSettings } from '@/lib/hr/hr-settings'
+import { overtimeMinutesFor } from '@/lib/hr/overtime-eligibility'
 import {
   runSerializableTransactionWithRetry,
   SerializableTransactionConflictError,
@@ -267,7 +268,7 @@ async function handleTimeEntryBatch(
   const [targetEmployee, viewerEmployee] = await Promise.all([
     db.employee.findUnique({
       where: { id: employeeId },
-      select: { id: true, divisionId: true, active: true },
+      select: { id: true, divisionId: true, active: true, employmentType: true },
     }),
     session.user.role === 'MANAGER' && session.user.employeeId
       ? db.employee.findUnique({
@@ -386,12 +387,16 @@ async function handleTimeEntryBatch(
       canonicalDate: toWarsawBusinessDateUtcMidnight(clockIn),
       totalMinutes: validation.totalMinutes,
       breakMinutes: validation.breakMinutes,
-      overtimeMinutes: calculateBatchOvertimeMinutes({
-        date: row.date,
-        totalMinutes: validation.totalMinutes,
-        breakMinutes: validation.breakMinutes,
-        overtimeThresholdMinutes,
-      }),
+      // A person on a contract of mandate (UZ) has no overtime, Saturdays included.
+      overtimeMinutes: overtimeMinutesFor(
+        targetEmployee,
+        calculateBatchOvertimeMinutes({
+          date: row.date,
+          totalMinutes: validation.totalMinutes,
+          breakMinutes: validation.breakMinutes,
+          overtimeThresholdMinutes,
+        })
+      ),
     })
   })
 
