@@ -7,14 +7,15 @@ import { parts } from '@/lib/library/names'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import { salons } from '@/lib/loans/model'
+import { salons, today } from '@/lib/loans/model'
 import type { LibrarySource } from '@/generated/prisma'
 import { Form, Tags } from './forms'
 import { ShopPanel } from './shop-panel'
 import { readShop } from '@/lib/library/shop-model'
 import css from './library.module.css'
 
-const states = { pending: 'Do sprawdzenia', ready: 'Potwierdzony', repair: 'W naprawie', retired: 'Wycofany' }
+import { states, StateForm } from './copy-state'
+import { TermsFields, TermsSummary } from './terms'
 export function Source({ s }: { s: LibrarySource }) {
   const raw = JSON.parse(s.raw) as { headers: string[]; values: (string | null)[]; metadata?: unknown }
   const links = [...new Set(JSON.stringify(raw.metadata ?? {}).match(/https?:\/\/[^"\\\s]+/g) ?? [])]
@@ -118,6 +119,7 @@ export async function Detail({
         Karta {id} · {r.archived ? 'Archiwum' : label.brand || 'Producent do ustalenia'}
       </p>
       <h2 className={css.title}>{label.title}</h2>
+      <TermsSummary validUntil={r.validUntil} costCents={r.costCents} day={today()} full />
       <CoverEditor id={id} name={r.name} cover={r.cover} large remove={admin} archived={r.archived} />
       {r.review && <p role="alert">{r.review}</p>}
       <p>{[r.tags, ...shop.approved].filter(Boolean).join(' · ') || 'Bez tagów'}</p>
@@ -160,35 +162,7 @@ export async function Detail({
                             Wypożycz
                           </Link>
                         )}
-                      {own && (
-                        <Form row={rev} kind="copy" button="Zapisz stan">
-                          <input type="hidden" name="copy" value={c.id} />
-                          <label>
-                            Stan egzemplarza
-                            <select name="status" defaultValue={c.status}>
-                              {Object.entries(states).map(([k, v]) => (
-                                <option key={k} value={k}>
-                                  {v}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          {admin ? (
-                            <label>
-                              Salon
-                              <select name="center" defaultValue={s}>
-                                {Object.entries(salons).map(([k, v]) => (
-                                  <option value={k} key={k}>
-                                    {v}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          ) : (
-                            <input type="hidden" name="center" value={s} />
-                          )}
-                        </Form>
-                      )}
+                      {own && <StateForm key={c.status + c.centerId} row={rev} copy={c} move={admin} />}
                     </>
                   )}
                 </article>
@@ -242,6 +216,7 @@ export async function Detail({
                 Wzornik i wydanie
                 <input name="name" required maxLength={150} defaultValue={label.title} />
               </label>
+              <TermsFields validUntil={r.validUntil} costCents={r.costCents} />
               <label>
                 Inne nazwy po przecinku
                 <input name="aliases" defaultValue={r.aliases} />

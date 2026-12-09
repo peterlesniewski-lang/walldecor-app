@@ -1,5 +1,9 @@
 'use client'
 import Link from 'next/link'
+import { QuickState } from './copy-state'
+import { TermsSummary } from './terms'
+import { ConfirmBar, type Candidate } from './confirm-bar'
+import { today } from '@/lib/loans/model'
 import { Labels } from './labels'
 import { CoverPreview, type CoverRef } from './cover'
 import { compareLabels, parts } from '@/lib/library/names'
@@ -19,6 +23,9 @@ const web: Record<string, string> = {
   REVIEW: 'Do sprawdzenia',
 }
 type Row = {
+  updatedAt?: Date
+  validUntil?: string | null
+  costCents?: number | null
   cover?: CoverRef
   id: number
   name: string
@@ -58,6 +65,7 @@ const availabilityLabels = {
   free: 'Dostępne do wypożyczenia',
   busy: 'Wypożyczone',
   pending: 'Do sprawdzenia',
+  unconfirmed: 'Egzemplarze do potwierdzenia',
   missing: 'Brak w salonie',
   repair: 'W naprawie',
 }
@@ -85,6 +93,8 @@ function matchesStock(r: Row, s: string, filter: Availability) {
       return !r.archived && !r.review && i.free > 0
     case 'busy':
       return i.busy > 0
+    case 'unconfirmed':
+      return i.pending > 0
     case 'pending':
       return !i.verified || i.pending > 0
     case 'missing':
@@ -96,6 +106,9 @@ function matchesStock(r: Row, s: string, filter: Availability) {
 
 const filters = {
   all: 'Wszystkie',
+  current: 'Ważne kolekcje',
+  expired: 'Po terminie ważności',
+  undated: 'Bez daty ważności',
   linked: 'Powiązane z IdoSell',
   manual: 'IdoSell · do powiązania',
   stock: 'Do spisu',
@@ -139,20 +152,51 @@ export function Catalog({
   enabled,
   review = false,
   printCenter = null,
+  editable = [],
+  initial = '',
 }: {
+  editable?: string[]
+  initial?: string
   rows: Row[]
   enabled: string[]
   review?: boolean
   printCenter?: string | null
 }) {
-  const [q, search] = useState(''),
-    [filter, set] = useState(review ? 'manual' : 'all'),
-    [center, salon] = useState(''),
-    [limit, more] = useState(60)
-  const [availability, setAvailability] = useState<Availability>('all')
+  const params = new URLSearchParams(initial)
+  const day = today()
+  const [q, search] = useState(params.get('q') || ''),
+    [filter, set] = useState(
+      Object.hasOwn(filters, params.get('filter') || '') ? params.get('filter')! : review ? 'manual' : 'all',
+    ),
+    [center, salon] = useState(
+      Object.hasOwn(salons, params.get('center') || '') ? params.get('center')! : '',
+    ),
+    [limit, more] = useState(Math.max(60, Number.parseInt(params.get('limit') || '60', 10) || 60))
+  const [availability, setAvailability] = useState<Availability>(
+    Object.hasOwn(availabilityLabels, params.get('stock') || '')
+      ? (params.get('stock') as Availability)
+      : 'all',
+  )
   const visibleCenters = center ? [center] : Object.keys(salons)
-  const [sort, order] = useState<{ field: 'brand' | 'title'; desc: boolean }>({ field: 'brand', desc: false })
-  const [producer, choose] = useState('')
+  const [sort, order] = useState<{ field: 'brand' | 'title'; desc: boolean }>({
+    field: params.get('sort') === 'title' ? 'title' : 'brand',
+    desc: params.get('desc') === '1',
+  })
+  const [producer, choose] = useState(params.get('producer') || '')
+  const view = new URLSearchParams()
+  for (const [key, value] of Object.entries({
+    q,
+    center,
+    producer,
+    filter: filter === 'all' ? '' : filter,
+    stock: availability === 'all' ? '' : availability,
+    limit: limit > 60 ? String(limit) : '',
+    sort: sort.field === 'brand' ? '' : sort.field,
+    desc: sort.desc ? '1' : '',
+  }))
+    if (value) view.set(key, value)
+  const detail = (id: number) =>
+    '/biblioteka?id=' + id + (view.size ? '&list=' + encodeURIComponent(view.toString()) : '')
   const labelled = useMemo(() => rows.map((r) => ({ ...r, ...parts(r.name, r.brand) })), [rows])
   const producers = useMemo(
     () => [...new Set(labelled.map((r) => r.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl')),
@@ -181,6 +225,9 @@ export function Catalog({
       const matchingCenters = visibleCenters.filter((s) => matchesStock(r, s, availability))
       if (!matchingCenters.length) return []
       const flags: Record<string, boolean> = {
+        current: !!r.validUntil && r.validUntil >= day,
+        expired: !!r.validUntil && r.validUntil < day,
+        undated: !r.validUntil,
         linked: r.linked,
         manual: !r.linked,
         noCover: !r.cover,
@@ -218,6 +265,24 @@ export function Catalog({
   const [printing, showPrint] = useState(false)
   const [pendingLabels, includePending] = useState(false)
   const [picked, pick] = useState<number[]>([])
+  const [batch, setBatch] = useState(false)
+  const [marked, mark] = useState<Candidate[]>([])
+  const confirming = batch && !printing && editable.includes(center) && filter !== 'archive'
+  const candidates = new Map<number, Candidate[]>()
+  if (confirming)
+    for (const { r } of found) {
+      if (!r.updatedAt || r.review || r.archived) continue
+      const updated = r.updatedAt.toISOString()
+      const options = r.copies.flatMap((c) =>
+        c.id && c.centerId === center && c.status === 'pending' && !c.busy && !c.manualConflict
+          ? [{ id: c.id, collectionId: r.id, updated, code: c.code }]
+          : [],
+      )
+      if (options.length) candidates.set(r.id, options)
+    }
+  const options = Array.from(candidates.values()).flat()
+  const markedIds = new Set(marked.map((c) => c.id))
+  const visibleMarked = marked.filter((c) => candidates.get(c.collectionId)?.some((o) => o.id === c.id))
   const selected = new Set(picked)
   const centers = visibleCenters.filter((s) => !printCenter || printCenter === s)
   const chosen = printing ? found.filter(({ r }) => selected.has(r.id)) : []
@@ -228,6 +293,7 @@ export function Catalog({
       if (!['ready', 'repair'].includes(c.status) && !(pendingLabels && c.status === 'pending')) return []
       if (availability === 'free' && (c.status !== 'ready' || c.busy || c.manualConflict)) return []
       if (availability === 'busy' && !c.busy) return []
+      if (availability === 'unconfirmed' && c.status !== 'pending') return []
       if (availability === 'repair' && c.status !== 'repair') return []
       return [{ id: c.id, code: c.code, name: r.name, center: salons[c.centerId] }]
     }),
@@ -281,6 +347,8 @@ export function Catalog({
           aria-label="Salon"
           value={center}
           onChange={(e) => {
+            mark([])
+            setBatch(false)
             salon(e.target.value)
             more(60)
           }}
@@ -337,9 +405,29 @@ export function Catalog({
       </p>
       {filter !== 'archive' && (
         <>
-          <button type="button" aria-expanded={printing} onClick={() => showPrint(!printing)}>
-            {printing ? 'Zamknij wybór etykiet' : 'Drukuj etykiety QR'}
-          </button>
+          {!printing &&
+            !confirming &&
+            editable.length > 0 &&
+            (center ? (
+              editable.includes(center) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    mark([])
+                    setBatch(true)
+                  }}
+                >
+                  Potwierdź wiele
+                </button>
+              )
+            ) : (
+              <small>Wybierz jeden salon w filtrze, aby potwierdzić wiele egzemplarzy.</small>
+            ))}
+          {!confirming && (
+            <button type="button" aria-expanded={printing} onClick={() => showPrint(!printing)}>
+              {printing ? 'Zamknij wybór etykiet' : 'Drukuj etykiety QR'}
+            </button>
+          )}
           {printing && (
             <div className={css.batch}>
               <strong>
@@ -382,10 +470,38 @@ export function Catalog({
           )}
         </>
       )}
+      {confirming && (
+        <ConfirmBar
+          center={center}
+          options={options}
+          selected={visibleMarked}
+          choose={mark}
+          skipped={found.length - candidates.size}
+          close={() => {
+            mark([])
+            setBatch(false)
+          }}
+        />
+      )}
       <div className={css.scroll}>
         <table>
           <thead>
             <tr>
+              {confirming && (
+                <th className={css.tick}>
+                  <input
+                    type="checkbox"
+                    aria-label="Wszystkie egzemplarze do potwierdzenia"
+                    disabled={!options.length}
+                    checked={!!options.length && visibleMarked.length === options.length}
+                    ref={(el) => {
+                      if (el)
+                        el.indeterminate = visibleMarked.length > 0 && visibleMarked.length < options.length
+                    }}
+                    onChange={(e) => mark(e.target.checked ? options : [])}
+                  />
+                </th>
+              )}
               {printing && filter !== 'archive' && (
                 <th className={css.tick}>
                   <input
@@ -407,7 +523,28 @@ export function Catalog({
           </thead>
           <tbody>
             {found.slice(0, limit).map(({ r, design }) => (
-              <tr key={r.id}>
+              <tr key={r.id} id={'collection-' + r.id}>
+                {confirming && (
+                  <td className={css.tick}>
+                    {candidates.get(r.id)?.map((c) => (
+                      <label key={c.id}>
+                        <input
+                          type="checkbox"
+                          aria-label={'Potwierdź ' + r.name + ' · ' + c.code}
+                          checked={markedIds.has(c.id)}
+                          onChange={(e) =>
+                            mark(
+                              e.target.checked
+                                ? [...visibleMarked, c]
+                                : visibleMarked.filter((i) => i.id !== c.id),
+                            )
+                          }
+                        />
+                        {c.code}
+                      </label>
+                    )) ?? '—'}
+                  </td>
+                )}
                 {printing && filter !== 'archive' && (
                   <td className={css.tick}>
                     <input
@@ -420,14 +557,15 @@ export function Catalog({
                     />
                   </td>
                 )}
-                <td>{r.brand || <small>Do ustalenia</small>}</td>
-                <td>
+                <td className={css.maker}>{r.brand || <small>Do ustalenia</small>}</td>
+                <td className={css.book}>
                   <CoverPreview cover={r.cover} name={r.name} />
-                  <Link href={'/biblioteka?id=' + r.id}>{r.title}</Link>
+                  <Link href={detail(r.id)}>{r.title}</Link>
+                  <TermsSummary validUntil={r.validUntil} costCents={r.costCents} day={day} />
                   {design && <small>Pasuje · {design}</small>}
                   {r.review && <small>Wymaga decyzji</small>}
                 </td>
-                <td>
+                <td className={tags(r).length ? undefined : css.emptyTags}>
                   {tags(r)
                     .slice(0, 2)
                     .map((t) => (
@@ -435,13 +573,24 @@ export function Catalog({
                         {t}
                       </button>
                     ))}
-                  {tags(r).length > 2 && <Link href={'/biblioteka?id=' + r.id}> +{tags(r).length - 2}</Link>}
+                  {tags(r).length > 2 && <Link href={detail(r.id)}> +{tags(r).length - 2}</Link>}
                   {!tags(r).length && '—'}
                 </td>
                 {visibleCenters.map((s) => (
-                  <td key={s}>{status(r, s)}</td>
+                  <td key={s} data-label={salons[s]}>
+                    {status(r, s)}
+                    {!printing && !confirming && editable.includes(s) && !r.archived && r.updatedAt && (
+                      <QuickState
+                        row={{ id: r.id, updatedAt: r.updatedAt }}
+                        review={!!r.review}
+                        copies={r.copies.flatMap((c) =>
+                          c.id && c.centerId === s && !c.busy ? [{ ...c, id: c.id }] : [],
+                        )}
+                      />
+                    )}
+                  </td>
                 ))}
-                <td>
+                <td data-label="Sklep">
                   {r.awaitingVisibility
                     ? 'Powiązano · widoczność do sprawdzenia'
                     : web[r.webStatus] || 'Nie sprawdzono'}

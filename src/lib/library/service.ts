@@ -10,10 +10,29 @@ const center = z.enum(['PUL', 'JAG'])
 const name = z.string().trim().min(1).max(150)
 const note = z.string().trim().max(2000)
 const revision = { id, updated: z.string().datetime() }
+const terms = {
+  validUntil: z
+    .union([z.iso.date(), z.literal('')])
+    .nullable()
+    .transform((v) => v || null)
+    .optional(),
+  cost: z
+    .string()
+    .trim()
+    .regex(/^(?:\d{1,7}(?:[.,]\d{1,2})?)?$/)
+    .nullable()
+    .transform((v) => {
+      if (!v) return null
+      const [whole, fraction = ''] = v.split(/[.,]/)
+      return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+    })
+    .optional(),
+}
 const op = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('new'), name, brand: note }),
+  z.object({ kind: z.literal('new'), name, brand: note, ...terms }),
   z.object({
     kind: z.literal('edit'),
+    ...terms,
     ...revision,
     name,
     brand: note,
@@ -67,7 +86,14 @@ const unique = (values: string[]) =>
 
 export async function change(db: PrismaClient, user: string | undefined, input: unknown) {
   const parsed = op.safeParse(input)
-  if (!parsed.success) throw new LoanError('Sprawdź wymagane pola, długość nazwy i kod egzemplarza.')
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map((i) => i.path[0])
+    if (fields.includes('validUntil'))
+      throw new LoanError('Podaj poprawną datę ważności kolekcji lub zostaw pole puste.')
+    if (fields.includes('cost'))
+      throw new LoanError('Koszt wzornika podaj w złotych, od 0 do 9 999 999,99, z dokładnością do grosza.')
+    throw new LoanError('Sprawdź wymagane pola, długość nazwy i kod egzemplarza.')
+  }
   const c = parsed.data
   return db.$transaction(
     async (tx) => {
@@ -94,7 +120,11 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
           !names.some((n) => normalize(n.name) === normalize(c.name)),
           'Taka nazwa już istnieje. Sprawdź także archiwum lub dopisz wydanie.',
         )
-        selected = (await tx.libraryCollection.create({ data: { name: c.name, brand: c.brand } })).id
+        selected = (
+          await tx.libraryCollection.create({
+            data: { name: c.name, brand: c.brand, validUntil: c.validUntil, costCents: c.cost },
+          })
+        ).id
       } else if (c.kind === 'source') {
         requireThat(admin)
         const source = await tx.librarySource.findUniqueOrThrow({ where: { id: c.id } })
@@ -159,6 +189,8 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
             aliases: row.aliases,
             tags: row.tags,
             editorial: row.editorial,
+            validUntil: row.validUntil,
+            costCents: row.costCents,
             review: row.review,
           }
           if (c.resolve === 'yes' && row.review)
@@ -184,6 +216,8 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
               aliases: unique([...c.aliases.split(','), ...(c.name !== row.name ? [row.name] : [])]),
               tags: unique(c.tags.split(',')),
               editorial: c.editorial,
+              validUntil: c.validUntil,
+              costCents: c.cost,
               review: c.resolve === 'yes' ? '' : row.review,
             },
           })

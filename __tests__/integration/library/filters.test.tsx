@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { Catalog } from '@/components/library/catalog'
 
 const row = {
@@ -121,4 +121,47 @@ it('selects all filtered collections beyond the first page, respecting salon, st
   expect(screen.getByText('Etykiety QR · 144')).toBeTruthy()
   choose('Salon', 'JAG')
   expect((screen.getByText('Etykiety QR · 0') as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('filters by inclusive validity and returns to a filtered card with its unit cost visible', () => {
+  render(<Catalog rows={[{ ...row, validUntil: '2020-01-02', costCents: 0 }]} enabled={[]} />)
+  choose('Salon', 'PUL')
+  choose('Widok', 'expired')
+  expect(screen.getByText(/Ważność minęła/)).toBeTruthy()
+  expect(screen.getByText(/Koszt · 0,00/)).toBeTruthy()
+  expect(decodeURIComponent(screen.getByRole('link', { name: /Alpha/ }).getAttribute('href')!)).toContain(
+    'center=PUL&filter=expired',
+  )
+  for (const v of ['current', 'undated']) {
+    choose('Widok', v)
+    expect(shown()).toBe(false)
+  }
+})
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+it('limits batch selection to pending, unblocked copies of the chosen authorized salon, including later pages', () => {
+  const rows = Array.from({ length: 62 }, (_, i) => ({
+    ...row,
+    id: i + 1,
+    name: 'Alpha ' + i,
+    updatedAt: new Date(),
+    review: i === 1 ? 'review' : '',
+    copies: [
+      { ...row.copies[0], id: i * 5 + 1, code: 'P' + i },
+      { ...row.copies[0], id: i * 5 + 2, code: 'J' + i, centerId: 'JAG' },
+      { ...row.copies[0], id: i * 5 + 3, code: 'B' + i, busy: true },
+      { ...row.copies[0], id: i * 5 + 4, code: 'M' + i, manualConflict: true },
+      { ...row.copies[0], id: i * 5 + 5, code: 'R' + i, status: 'repair' },
+    ],
+  }))
+  render(<Catalog rows={rows} enabled={[]} editable={['PUL']} />)
+  choose('Salon', 'JAG')
+  expect(screen.queryByText('Potwierdź wiele')).toBeNull()
+  choose('Salon', 'PUL')
+  fireEvent.click(screen.getByText('Potwierdź wiele'))
+  fireEvent.click(screen.getByText('Zaznacz wszystkie wyniki (61)'))
+  fireEvent.click(screen.getByLabelText('Potwierdź Alpha 0 · P0'))
+  expect(screen.getByText('Potwierdź wybrane (60)')).toBeTruthy()
+  choose('Salon', 'JAG')
+  expect(screen.queryByText(/Potwierdź wybrane/)).toBeNull()
 })

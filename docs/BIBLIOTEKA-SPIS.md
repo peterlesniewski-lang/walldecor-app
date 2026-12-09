@@ -39,3 +39,13 @@ Przy odbiorze wybierz **Zwrot z QR**. Pierwszy kod wskazuje dokument. Zeskanuj p
 egzemplarze z tego dokumentu i wybierz **Do zwrotu**. Możesz również użyć **Skanuj zwrot**
 w otwartym formularzu. Sprawdź zaznaczenia i rozlicz kaucję. Dopiero zapis zmienia stan.
 Każdy dokument rozlicz osobno. Pozycje bez przypisanego egzemplarza zaznacz ręcznie.
+
+## Potwierdzanie z listy
+
+W **Kolekcjach** administrator oraz kierownik swojego salonu mogą potwierdzić pojedynczy kod lub rozwinąć **Zmień stan**. Przeniesienie do innego salonu pozostaje na karcie. Potwierdzenie oznacza, że sztuka nadaje się do wydania. Pełny spis salonu zatwierdza się oddzielnie.
+
+Aby potwierdzić grupę, wybierz jeden salon i ewentualnie producenta. Kliknij **Potwierdź wiele**. Zaznacz konkretne kody lub wszystkie wyniki, także poza widoczną stroną. Przed zapisem sprawdź salon i liczbę sztuk. Wybór obejmuje tylko widoczne w filtrach egzemplarze do sprawdzenia. Pomija otwarte wydania, kolizje z nazwami ręcznymi, karty z uwagami do rozstrzygnięcia i pozostałe stany. Jeśli ktoś zmieni wybraną kartę, odśwież listę i ponów wybór. Cała grupa zapisuje się razem.
+
+## Ważność i koszt
+
+Przy dodawaniu karty można podać ostatni dzień ważności kolekcji oraz koszt jednej sztuki w złotych. Administrator może zmienić lub wyczyścić te dane w sekcji **Dane kolekcji**. Pusta kwota oznacza brak informacji, zero oznacza bezpłatny wzornik. Koszt jest wspólny dla obu salonów i nie zmienia kaucji. Filtr widoku rozróżnia kolekcje ważne, po terminie i bez daty. Upływ terminu nie wycofuje egzemplarzy.

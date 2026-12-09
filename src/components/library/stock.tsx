@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { save, saveCount } from '@/app/(dashboard)/biblioteka/actions'
 import type { StockRow } from '@/lib/library/count'
 import { normalize, salons } from '@/lib/loans/model'
+import { TermsFields } from './terms'
 import { BrandField } from './brand'
 import { CoverEditor } from './cover'
 import { Labels } from './labels'
@@ -178,6 +179,7 @@ export function Stock({
             Wzornik
             <input name="name" required maxLength={150} />
           </label>
+          <TermsFields />
           <button disabled={busy}>Dodaj kartę</button>
         </form>
       </details>

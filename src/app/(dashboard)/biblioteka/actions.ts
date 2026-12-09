@@ -1,4 +1,5 @@
 'use server'
+import { confirmCopies } from '@/lib/library/confirm'
 import { countStock } from '@/lib/library/count'
 import { getServerSession } from 'next-auth'
 import { revalidatePath } from 'next/cache'
@@ -43,5 +44,17 @@ export async function saveCount(input: unknown) {
       error:
         e instanceof LoanError ? e.message : 'Nie udało się zapisać partii. Odśwież dane i spróbuj ponownie.',
     }
+  }
+}
+
+export async function approveBatch(input: unknown) {
+  const session = await getServerSession(authOptions)
+  try {
+    const count = await confirmCopies(prisma, session?.user.id, input)
+    revalidatePath('/biblioteka')
+    revalidatePath('/wyp')
+    return { count }
+  } catch (e) {
+    return { error: e instanceof LoanError ? e.message : 'Nie udało się potwierdzić zapisu. Odśwież listę.' }
   }
 }

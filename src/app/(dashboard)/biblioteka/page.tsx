@@ -1,3 +1,5 @@
+import { TermsFields } from '@/components/library/terms'
+import { canApprove } from '@/lib/library/count'
 import { BrandField } from '@/components/library/brand'
 import { brandList } from '@/lib/library/names'
 import { Scan, StockPage } from '@/components/library/stock-page'
@@ -17,10 +19,14 @@ import { ShopPanel } from '@/components/library/shop-panel'
 import css from '@/components/library/library.module.css'
 
 async function List({
+  editable,
+  initial,
   enabled,
   review,
   center,
 }: {
+  editable: string[]
+  initial: string
   enabled: string[]
   review: boolean
   center: string | null
@@ -38,6 +44,9 @@ async function List({
           id: true,
           name: true,
           brand: true,
+          updatedAt: true,
+          validUntil: true,
+          costCents: true,
           cover: { select: { revision: true } },
           aliases: true,
           tags: true,
@@ -91,7 +100,17 @@ async function List({
     if (!next.length) break
     rows.push(...next)
   }
-  return <Catalog key={String(review)} rows={rows} enabled={enabled} review={review} printCenter={center} />
+  return (
+    <Catalog
+      key={initial + String(review)}
+      initial={initial}
+      editable={editable}
+      rows={rows}
+      enabled={enabled}
+      review={review}
+      printCenter={center}
+    />
+  )
 }
 async function Activation({ enabled }: { enabled: string[] }) {
   return (
@@ -238,6 +257,7 @@ export default async function Library({
     links?: string
     salon?: string
     scan?: string
+    list?: string
   }>
 }) {
   const session = await getServerSession(authOptions)
@@ -246,7 +266,9 @@ export default async function Library({
     throw e
   })
   if (!access) return <p role="alert">Dostęp wymaga przypisania do salonu lub roli administratora.</p>
-  const { id, view, request, links, salon, scan } = await searchParams
+  const { id, view, request, links, salon, scan, list } = await searchParams
+  const initial = typeof list === 'string' ? list : ''
+  const back = '/biblioteka' + (initial ? '?list=' + encodeURIComponent(initial) : '') + '#collection-' + id
   const tab = scan ? 'scan' : request ? 'request' : id ? 'detail' : view || 'list'
   const admin = access.role === 'ADMIN',
     center = access.centerId
@@ -283,7 +305,7 @@ export default async function Library({
           <Link
             key={k}
             aria-current={tab === k ? 'page' : undefined}
-            href={k === 'list' ? '/biblioteka' : '/biblioteka?view=' + k}
+            href={k === 'list' ? (tab === 'detail' ? back : '/biblioteka') : '/biblioteka?view=' + k}
           >
             {label}
           </Link>
@@ -291,7 +313,20 @@ export default async function Library({
       </nav>
       {tab === 'stock' && <StockPage access={access} center={salon} />}
       {tab === 'scan' && scan && <Scan access={access} id={scan} />}
-      {tab === 'list' && <List enabled={enabled} center={center} review={links === 'review'} />}
+      {tab === 'list' && (
+        <List
+          initial={initial}
+          editable={Object.keys(salons).filter((s) => canApprove(access, s))}
+          enabled={enabled}
+          center={center}
+          review={links === 'review'}
+        />
+      )}
+      {tab === 'detail' && (
+        <Link className={css.back} href={back}>
+          ← Wróć do listy
+        </Link>
+      )}
       {tab === 'detail' && (
         <Detail
           id={Number(id)}
@@ -318,6 +353,7 @@ export default async function Library({
               Wzornik i wydanie
               <input name="name" required maxLength={150} />
             </label>
+            <TermsFields />
           </Form>
         </section>
       )}

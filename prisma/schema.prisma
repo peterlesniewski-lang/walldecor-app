@@ -2516,6 +2516,8 @@ model LibraryCover {
 }
 
 model LibraryCollection {
+  validUntil String? // Inclusive calendar date, YYYY-MM-DD
+  costCents Int? // PLN per copy, in grosze
   cover LibraryCover?
   id Int @id @default(autoincrement())
   name String

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PrismaClient } from '@/generated/prisma'
+import { confirmCopies } from '@/lib/library/confirm'
 import { change } from '@/lib/library/service'
 import { record, register } from '@/lib/loans/service'
 import { itemLabel, registerLabel, snapshot } from '@/lib/loans/model'
@@ -525,4 +526,67 @@ it('uses existing producer spelling and keeps genuinely new brands', async () =>
   expect(await db.libraryCollection.findUnique({ where: { id: next! } })).toMatchObject({
     brand: 'Nowa Marka',
   })
+})
+
+it('keeps optional calendar validity and exact unit cost, including zero and legacy edits', async () => {
+  const id = (await change(db, 'staff', {
+    kind: 'new',
+    name: 'Test',
+    brand: '',
+    validUntil: '2028-02-29',
+    cost: '125,05',
+  }))!
+  const read = () => db.libraryCollection.findUniqueOrThrow({ where: { id } })
+  const edit = async (extra: object) =>
+    admin({
+      kind: 'edit',
+      ...(await revision(id)),
+      name: 'Test',
+      brand: '',
+      aliases: '',
+      tags: '',
+      editorial: '',
+      ...extra,
+    })
+  await edit({})
+  expect(await read()).toMatchObject({ validUntil: '2028-02-29', costCents: 12505 })
+  await expect(edit({ validUntil: '2027-02-29' })).rejects.toThrow(/datę/)
+  for (const cost of ['-1', '1.123', '1e3', '12345678']) await expect(edit({ cost })).rejects.toThrow(/Koszt/)
+  await edit({ validUntil: '', cost: '0.00' })
+  expect(await read()).toMatchObject({ validUntil: null, costCents: 0 })
+  await edit({ cost: '' })
+  expect((await read()).costCents).toBeNull()
+})
+
+it('confirms only selected pending copies in one authorized salon and rolls back earlier chunks on a conflict', async () => {
+  const collectionId = await create()
+  await db.libraryCollection.update({ where: { id: collectionId }, data: { jagVerified: true } })
+  await db.libraryCopy.createMany({
+    data: Array.from({ length: 202 }, (_, i) => ({
+      collectionId,
+      centerId: i === 201 ? 'JAG' : 'PUL',
+      code: 'B' + i,
+    })),
+  })
+  const { updated } = await revision(collectionId)
+  const items = (await db.libraryCopy.findMany({ orderBy: { id: 'asc' } })).map((c) => ({
+    id: c.id,
+    collectionId,
+    updated,
+  }))
+  const run = (user: string, list: typeof items) => confirmCopies(db, user, { center: 'PUL', items: list })
+  for (const user of ['staff', 'other'])
+    await expect(run(user, items.slice(0, 1))).rejects.toThrow(/uprawnień/)
+  await expect(run('admin', items)).rejects.toThrow(/Niczego/)
+  expect(await db.libraryCopy.count({ where: { status: 'ready' } })).toBe(0)
+  await db.libraryCopy.update({ where: { id: items[200].id }, data: { status: 'repair' } })
+  await expect(run('manager', items.slice(0, 201))).rejects.toThrow(/Niczego/)
+  expect(await run('manager', items.slice(0, 199))).toBe(199)
+  await expect(run('admin', [items[199]])).rejects.toThrow(/Niczego/)
+  expect(await db.libraryCopy.count({ where: { status: 'ready' } })).toBe(199)
+  expect(await db.libraryCollection.findUnique({ where: { id: collectionId } })).toMatchObject({
+    pulVerified: false,
+    jagVerified: true,
+  })
+  expect(await db.libraryAudit.count({ where: { action: 'library.confirmCopies' } })).toBe(1)
 })
