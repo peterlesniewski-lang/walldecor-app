@@ -22,6 +22,7 @@ import { Thumbnail, CoverLink } from '@/components/library/cover'
 import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
 import { Editor, type Edit, type Destination } from './editor'
 import { Receipt } from './receipt'
+import { Scanner } from './scanner'
 import css from './loans.module.css'
 
 const tabs = {
@@ -176,6 +177,27 @@ export function LoanRegister({
       </div>
       <div className={css.line}>
         <h1>Wypożyczenia wzorników</h1>
+        {(enabled.some((c) => !center || center === c) ||
+          loans.some(
+            (l) =>
+              (!center || l.centerId === center) &&
+              l.items.some((i) => i.copyId != null && i.returnedAtVersion === null),
+          )) && (
+          <Scanner
+            title="Zwrot z QR"
+            source={{
+              kind: 'return',
+              loans,
+              center,
+              accept: (loan, ids) => {
+                setQuery('')
+                setTab('active')
+                setId(loan.id)
+                setEdit({ kind: 'return', loan, preselected: ids })
+              },
+            }}
+          />
+        )}
         <button className={css.primary} onClick={() => setEdit({ kind: 'issue' })}>
           <Plus size={18} />
           Nowe wypożyczenie

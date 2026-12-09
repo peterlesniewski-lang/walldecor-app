@@ -18,3 +18,14 @@ Zdjęcie jest wspólne dla wszystkich egzemplarzy kolekcji w obu salonach. Każd
 Miniatury pojawiają się w Bibliotece, spisie i wypożyczeniach. Pełny podgląd jest dostępny na karcie i po zeskanowaniu QR. Przy wpisach ręcznych aplikacja pokazuje miniaturę tylko przy jednoznacznym dopasowaniu pełnej nazwy. Nie zmienia przypisań, kaucji ani wydruków. W Bibliotece filtr „Bez zdjęcia okładki” obejmuje też karty bez zarejestrowanych sztuk.
 
 Zdjęcia są dostępne po zalogowaniu. Aplikacja zapisuje dwie pomniejszone wersje WebP bez metadanych w osobnej tabeli SQLite. Kopie bazy zawierają zdjęcia i będą rosły wraz z liczbą okładek. Oryginał pozostaje poza aplikacją. Jeśli telefon nie odczyta pliku HEIC, użyj aparatu lub wybierz JPG.
+
+## Skanowanie telefonem w wypożyczeniach
+
+Po włączeniu wydawania z Biblioteki dla salonu otwórz **Nowe wypożyczenie → Skanuj wzorniki**.
+Zezwól na aparat i pokazuj kolejno pojedyncze etykiety. Sprawdź licznik i wybierz **Dodaj**.
+Możesz też uzupełnić listę ręcznie. Obraz pozostaje na urządzeniu.
+
+Przy odbiorze wybierz **Zwrot z QR**. Pierwszy kod wskazuje dokument. Zeskanuj pozostałe oddawane
+egzemplarze z tego dokumentu i wybierz **Do zwrotu**. Możesz również użyć **Skanuj zwrot**
+w otwartym formularzu. Sprawdź zaznaczenia i rozlicz kaucję. Dopiero zapis zmienia stan.
+Każdy dokument rozlicz osobno. Pozycje bez przypisanego egzemplarza zaznacz ręcznie.

@@ -18,10 +18,11 @@ import {
   snapshot,
   type Loan,
 } from '@/lib/loans/model'
+import { Scanner } from './scanner'
 import css from './loans.module.css'
 
 export type Destination = 'print' | 'tablet' | 'register'
-export type Edit = { kind: 'issue' } | { kind: 'deadline' | 'return'; loan: Loan }
+export type Edit = { kind: 'issue' } | { kind: 'deadline' | 'return'; loan: Loan; preselected?: number[] }
 export function Editor({
   edit,
   day,
@@ -64,6 +65,7 @@ export function Editor({
   const [selected, setSelected] = useState(() => copies.filter((c) => c.id === requested && !c.busy))
   const local = copies.filter((c) => c.centerId === salon)
   const unavailable = selected.some((copy) => !local.some((c) => c.id === copy.id && !c.busy))
+  const [checked, setChecked] = useState<number[]>(edit.kind === 'return' ? (edit.preselected ?? []) : [])
   const [refund, setRefund] = useState('0')
   const r = edit.kind === 'issue' ? null : edit.loan,
     s = r && snapshot(r)
@@ -179,9 +181,31 @@ export function Editor({
               ) : (
                 <>
                   {!!s.remaining.length && <p>Zaznacz tylko oddane wzorniki.</p>}
+                  {s.remaining.some((i) => i.copyId != null) && (
+                    <Scanner
+                      title="Skanuj zwrot"
+                      source={{
+                        kind: 'return',
+                        loans: [r],
+                        center: r.centerId,
+                        checked,
+                        accept: (_, ids) => setChecked([...checked, ...ids]),
+                      }}
+                    />
+                  )}
                   {s.remaining.map((i) => (
                     <label className={css.check} key={i.id}>
-                      <input type="checkbox" name="item" value={i.id} />
+                      <input
+                        type="checkbox"
+                        name="item"
+                        value={i.id}
+                        checked={checked.includes(i.id)}
+                        onChange={(e) =>
+                          setChecked(
+                            e.target.checked ? [...checked, i.id] : checked.filter((id) => id !== i.id),
+                          )
+                        }
+                      />
                       <Thumbnail cover={itemCover(i, manual)} />
                       {registerLabel(i)}
                     </label>
@@ -375,18 +399,31 @@ export function Editor({
               {!salon ? (
                 <p>Najpierw wybierz salon.</p>
               ) : linked ? (
-                <CopyPicker
-                  key={salon}
-                  copies={local}
-                  selected={selected}
-                  setSelected={setSelected}
-                  refresh={refresh}
-                />
+                <>
+                  <Scanner
+                    title="Skanuj wzorniki"
+                    source={{
+                      kind: 'issue',
+                      copies,
+                      center: salon,
+                      selected,
+                      accept: (added) => setSelected([...selected, ...added]),
+                    }}
+                  />
+                  <CopyPicker
+                    key={salon}
+                    copies={local}
+                    selected={selected}
+                    setSelected={setSelected}
+                    refresh={refresh}
+                  />
+                </>
               ) : (
                 <>
                   <small>
-                    Przy kilku egzemplarzach dopisz numer do nazwy. Podpowiedzi obejmują historię i
-                    sfotografowane kolekcje. Sprawdź dostępność w salonie.
+                    Skanowanie QR będzie dostępne po włączeniu wypożyczeń z Biblioteki dla tego salonu. Przy
+                    kilku egzemplarzach dopisz numer do nazwy. Podpowiedzi obejmują historię i sfotografowane
+                    kolekcje. Sprawdź dostępność w salonie.
                   </small>
                   <datalist id="copies">
                     {suggestions.map((name) => (

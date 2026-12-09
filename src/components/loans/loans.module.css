@@ -363,3 +363,67 @@
 .copies button:focus-visible {
   outline-offset: -3px;
 }
+
+.scanner {
+  margin: auto;
+  width: min(94vw, 430px);
+  max-height: 92dvh;
+  background: #fffdf7;
+  color: inherit;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overscroll-behavior: contain;
+}
+.scanner::backdrop {
+  background: rgb(10 32 27 / 76%);
+}
+.scanBody {
+  padding: 18px;
+}
+.scanBody small {
+  font-family: monospace;
+  letter-spacing: 0.04em;
+}
+.scanBody video {
+  width: min(100%, 36dvh);
+  aspect-ratio: 1;
+  object-fit: cover;
+  margin: 12px auto;
+  background: #102b25;
+  border-radius: 6px;
+}
+.scanStatus {
+  background: #e5eee7;
+  color: var(--pine);
+  padding: 10px;
+  margin: 12px 0;
+  border-left: 3px solid currentColor;
+}
+.scanStatus[data-warning='true'] {
+  background: #fff0df;
+  color: var(--rust);
+}
+.scanBody li,
+.scanActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--rule);
+  padding: 6px 0;
+}
+.scanBody li svg {
+  margin: 0;
+}
+.scanActions {
+  position: sticky;
+  bottom: 0;
+  background: #fffdf7;
+  padding: 12px 18px;
+}
+.scanner button {
+  min-height: 44px;
+}
+.scanner button:disabled {
+  opacity: 0.55;
+}
