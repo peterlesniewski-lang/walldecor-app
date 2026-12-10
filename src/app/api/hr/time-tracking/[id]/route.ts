@@ -3,6 +3,14 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { canViewEmployeeRecord } from '@/lib/hr/access'
+import { getWarsawBusinessDate } from '@/lib/hr/business-date'
+import {
+  OWN_HOURS_LOCKED_ERROR,
+  OWN_HOURS_WINDOW_ERROR,
+  canEnterOwnHours,
+  isLockedForOwner,
+  isWithinOwnHoursWindow,
+} from '@/lib/hr/own-hours'
 import { z } from 'zod'
 
 const updateSchema = z.object({
@@ -134,11 +142,41 @@ export async function DELETE(
 ) {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (session.user.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-
   const { id } = await params
+
+  if (session.user.role !== 'ADMIN') {
+    // "Moje godziny": a person on a contract of mandate removes their own entry while it is not
+    // approved and still within the days they may correct. Nobody else deletes but the ADMIN.
+    const ownEmployeeId = session.user.role === 'EMPLOYEE' ? session.user.employeeId : null
+    if (!ownEmployeeId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+    const [own, employee] = await Promise.all([
+      prisma.timeEntry.findFirst({
+        where: { id, employeeId: ownEmployeeId },
+        select: { id: true, date: true, status: true },
+      }),
+      prisma.employee.findUnique({
+        where: { id: ownEmployeeId },
+        select: { active: true, employmentType: true },
+      }),
+    ])
+    if (!own || !employee?.active || !canEnterOwnHours(employee)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    if (isLockedForOwner(own.status)) {
+      return NextResponse.json({ error: OWN_HOURS_LOCKED_ERROR }, { status: 409 })
+    }
+    if (!isWithinOwnHoursWindow(getWarsawBusinessDate(own.date).isoDate, getWarsawBusinessDate().isoDate)) {
+      return NextResponse.json({ error: OWN_HOURS_WINDOW_ERROR }, { status: 409 })
+    }
+
+    // The status is part of the condition: an entry approved a moment ago is not removed.
+    const removed = await prisma.timeEntry.deleteMany({
+      where: { id, employeeId: ownEmployeeId, status: { not: 'approved' } },
+    })
+    if (removed.count === 0) return NextResponse.json({ error: OWN_HOURS_LOCKED_ERROR }, { status: 409 })
+    return NextResponse.json({ success: true })
+  }
 
   const existing = await prisma.timeEntry.findUnique({ where: { id } })
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })

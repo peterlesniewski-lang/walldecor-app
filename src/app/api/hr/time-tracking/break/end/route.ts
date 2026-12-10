@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ownEmployeeWhere } from '@/lib/hr/account-link'
 
 export async function POST() {
   const session = await getServerSession(authOptions)
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const employee = await prisma.employee.findFirst({
-    where: { userId: session.user.id },
+    where: ownEmployeeWhere(session.user),
   })
   if (!employee) {
     return NextResponse.json({ error: 'No employee record for this user' }, { status: 404 })

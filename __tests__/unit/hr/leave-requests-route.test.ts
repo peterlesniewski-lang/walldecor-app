@@ -40,6 +40,9 @@ vi.mock('@/lib/prisma', () => ({
     notification: {
       create: vi.fn(),
     },
+    user: {
+      findUnique: vi.fn(),
+    },
     $transaction: vi.fn(),
   },
 }))
@@ -53,6 +56,7 @@ const mockRequestFindFirst = vi.mocked(prisma.leaveRequestNew.findFirst)
 const mockRequestFindUnique = vi.mocked(prisma.leaveRequestNew.findUnique)
 const mockRequestAggregate = vi.mocked(prisma.leaveRequestNew.aggregate)
 const mockNotificationCreate = vi.mocked(prisma.notification.create)
+const mockUserFindUnique = vi.mocked(prisma.user.findUnique)
 const mockTransaction = vi.mocked(prisma.$transaction)
 
 const txRequestCreate = vi.fn()
@@ -258,6 +262,8 @@ beforeEach(() => {
   mockRequestAggregate.mockResolvedValue({ _sum: { days: 0 } } as never)
   mockBalanceFindUnique.mockResolvedValue(null)
   mockNotificationCreate.mockResolvedValue({ id: 'notification-1' } as never)
+  // No account is linked through User.employeeId: the legacy Employee.userId decides, as before.
+  mockUserFindUnique.mockResolvedValue(null)
 
   txRequestCreate.mockResolvedValue({
     id: 'request-created',
@@ -772,6 +778,25 @@ describe('PATCH /api/hr/leave-requests/[id]/approve', () => {
     expect(mockNotificationCreate).not.toHaveBeenCalled()
   })
 
+  it('should notify the account linked to the card through User.employeeId about the approval', async () => {
+    arrangeLifecycle(leaveType('UB'), { employee: { ...employee, userId: null } })
+    mockUserFindUnique.mockResolvedValue({ id: 'account-9' } as never)
+
+    await approveLeave(request('PATCH'), params())
+
+    expect(mockNotificationCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: 'account-9', type: 'leave_approved' }),
+    })
+  })
+
+  it('should send no approval notice when the card has no account at all', async () => {
+    arrangeLifecycle(leaveType('UB'), { employee: { ...employee, userId: null } })
+
+    await approveLeave(request('PATCH'), params())
+
+    expect(mockNotificationCreate).not.toHaveBeenCalled()
+  })
+
   it('allows only one concurrent approval transition and sends side effects once', async () => {
     arrangeLifecycle()
     txBalanceFindUnique.mockResolvedValue(balance())
@@ -922,6 +947,17 @@ describe('PATCH /api/hr/leave-requests/[id]/reject', () => {
       data: { pendingDays: { decrement: 1 } },
     })
     expect(txBalanceUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it('should notify the account linked to the card through User.employeeId about the rejection', async () => {
+    arrangeLifecycle(leaveType('UB'), { employee: { ...employee, userId: null } })
+    mockUserFindUnique.mockResolvedValue({ id: 'account-9' } as never)
+
+    await rejectLeave(request('PATCH', { rejectionNote: 'Brak obsady' }), params())
+
+    expect(mockNotificationCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: 'account-9', type: 'leave_rejected' }),
+    })
   })
 
   it('rejects UB without reading or mutating a balance', async () => {

@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { getScopedEmployeeWhere, HR_NO_EMPLOYEE_ACCESS_ID } from '@/lib/hr/access'
+import { timeEntryApprovalData } from '@/lib/hr/time-tracking/approve-entry'
 
 const bulkApproveSchema = z.object({
   ids: z.array(z.string()).min(1, 'At least one ID required'),
@@ -23,7 +24,6 @@ export async function POST(req: NextRequest) {
   }
 
   const { ids, action } = parsed.data
-  const newStatus = action === 'approve' ? 'approved' : 'rejected'
 
   if (session.user.role === 'MANAGER') {
     const viewerEmployee = session.user.employeeId
@@ -63,7 +63,8 @@ export async function POST(req: NextRequest) {
       id: { in: ids },
       status: 'pending',
     },
-    data: { status: newStatus },
+    // An approval records who approved (as the single-entry route and the payroll sheet do).
+    data: action === 'approve' ? timeEntryApprovalData(session.user.id) : { status: 'rejected' },
   })
 
   return NextResponse.json({ updated: result.count })

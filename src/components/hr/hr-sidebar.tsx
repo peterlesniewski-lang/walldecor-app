@@ -31,6 +31,8 @@ interface HrSidebarProps {
   userRole: HrRole
   /** False when the viewer's own employee card has no overtime (see lib/hr/overtime-eligibility). */
   showOvertime?: boolean
+  /** True when the viewer types their own hours ("Moje godziny", see lib/hr/own-hours): no clock for them. */
+  ownHours?: boolean
 }
 
 interface NavLeaf {
@@ -40,6 +42,10 @@ interface NavLeaf {
   roles?: HrRole[]
   /** Hidden from viewers who have no overtime themselves. */
   overtimeOnly?: boolean
+  /** Hidden from viewers who type their own hours instead of using the clock. */
+  clockOnly?: boolean
+  /** Label shown to viewers who type their own hours. */
+  ownHoursLabel?: string
 }
 
 interface NavGroup {
@@ -69,8 +75,8 @@ export const HR_NAV: NavEntry[] = [
     label: 'Czas pracy',
     icon: Clock,
     children: [
-      { href: '/hr/time-tracking', label: 'Dashboard', icon: Clock },
-      { href: '/hr/time-tracking/clock', label: 'Rejestracja', icon: AlarmClock },
+      { href: '/hr/time-tracking', label: 'Dashboard', icon: Clock, ownHoursLabel: 'Moje godziny' },
+      { href: '/hr/time-tracking/clock', label: 'Rejestracja', icon: AlarmClock, clockOnly: true },
       { href: '/hr/time-tracking/schedule', label: 'Grafik', icon: CalendarDays },
       { href: '/hr/time-tracking/periods', label: 'Okresy', icon: CalendarRange, roles: ['ADMIN', 'MANAGER'] },
       { href: '/hr/time-tracking/overtime', label: 'Nadgodziny', icon: TrendingUp, overtimeOnly: true },
@@ -173,18 +179,23 @@ function HrNavGroup({
   group,
   userRole,
   showOvertime,
+  ownHours,
   onNavigate,
   idPrefix,
 }: {
   group: NavGroup
   userRole: HrRole
   showOvertime: boolean
+  ownHours: boolean
   onNavigate?: () => void
   idPrefix: string
 }) {
   const pathname = usePathname()
   const visibleChildren = group.children.filter(
-    (c) => (!c.roles || c.roles.includes(userRole)) && (showOvertime || !c.overtimeOnly)
+    (c) =>
+      (!c.roles || c.roles.includes(userRole)) &&
+      (showOvertime || !c.overtimeOnly) &&
+      !(ownHours && c.clockOnly)
   )
   const isAnyChildActive = visibleChildren.some(
     (c) => pathname === c.href || pathname.startsWith(c.href + '/')
@@ -231,7 +242,12 @@ function HrNavGroup({
         className="mt-0.5 space-y-0.5"
       >
         {visibleChildren.map((child) => (
-          <HrNavLink key={child.href} item={child} indent onNavigate={onNavigate} />
+          <HrNavLink
+            key={child.href}
+            item={ownHours && child.ownHoursLabel ? { ...child, label: child.ownHoursLabel } : child}
+            indent
+            onNavigate={onNavigate}
+          />
         ))}
       </div>
     </div>
@@ -243,11 +259,13 @@ function HrNavGroup({
 export function HrNavigation({
   userRole,
   showOvertime = true,
+  ownHours = false,
   onNavigate,
   idPrefix,
 }: {
   userRole: HrRole
   showOvertime?: boolean
+  ownHours?: boolean
   onNavigate?: () => void
   idPrefix: string
 }) {
@@ -277,6 +295,7 @@ export function HrNavigation({
             group={entry}
             userRole={userRole}
             showOvertime={showOvertime}
+            ownHours={ownHours}
             onNavigate={onNavigate}
             idPrefix={idPrefix}
           />
@@ -286,7 +305,7 @@ export function HrNavigation({
   )
 }
 
-export function HrMobileNavigation({ userRole, showOvertime = true }: HrSidebarProps) {
+export function HrMobileNavigation({ userRole, showOvertime = true, ownHours = false }: HrSidebarProps) {
   return (
     <MobileNavigationDialog
       triggerLabel="Otwórz menu HR"
@@ -298,6 +317,7 @@ export function HrMobileNavigation({ userRole, showOvertime = true }: HrSidebarP
         <HrNavigation
           userRole={userRole}
           showOvertime={showOvertime}
+          ownHours={ownHours}
           onNavigate={close}
           idPrefix="hr-mobile-nav"
         />
@@ -306,7 +326,7 @@ export function HrMobileNavigation({ userRole, showOvertime = true }: HrSidebarP
   )
 }
 
-export function HrSidebar({ userRole, showOvertime = true }: HrSidebarProps) {
+export function HrSidebar({ userRole, showOvertime = true, ownHours = false }: HrSidebarProps) {
   return (
     <aside
       aria-label="Nawigacja HR"
@@ -331,7 +351,7 @@ export function HrSidebar({ userRole, showOvertime = true }: HrSidebarProps) {
       </div>
 
       {/* Navigation */}
-      <HrNavigation userRole={userRole} showOvertime={showOvertime} idPrefix="hr-desktop-nav" />
+      <HrNavigation userRole={userRole} showOvertime={showOvertime} ownHours={ownHours} idPrefix="hr-desktop-nav" />
     </aside>
   )
 }

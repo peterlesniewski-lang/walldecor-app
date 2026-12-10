@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { Session } from 'next-auth'
 import type { PrismaClient } from '@/generated/prisma'
 import { canViewEmployeeRecord } from '@/lib/hr/access'
+import { findUserIdOfEmployee } from '@/lib/hr/account-link'
 import {
   LeaveBalancePolicyConfigurationError,
   resolveLeaveBalancePoolId,
@@ -229,7 +230,7 @@ async function handleLeaveApproval(
     throw error
   }
 
-  const userId = leaveRequest.employee.userId
+  const userId = await findUserIdOfEmployee(db, leaveRequest.employee)
   if (userId) {
     await db.notification.create({
       data: {

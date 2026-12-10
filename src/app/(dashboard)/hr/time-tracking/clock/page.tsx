@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ownEmployeeWhere } from '@/lib/hr/account-link'
 import { ClockWidget } from '@/components/hr/time-tracking/clock-widget'
 import { getWeekRange } from '@/lib/hr/utils'
 
@@ -10,7 +11,7 @@ export default async function ClockPage() {
   if (!session) redirect('/login')
 
   const employee = await prisma.employee.findFirst({
-    where: { userId: session.user.id },
+    where: ownEmployeeWhere(session.user),
     select: { id: true },
   })
 

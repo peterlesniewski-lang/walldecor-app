@@ -100,8 +100,10 @@ test.describe('HR — contract of mandate has no overtime', () => {
     await login(page, MANDATE_LOGIN, PASSWORD)
     await page.goto('/hr/time-tracking')
 
-    await expect(page.locator('p.data-label', { hasText: 'Netto' })).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator('a[href="/hr/time-tracking/clock"]').first()).toBeAttached()
+    // The person types their own hours ("Moje godziny"): no clock and no overtime anywhere.
+    await expect(page.getByTestId('own-hours-sheet')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('a[href="/hr/time-tracking/schedule"]').first()).toBeAttached()
+    await expect(page.locator('a[href="/hr/time-tracking/clock"]')).toHaveCount(0)
     await expect(overtimeLink(page)).toHaveCount(0)
     await expect(page.locator('p.data-label', { hasText: 'Nadgodziny' })).toHaveCount(0)
   })

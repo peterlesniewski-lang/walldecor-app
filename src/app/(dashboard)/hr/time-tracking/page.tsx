@@ -3,11 +3,14 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { ownEmployeeWhere } from '@/lib/hr/account-link'
 import { ManagerTimesheet } from '@/components/hr/time-tracking/manager-timesheet'
 import { ClockWidget } from '@/components/hr/time-tracking/clock-widget'
 import { getWeekRange, getMonthRange, formatDuration } from '@/lib/hr/utils'
 import { getHrSettings } from '@/lib/hr/hr-settings'
 import { tracksOvertime } from '@/lib/hr/overtime-eligibility'
+import { canEnterOwnHours } from '@/lib/hr/own-hours'
+import { OwnHoursSheet } from '@/components/hr/time-tracking/own-hours-sheet'
 
 const DAYS_PL = ['Nie', 'Pon', 'Wto', 'Śro', 'Czw', 'Pią', 'Sob']
 
@@ -90,12 +93,33 @@ export default async function TimeTrackingPage({
     )
   }
 
-  // ── EMPLOYEE → personal dashboard ─────────────────────────────────────────
+  // The card of the logged-in account (see lib/hr/account-link).
   const employee = await prisma.employee.findFirst({
-    where: { userId: session.user.id },
-    select: { id: true, employmentType: true },
+    where: ownEmployeeWhere(session.user),
+    select: { id: true, active: true, employmentType: true },
   })
 
+  // ── EMPLOYEE on a contract of mandate → "Moje godziny" ────────────────────
+  // The person types the hours they worked and the owner approves them; no clock here.
+  if (employee?.active && canEnterOwnHours(employee)) {
+    return (
+      <div className="p-6 lg:p-8">
+        <div className="mb-6">
+          <h1 className="text-2xl font-semibold mb-1" style={{ color: 'var(--wd-dark)' }}>
+            Moje godziny
+          </h1>
+          <p className="text-sm" style={{ color: 'var(--wd-text-muted)' }}>
+            Wpisz przepracowane godziny — po zatwierdzeniu trafią do rozliczenia
+          </p>
+        </div>
+        <div className="max-w-4xl">
+          <OwnHoursSheet />
+        </div>
+      </div>
+    )
+  }
+
+  // ── EMPLOYEE → personal dashboard ─────────────────────────────────────────
   if (!employee) {
     return (
       <div className="p-6 lg:p-8">

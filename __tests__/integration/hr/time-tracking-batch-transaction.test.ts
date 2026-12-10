@@ -249,6 +249,13 @@ async function createSchema() {
       "active" BOOLEAN NOT NULL DEFAULT true
     )
   `)
+  // Only what the leave approval reads to find the account to notify (lib/hr/account-link).
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE "User" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "employeeId" TEXT UNIQUE
+    )
+  `)
   await prisma.$executeRawUnsafe(`
     CREATE TABLE "TimeTrackingRule" (
       "id" TEXT NOT NULL PRIMARY KEY,

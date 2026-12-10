@@ -61,6 +61,26 @@ describe('POST /api/hr/time-tracking/clock-out', () => {
     vi.useRealTimers()
   })
 
+  it('should find the card through the employee id stored on the account', async () => {
+    mockGetServerSession.mockResolvedValue({
+      user: { id: 'user-1', role: 'EMPLOYEE', employeeId: 'employee-1' },
+      expires: '',
+    } as never)
+    mockEmployeeFindFirst.mockResolvedValue(employee('UoP') as never)
+
+    await POST()
+
+    expect(mockEmployeeFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'employee-1' } }))
+  })
+
+  it('should fall back to the legacy link for an account without an employee id', async () => {
+    mockEmployeeFindFirst.mockResolvedValue(employee('UoP') as never)
+
+    await POST()
+
+    expect(mockEmployeeFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-1' } }))
+  })
+
   it('should store overtime above the daily threshold on an employment contract', async () => {
     mockEmployeeFindFirst.mockResolvedValue(employee('UoP') as never)
 

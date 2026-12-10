@@ -235,6 +235,8 @@ Ecommerce to kanał przychodów przypisany zawsze do `PUL`.
 - Godziny pracy: 11:00–19:00 (poniedziałek–piątek), 11:00–14:00 (sobota)
 - Soboty = **automatycznie liczone jako nadgodziny**
 - Umowa zlecenie (`UZ`) **nie ma nadgodzin** — ani sobotnich, ani ponad normę. Każdy zapis i odczyt nadgodzin przechodzi przez `tracksOvertime` / `overtimeMinutesFor` / `OVERTIME_ELIGIBLE_WHERE` z `src/lib/hr/overtime-eligibility.ts`; nigdy własne porównanie z `'UZ'`. Zapisane dawniej `TimeEntry.overtimeMinutes` osób na UZ mogą być niezerowe — odczyt ma je zerować, bez migracji danych.
+- Osoba na `UZ` **sama wpisuje godziny** („Moje godziny”), ADMIN zatwierdza, a zatwierdzony wpis jest dla niej zablokowany. Kto może, które dni i co jest zablokowane rozstrzyga `src/lib/hr/own-hours.ts` (`canEnterOwnHours`, `isWithinOwnHoursWindow`, `isLockedForOwner`); zapis idzie przez `POST /api/hr/time-tracking/batch` w trybie własnych godzin.
+- Konto ↔ karta pracownika: obowiązuje `User.employeeId` (ustawiane przy zakładaniu konta). Kartę zalogowanej osoby bierz przez `ownEmployeeWhere(session.user)`, a konto do powiadomienia przez `findUserIdOfEmployee` z `src/lib/hr/account-link.ts`; nigdy samo `Employee.userId` — tego pola nic dziś nie ustawia.
 - Raport nadgodzin generowany automatycznie na koniec miesiąca
 - Saldo urlopowe: automatycznie aktualizowane po zatwierdzeniu wniosku
 - Każde zapytanie HR zwracające listę lub liczbę osób używa `STAFF_WHERE` z `src/lib/hr/contractors.ts` (wykonawcy B2B są poza HR); nigdy `{ not: 'B2B' }` samo — w Prisma odrzuca też karty z pustym rodzajem umowy (NULL), które mają zostać na liście. Przy własnym `OR` łącz przez `AND: [STAFF_WHERE, …]`.

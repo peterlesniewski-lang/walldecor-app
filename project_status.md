@@ -1,5 +1,30 @@
 # Project Status — WallDecor App
 
+## HR: „Moje godziny” dla umowy zlecenie (etap 2 z 4) — 09.12.2026 (gałąź `claude/uz-my-hours`, pull request do `main`, niewdrożone)
+
+Decyzja właściciela: osoba na umowie zlecenie sama wpisuje przepracowane godziny, właściciel je zatwierdza, do wypłaty liczą się tylko zatwierdzone. Zmienia D16 z planu 24.11.2026 (ADMIN nadal może wpisać i poprawić godziny sam, także z wyprzedzeniem). Reguły w jednym miejscu: `src/lib/hr/own-hours.ts`.
+
+```
+[x] Ekran „Moje godziny” (`/hr/time-tracking` dla EMPLOYEE na UZ): miesiąc dzień po dniu, od–do i przerwa, sumy zatwierdzone / czekające / odrzucone, działa na telefonie (`src/components/hr/time-tracking/own-hours-sheet.tsx`)
+[x] GET /api/hr/time-tracking/my-hours — miesiąc zalogowanej osoby na UZ (403 dla pozostałych)
+[x] POST /api/hr/time-tracking/batch — tryb własnych godzin dla EMPLOYEE na UZ: tylko własna karta, dni od 1. dnia poprzedniego miesiąca do dzisiaj, nowy i poprawiony wpis ma status „czeka”, zatwierdzony wpis jest zablokowany
+[x] DELETE /api/hr/time-tracking/[id] — osoba na UZ usuwa własny niezatwierdzony wpis z dozwolonego okresu
+[x] Zatwierdzanie zbiorcze (bulk-approve) zapisuje, kto zatwierdził (`approvedById`)
+[x] Menu HR osoby na UZ: „Moje godziny” zamiast „Dashboard”, bez linku „Rejestracja” (zegar)
+[x] Powiadomienie dla właściciela (każdy aktywny ADMIN): „Godziny do zatwierdzenia: Imię Nazwisko” z linkiem do miesiąca tej osoby w Czasie pracy; jedno nieprzeczytane na osobę i miesiąc (`src/lib/hr/own-hours-notification.ts`)
+[x] Powiązanie konta z kartą pracownika w jednym miejscu (`src/lib/hr/account-link.ts`): pulpit „Czas pracy”, zegar (clock-in, clock-out, current, przerwy, /hr/time-tracking/clock) i powiadomienia o decyzji urlopowej znajdują kartę/konto przez `User.employeeId`
+[x] Zegar po odbiciu wyjścia wraca do stanu „Offline” (wcześniej do odświeżenia pokazywał „Pracujesz”)
+[x] Słownik („Moje godziny” w CONTEXT.md), reguła w CLAUDE.md, adnotacja przy D16
+```
+
+**Naprawione przy okazji (polecenie właściciela 09.12.2026):** pulpit „Czas pracy” pracownika, zegar i powiadomienia o zatwierdzeniu/odrzuceniu urlopu szukały karty lub konta przez `Employee.userId`, którego żadne miejsce w aplikacji nie ustawia — konto założone w Ustawienia → Użytkownicy widziało „konto nie jest powiązane z kartą pracownika”, a pracownik nie dostawał powiadomienia o decyzji urlopowej. Teraz rozstrzyga `User.employeeId`, a `Employee.userId` zostaje tylko jako zapasowe dla dawnych powiązań. **Skutek po wdrożeniu:** pracownicy na UoP zobaczą działający zegar (Clock In / Clock Out) i zaczną dostawać powiadomienia o urlopach.
+
+Decyzje podjęte przy budowie (do potwierdzenia przez właściciela): osoba na UZ nie widzi zegara; może wpisać godziny także w niedzielę i święto (rozstrzyga zatwierdzający); nie może wpisywać dni przyszłych.
+
+Testy: HR jednostkowe i integracyjne 1435 PASS (nowe: reguły 49, zapis własnych godzin 50, usuwanie 31, miesiąc 41, zatwierdzanie zbiorcze 16, menu 5, powiadomienie 17, powiązanie konta z kartą 8 + 5 w testach zegara i urlopów). Playwright: nowy `e2e/hr-own-hours.spec.ts` 8 PASS (wpisanie → jedno powiadomienie właściciela i jego link → zatwierdzenie z zapisem zatwierdzającego → blokada na ekranie i w API → poprawka odrzuconego dnia i usunięcie → odmowa starych dat → zegar pracownika na UoP z kontem powiązanym tylko przez `User.employeeId` → odmowa własnych godzin dla UoP) oraz `hr-mandate-overtime`, `hr-time-tracking`, `hr-payroll-hourly` PASS. Typecheck i lint zmienionych plików czyste. Nie uruchomiono `next build` lokalnie ani pełnego Vitest poza HR.
+
+Nie zrobiono: zatwierdzanie zbiorcze nadal zatwierdza też wpis bez godziny wyjścia (zachowanie sprzed zmiany); osoba na UZ nie dostaje powiadomienia o odrzuceniu dnia (widzi to na ekranie „Moje godziny”).
+
 ## HR: umowa zlecenie bez nadgodzin (etap 1 z 4) — 09.12.2026 (PR #77, commit `62ac680`, wdrożone na produkcję 09.12.2026 15:42)
 
 Decyzja właściciela: osoba na umowie zlecenie (`UZ`) ma sztywną stawkę za godzinę — bez nadgodzin, bez soboty ×2, bez działu Nadgodziny na koncie. Regułę wyznacza rodzaj umowy, w jednym miejscu: `src/lib/hr/overtime-eligibility.ts` (`tracksOvertime`, `overtimeMinutesFor`, `OVERTIME_ELIGIBLE_WHERE`). Karta bez rodzaju umowy zachowuje nadgodziny.
@@ -24,7 +49,7 @@ Finanse bez zmian: wynik i koszt per salon biorą Koszt pracodawcy z zatwierdzon
 Nie zrobiono: widoki grafiku nadal mają typ zmiany „Nadgodziny” dla każdego.
 
 **Następne etapy (ustalone z właścicielem 09.12.2026):**
-2. „Moje godziny”: osoba na UZ sama wpisuje godziny, ADMIN zatwierdza, zatwierdzony wpis zablokowany dla pracownika. Odwraca D16 z planu 24.11.2026.
+2. ~~„Moje godziny”~~ — zrobione, patrz wpis wyżej.
 3. Płatne dni wolne na UZ: osobny typ nieobecności z pulą na osobę (domyślnie 0).
 4. Zestawienie miesięczne dla kadrowej — same fakty z kalendarza, bez kwot i stawek (kadrowa sama nalicza i odsyła wynagrodzenia): UoP — przepracowane soboty, urlopy z datami, L4 informacyjnie (kadrowa i tak sprawdza w ZUS); UZ — suma zatwierdzonych godzin i płatne dni wolne. Do tego wniosek urlopowy generowany przez system (PDF) dla każdego zatwierdzonego urlopu.
 
