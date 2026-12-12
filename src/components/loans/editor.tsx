@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { plusDays } from '@/lib/loans/reminders'
 import type { Basket } from '@/lib/loans/cart'
 import { Where } from '@/components/library/where'
@@ -160,7 +160,8 @@ export function Editor({
     ) : null
   }
   const [focusRequest, requestFocus] = useState(0)
-  useEffect(() => {
+  // Move focus in the same frame that makes the server errors visible.
+  useLayoutEffect(() => {
     if (!focusRequest) return
     const first = ref.current?.querySelector<HTMLElement>('[aria-invalid="true"],[data-save-error]')
     first?.focus({ preventScroll: true })
