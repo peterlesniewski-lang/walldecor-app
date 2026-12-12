@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## HR: „Moje godziny” dla umowy zlecenie (etap 2 z 4) — 09.12.2026 (gałąź `claude/uz-my-hours`, pull request do `main`, niewdrożone)
+## HR: „Moje godziny” dla umowy zlecenie (etap 2 z 4) — 09.12.2026 (PR #78, commit `2964cf3`, wdrożone na produkcję 11.12.2026 18:15)
 
 Decyzja właściciela: osoba na umowie zlecenie sama wpisuje przepracowane godziny, właściciel je zatwierdza, do wypłaty liczą się tylko zatwierdzone. Zmienia D16 z planu 24.11.2026 (ADMIN nadal może wpisać i poprawić godziny sam, także z wyprzedzeniem). Reguły w jednym miejscu: `src/lib/hr/own-hours.ts`.
 
