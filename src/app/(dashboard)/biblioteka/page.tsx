@@ -8,7 +8,7 @@ import { getServerSession } from 'next-auth'
 import { notFound } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { actor, LoanError, manualConflicts } from '@/lib/loans/service'
+import { actor, LoanError, manualConflicts, returnDays } from '@/lib/loans/service'
 import { salons } from '@/lib/loans/model'
 import { readShop, derive } from '@/lib/library/shop-model'
 import { reviewKey } from '@/lib/library/shop-service'
@@ -19,12 +19,14 @@ import { ShopPanel } from '@/components/library/shop-panel'
 import css from '@/components/library/library.module.css'
 
 async function List({
+  actorId,
   editable,
   initial,
   enabled,
   review,
   center,
 }: {
+  actorId: string
   editable: string[]
   initial: string
   enabled: string[]
@@ -32,6 +34,7 @@ async function List({
   center: string | null
 }) {
   const conflict = await manualConflicts(prisma)
+  const days = await returnDays(prisma)
   const report = await prisma.librarySync.findUnique({ where: { id: reviewKey } })
   const reasons: Record<string, string> = JSON.parse(report?.data || '{}')
   const page = async (last: number) =>
@@ -65,6 +68,7 @@ async function List({
             select: {
               id: true,
               code: true,
+              shelf: true,
               centerId: true,
               status: true,
               _count: { select: { items: { where: { returnedAtVersion: null } } } },
@@ -90,6 +94,7 @@ async function List({
         copies: copies.map(({ _count, ...c }) => ({
           ...c,
           busy: !!_count.items,
+          due: days.get(c.id),
           manualConflict: conflict(c.centerId, r.name, c.code),
         })),
       }
@@ -102,6 +107,7 @@ async function List({
   }
   return (
     <Catalog
+      actorId={actorId}
       key={initial + String(review)}
       initial={initial}
       editable={editable}
@@ -315,6 +321,7 @@ export default async function Library({
       {tab === 'scan' && scan && <Scan access={access} id={scan} />}
       {tab === 'list' && (
         <List
+          actorId={access.staff.actorId}
           initial={initial}
           editable={Object.keys(salons).filter((s) => canApprove(access, s))}
           enabled={enabled}

@@ -165,3 +165,27 @@ it('limits batch selection to pending, unblocked copies of the chosen authorized
   choose('Salon', 'JAG')
   expect(screen.queryByText(/Potwierdź wybrane/)).toBeNull()
 })
+
+it('keeps the basket when filtering and limits shelf edits to matching copies', () => {
+  const copies = [
+    { ...row.copies[0], id: 11, status: 'ready', shelf: 'Z-08' },
+    { ...row.copies[0], id: 12, code: 'P2' },
+  ]
+  render(<Catalog rows={[{ ...row, updatedAt: new Date(), copies }]} enabled={[]} actorId="worker" />)
+  choose('Salon', 'PUL')
+  fireEvent.click(screen.getByLabelText('Do koszyka · Alpha · P1'))
+  choose('Szukaj w bibliotece', 'none')
+  expect(screen.getByText('Wypożycz (1)').getAttribute('href')).toBe('/wyp?salon=PUL&koszyk=11')
+  choose('Salon', 'JAG')
+  expect(screen.queryByText('Wypożycz (1)')).toBeNull()
+  choose('Salon', 'PUL')
+  choose('Szukaj w bibliotece', 'Z-08')
+  expect(screen.getByText('Wypożycz (1)')).toBeTruthy()
+  fireEvent.click(screen.getByText('Przypisz regał'))
+  expect(screen.getByLabelText('Regał · Alpha · P1')).toBeTruthy()
+  expect(screen.queryByLabelText('Regał · Alpha · P2')).toBeNull()
+  choose('Szukaj w bibliotece', '')
+  choose('Dostępność', 'noShelf')
+  expect(screen.getByLabelText('Regał · Alpha · P2')).toBeTruthy()
+  expect(screen.queryByLabelText('Regał · Alpha · P1')).toBeNull()
+})

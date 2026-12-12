@@ -1,4 +1,5 @@
 'use server'
+import { setShelf } from '@/lib/library/shelf'
 import { confirmCopies } from '@/lib/library/confirm'
 import { countStock } from '@/lib/library/count'
 import { getServerSession } from 'next-auth'
@@ -56,5 +57,19 @@ export async function approveBatch(input: unknown) {
     return { count }
   } catch (e) {
     return { error: e instanceof LoanError ? e.message : 'Nie udało się potwierdzić zapisu. Odśwież listę.' }
+  }
+}
+
+export async function saveShelf(input: unknown) {
+  const session = await getServerSession(authOptions)
+  try {
+    const count = await setShelf(prisma, session?.user.id, input)
+    revalidatePath('/biblioteka')
+    revalidatePath('/wyp')
+    return { count }
+  } catch (e) {
+    return {
+      error: e instanceof LoanError ? e.message : 'Nie udało się potwierdzić lokalizacji. Odśwież listę.',
+    }
   }
 }

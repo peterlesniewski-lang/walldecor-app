@@ -1,12 +1,14 @@
 'use client'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { ShelfForm } from './shelf'
 import { approveBatch } from '@/app/(dashboard)/biblioteka/actions'
 import { salons } from '@/lib/loans/model'
 import css from './library.module.css'
 
-export type Candidate = { id: number; collectionId: number; updated: string; code: string }
+export type Candidate = { id: number; collectionId: number; updated: string; code: string; shelf?: string }
 export function ConfirmBar({
+  shelfMode = false,
   center,
   options,
   selected,
@@ -14,6 +16,7 @@ export function ConfirmBar({
   skipped,
   close,
 }: {
+  shelfMode?: boolean
   center: string
   options: Candidate[]
   selected: Candidate[]
@@ -51,7 +54,11 @@ export function ConfirmBar({
     })
   }
   return (
-    <div className={css.confirmBar} aria-label="Potwierdzanie egzemplarzy" role="region">
+    <div
+      className={css.confirmBar}
+      aria-label={shelfMode ? 'Lokalizacja egzemplarzy' : 'Potwierdzanie egzemplarzy'}
+      role="region"
+    >
       <div aria-live="polite">
         <strong>
           {salons[center]} · Wybrano {selected.length} z {options.length} szt.
@@ -67,9 +74,13 @@ export function ConfirmBar({
       >
         Zaznacz wszystkie wyniki ({options.length})
       </button>
-      <button disabled={busy || !selected.length} onClick={submit}>
-        {busy ? 'Zapisuję…' : 'Potwierdź wybrane (' + selected.length + ')'}
-      </button>
+      {shelfMode ? (
+        <ShelfForm center={center} items={selected} done={() => choose([])} />
+      ) : (
+        <button disabled={busy || !selected.length} onClick={submit}>
+          {busy ? 'Zapisuję…' : 'Potwierdź wybrane (' + selected.length + ')'}
+        </button>
+      )}
       <button className={css.secondary} disabled={busy || !selected.length} onClick={() => choose([])}>
         Odznacz
       </button>

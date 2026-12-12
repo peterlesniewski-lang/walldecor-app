@@ -1,3 +1,4 @@
+import { Where } from '@/components/library/where'
 import { Thumbnail } from '@/components/library/cover'
 import { useState } from 'react'
 import {
@@ -122,6 +123,7 @@ export function CopyPicker({
             <span>
               <Thumbnail cover={copy.cover} />
               {copy.name} · <code>{copy.code}</code>
+              <Where shelf={copy.shelf} due={copy.due} />
               {design && <small>Pasuje {design}</small>}
             </span>
             <span>

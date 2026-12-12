@@ -50,7 +50,9 @@ export function Stock({
         filter === state(r) ||
         (filter === 'stock' && r.copies.length > 0) ||
         (filter === 'missingPhoto' && r.copies.length > 0 && (!r.cover || !!draft[r.id]))) &&
-      normalize([r.brand, r.title, ...r.copies.map((c) => c.code)].join(' ')).includes(normalize(query)),
+      normalize([r.brand, r.title, ...r.copies.flatMap((c) => [c.code, c.shelf])].join(' ')).includes(
+        normalize(query),
+      ),
   )
   const last = Math.max(0, Math.ceil(found.length / 50) - 1),
     index = Math.min(page, last),
@@ -287,7 +289,8 @@ export function Stock({
                   <summary>Kody i druk · {r.copies.length}</summary>
                   {r.copies.map((c) => (
                     <p key={c.id}>
-                      <code>{c.code}</code> {c.busy ? 'U klienta' : c.status === 'repair' ? 'W naprawie' : ''}
+                      <code>{c.code}</code> {c.shelf && 'Regał ' + c.shelf}{' '}
+                      {c.busy ? 'U klienta' : c.status === 'repair' ? 'W naprawie' : ''}
                     </p>
                   ))}
                   <Labels items={labels(r)} />

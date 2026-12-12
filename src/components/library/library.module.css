@@ -494,3 +494,117 @@
     padding: 8px 0;
   }
 }
+
+.catalog .addCart,
+.catalog .salonSelect button {
+  background: #f1f5ee;
+  color: var(--ink);
+  font-size: 12px;
+  padding: 8px 10px;
+  border: 1px solid #c8d6ca;
+  margin: 6px 6px 3px 0;
+}
+.catalog .addCart[aria-pressed='true'],
+.catalog .addCart:hover,
+.catalog .salonSelect button:hover {
+  background: var(--ink);
+  color: white;
+}
+.salonSelect {
+  margin: 6px 0;
+}
+.salonSelect button:first-child {
+  margin-left: 6px;
+}
+.basket {
+  --pine: var(--ink);
+  --rule: var(--line);
+  position: sticky;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 5;
+  margin: 12px auto 6px;
+  padding: 10px 16px;
+  background: #fffef9;
+  border: 1px solid #c5d1c5;
+  border-left: 4px solid var(--ink);
+  box-shadow: 0 6px 22px #1937291c;
+  border-radius: 6px;
+}
+.basketLine,
+.basketList > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.basketLine svg {
+  display: inline;
+  vertical-align: middle;
+}
+.basketLine button,
+.basketList button {
+  background: transparent;
+  color: var(--ink);
+  padding: 9px;
+}
+.basketLine button:hover,
+.basketList button:hover {
+  background: #edf1e9;
+}
+.basketLine .action {
+  margin-left: auto;
+}
+.basketList {
+  max-height: 34dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.basketList > div {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.root form.shelf {
+  margin: 6px 0;
+  gap: 6px;
+}
+.root .shelf input {
+  width: 160px;
+}
+@media (max-width: 760px) {
+  .basket {
+    padding: 6px 8px;
+    bottom: env(safe-area-inset-bottom);
+  }
+  .basketLine {
+    gap: 2px;
+    justify-content: space-between;
+  }
+  .basketLine button,
+  .basketLine .action {
+    font-size: 12px;
+    padding: 8px 6px;
+    min-height: 40px;
+  }
+  .basketLine .action {
+    flex: 1 0 100%;
+    text-align: center;
+  }
+  .basket > small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .catalog .addCart {
+    min-height: 40px;
+  }
+  .root form.shelf label {
+    width: auto;
+  }
+}
+@media print {
+  .basket,
+  .addCart,
+  .salonSelect {
+    display: none !important;
+  }
+}

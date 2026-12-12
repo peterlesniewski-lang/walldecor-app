@@ -20,6 +20,10 @@ import {
 } from '@/lib/loans/model'
 import { Thumbnail, CoverPreview } from '@/components/library/cover'
 import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
+import { Where } from '../library/where'
+import { Contact } from './contact'
+import type { Basket } from '@/lib/loans/cart'
+import { needsReminder, contactedToday } from '@/lib/loans/reminders'
 import { Editor, type Edit, type Destination } from './editor'
 import { Receipt } from './receipt'
 import { Scanner } from './scanner'
@@ -27,6 +31,7 @@ import css from './loans.module.css'
 
 const tabs = {
   active: 'Otwarte',
+  remind: 'Przypomnienia',
   late: 'Po terminie',
   due: 'Na dziś',
   money: 'Do rozliczenia',
@@ -39,6 +44,8 @@ export function LoanRegister({
   namedCovers = [],
   catalog = [],
   requested,
+  basket: initialCart,
+  invalidCart: initialInvalid = false,
   switchable,
   centerId,
   staff,
@@ -51,6 +58,8 @@ export function LoanRegister({
   namedCovers?: NamedCover[]
   copies: LoanCopy[]
   requested?: number
+  invalidCart?: boolean
+  basket?: Basket & { key: string; value: string }
   switchable?: boolean
   loans: Loan[]
   centerId: string | null
@@ -62,11 +71,15 @@ export function LoanRegister({
   const router = useRouter()
   const manual = new Map(namedCovers.map((c) => [coverName(c.name), c]))
   const initial = copies.find((c) => c.id === requested)
+  // Refreshes can change availability while the employee is filling in the form.
+  // Keep the original selection until the editor is explicitly closed.
+  const [basket, setBasket] = useState(initialCart)
+  const [invalidCart] = useState(initialInvalid)
   const [query, setQuery] = useState(''),
     [center, setCenter] = useState(centerId ?? initial?.centerId ?? ''),
     [tab, setTab] = useState('active')
   const [id, setId] = useState<number>(),
-    [edit, setEdit] = useState<Edit | null>(requested === undefined ? null : { kind: 'issue' })
+    [edit, setEdit] = useState<Edit | null>(requested === undefined && !basket ? null : { kind: 'issue' })
   const [print, setPrint] = useState<{ loan: Loan; version: number } | null>(null)
   const detail = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -94,7 +107,8 @@ export function LoanRegister({
   }
   function close() {
     setEdit(null)
-    if (requested !== undefined)
+    setBasket(undefined)
+    if (requested !== undefined || basket)
       router.replace(switchable ? '/wyp?salon=' + (centerId ?? 'ALL') : '/wyp', { scroll: false })
   }
   function displayHref(loan: Loan, version: number, action: Mode) {
@@ -141,6 +155,13 @@ export function LoanRegister({
     )
   }
   function saved(loan: Loan, destination: Destination) {
+    if (basket && edit?.kind === 'issue') {
+      try {
+        if (sessionStorage.getItem(basket.key) === basket.value) sessionStorage.removeItem(basket.key)
+      } catch {
+        /* Issued copies remain protected on the server. */
+      }
+    }
     close()
     setQuery('')
     setTab(status(loan, day) === 'done' ? 'done' : 'active')
@@ -157,7 +178,13 @@ export function LoanRegister({
       ),
   )
   const byTab = (t: string) =>
-    matches.filter((r) => (t === 'active' ? status(r, day) !== 'done' : status(r, day) === t))
+    matches.filter((r) =>
+      t === 'active'
+        ? status(r, day) !== 'done'
+        : t === 'remind'
+          ? needsReminder(r, day)
+          : status(r, day) === t,
+    )
   const rows = byTab(tab).sort((a, b) =>
     tab === 'done'
       ? +b.events.at(-1)!.createdAt - +a.events.at(-1)!.createdAt
@@ -166,6 +193,18 @@ export function LoanRegister({
   const r = rows.find((x) => x.id === id) ?? rows[0],
     s = r && snapshot(r)
   const badge = (x: Loan) => <strong className={css[status(x, day)]}>● {labels[status(x, day)]}</strong>
+  if (invalidCart)
+    return (
+      <div role="alert">
+        Koszyk zawiera niedostępne wzorniki lub zmienił się tryb wydawania.{' '}
+        <Link
+          className="underline"
+          href={'/biblioteka?list=' + encodeURIComponent('center=' + (centerId ?? ''))}
+        >
+          Wróć do koszyka i sprawdź wybór
+        </Link>
+      </div>
+    )
   return (
     <section className={css.root}>
       <small>OPERACJE　 /　 {date(day)}</small>
@@ -214,6 +253,12 @@ export function LoanRegister({
               </button>
             ))}
           </nav>
+          {tab === 'remind' && (
+            <p>
+              Zwroty do jutra włącznie i zaległe, bez odnotowanego dziś SMS-a lub rozmowy dla aktualnego
+              terminu.
+            </p>
+          )}
           <div className={css.tools}>
             <input
               type="search"
@@ -260,6 +305,7 @@ export function LoanRegister({
                 </span>
                 <span>
                   {badge(x)}
+                  {contactedToday(x, day) && <small>Kontakt dzisiaj</small>}
                   <small>
                     {state.remaining.length
                       ? date(state.due)
@@ -310,6 +356,7 @@ export function LoanRegister({
                         <BookOpen size={16} />
                       )}
                       {registerLabel(i)}
+                      <Where shelf={i.copy?.shelf} />
                       {!i.copyId && <small>Bez kodu</small>}
                     </span>
                     <small>
@@ -337,6 +384,7 @@ export function LoanRegister({
                   Drukuj wydanie
                 </button>
               </div>
+              <Contact key={r.id} loan={r} day={day} />
               {(displayCenters.includes(r.centerId) || signatures[r.id + ':0']) && displayLinks(r, 0)}
               {r.events.map((e) => (
                 <div key={e.version} className={css.block}>
@@ -392,6 +440,7 @@ export function LoanRegister({
           enabled={enabled}
           copies={copies}
           requested={requested}
+          basket={basket}
           displayCenters={displayCenters}
           refresh={() => router.refresh()}
           saved={saved}

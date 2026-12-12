@@ -1,6 +1,8 @@
 import { BrandField } from '@/components/library/brand'
 import { brandList } from '@/lib/library/names'
-import { manualConflicts } from '@/lib/loans/service'
+import { ShelfForm } from './shelf'
+import { Where } from './where'
+import { manualConflicts, returnDays } from '@/lib/loans/service'
 import { CoverEditor } from './cover'
 import { Labels } from './labels'
 import { parts } from '@/lib/library/names'
@@ -100,6 +102,7 @@ export async function Detail({
   })
   if (!r) notFound()
   const conflict = await manualConflicts(prisma)
+  const days = await returnDays(prisma, id)
   const label = parts(r.name, r.brand)
   const rev = { id, updatedAt: r.updatedAt }
   const shop = readShop(r.shopData)
@@ -149,6 +152,25 @@ export async function Detail({
                   )}{' '}
                   <code>{c.code}</code> ·{' '}
                   {c._count.items ? 'Wypożyczony' : states[c.status as keyof typeof states]}
+                  <Where shelf={c.shelf} due={days.get(c.id)} />
+                  {(!center || center === s) && !r.archived && c.status !== 'retired' && (
+                    <details>
+                      <summary>{c.shelf ? 'Zmień regał' : 'Przypisz regał'}</summary>
+                      <ShelfForm
+                        key={c.shelf}
+                        center={s}
+                        items={[
+                          {
+                            id: c.id,
+                            collectionId: r.id,
+                            updated: r.updatedAt.toISOString(),
+                            code: c.code,
+                            shelf: c.shelf,
+                          },
+                        ]}
+                      />
+                    </details>
+                  )}
                   {!c._count.items && !r.archived && (
                     <>
                       {c.status === 'ready' && conflict(s, r.name, c.code) && (

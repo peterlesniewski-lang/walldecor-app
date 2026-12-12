@@ -2,7 +2,8 @@ import { brandList } from '@/lib/library/names'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import { type actor, manualConflicts } from '@/lib/loans/service'
+import { Where } from './where'
+import { type actor, manualConflicts, returnDays } from '@/lib/loans/service'
 import { salons } from '@/lib/loans/model'
 import { inventory, canApprove } from '@/lib/library/count'
 import { CoverPreview } from './cover'
@@ -58,6 +59,7 @@ export async function Scan({ access, id }: { access: Access; id: string }) {
   if (!c || (access.centerId && access.centerId !== c.centerId))
     return <section>Egzemplarz jest poza Twoim salonem lub nie istnieje.</section>
   const conflict = await manualConflicts(prisma)
+  const due = c._count.items ? (await returnDays(prisma, c.collectionId)).get(c.id) : undefined
   const reason = c._count.items
     ? 'Wypożyczony'
     : c.collection.archived
@@ -79,6 +81,7 @@ export async function Scan({ access, id }: { access: Access; id: string }) {
         {salons[c.centerId]} · {c.code}
       </code>
       <h2>{c.collection.name}</h2>
+      <Where shelf={c.shelf} due={due} />
       <CoverPreview cover={c.collection.cover} name={c.collection.name} large />
       {reason ? (
         <p>{reason}</p>

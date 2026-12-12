@@ -1,0 +1,13 @@
+ALTER TABLE "LibraryCopy" ADD COLUMN "shelf" TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE "SampleLoanContact" (
+  "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  "loanId" INTEGER NOT NULL REFERENCES "SampleLoan"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  "kind" TEXT NOT NULL,
+  "body" TEXT NOT NULL,
+  "due" TEXT NOT NULL,
+  "actorId" TEXT NOT NULL,
+  "staff" TEXT NOT NULL,
+  "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "SampleLoanContact_loanId_id_idx" ON "SampleLoanContact"("loanId", "id");

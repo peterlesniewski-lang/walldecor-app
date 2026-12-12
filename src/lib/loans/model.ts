@@ -1,9 +1,10 @@
-import type { SampleLoan, SampleLoanEvent, SampleLoanItem } from '@/generated/prisma'
+import type { SampleLoanContact, SampleLoan, SampleLoanEvent, SampleLoanItem } from '@/generated/prisma'
 
 export type Loan = SampleLoan & {
   items: (SampleLoanItem & {
-    copy?: { code: string; collection?: { cover: { revision: string } | null } } | null
+    copy?: { code: string; shelf?: string; collection?: { cover: { revision: string } | null } } | null
   })[]
+  contacts?: Pick<SampleLoanContact, 'id' | 'kind' | 'body' | 'staff' | 'createdAt' | 'due'>[]
   events: SampleLoanEvent[]
 }
 export const salons: Record<string, string> = { PUL: 'Puławska', JAG: 'Jagiellońska' }
@@ -84,8 +85,17 @@ export function itemCover(item: Loan['items'][number], manual: Map<string, Named
   return item.copyId ? item.copy?.collection?.cover : manual.get(coverName(item.name))
 }
 
-export type CatalogName = { id: number; name: string; brand: string; aliases: string; tags: string }
+export type CatalogName = {
+  blocked?: boolean
+  id: number
+  name: string
+  brand: string
+  aliases: string
+  tags: string
+}
 export type LoanCopy = {
+  shelf?: string
+  due?: string
   manualConflict?: boolean
   cover?: { revision: string } | null
   id: number
@@ -101,7 +111,7 @@ export type LoanCopy = {
 
 // Each line describes one design. Never combine evidence from different designs.
 export function matchCopy(copy: LoanCopy, query: string) {
-  const common = normalize([copy.name, copy.brand, copy.code, copy.aliases, copy.tags].join('|'))
+  const common = normalize([copy.name, copy.brand, copy.code, copy.shelf, copy.aliases, copy.tags].join('|'))
   const terms = query
     .split(/[\s+]+/)
     .map(normalize)

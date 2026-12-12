@@ -49,3 +49,17 @@ Aby potwierdzić grupę, wybierz jeden salon i ewentualnie producenta. Kliknij *
 ## Ważność i koszt
 
 Przy dodawaniu karty można podać ostatni dzień ważności kolekcji oraz koszt jednej sztuki w złotych. Administrator może zmienić lub wyczyścić te dane w sekcji **Dane kolekcji**. Pusta kwota oznacza brak informacji, zero oznacza bezpłatny wzornik. Koszt jest wspólny dla obu salonów i nie zmienia kaucji. Filtr widoku rozróżnia kolekcje ważne, po terminie i bez daty. Upływ terminu nie wycofuje egzemplarzy.
+
+## Koszyk, zwroty i regały
+
+1. W **Bibliotece → Kolekcje** wybierz Puławską lub Jagiellońską. Wybierz **Do koszyka** przy egzemplarzu albo **Skanuj do koszyka** i zeskanuj kolejne etykiety. Kliknij licznik koszyka, żeby zobaczyć listę i usunąć pomyłki.
+2. **Wypożycz** otwiera wspólny formularz dla maksymalnie 100 pozycji. W trybie przejściowym kolekcja oczekująca na potwierdzenie bez gotowej sztuki może być dodana po nazwie. Przed wydaniem sprawdź fizyczną dostępność. Pozycja oznaczona „bez kodu” nie jest powiązana z konkretnym QR.
+3. Koszyk zapamiętuje identyfikatory w bieżącej karcie przeglądarki osobno dla pracownika i salonu. Zmiana filtrów, odświeżenie i anulowanie formularza zachowują wybór. Koszyk nie rezerwuje egzemplarzy. Wydanie ponownie sprawdza dostępność i po udanym zapisie czyści użyty koszyk.
+4. Przy wypożyczonym egzemplarzu widać aktualny termin zwrotu. Po zwrocie częściowym data pozostaje tylko przy sztukach nadal u klienta. Dla wpisów bez kodu termin sprawdź w rejestrze.
+5. Na karcie egzemplarza wybierz **Przypisz regał**. Z listy możesz też wybrać salon, przefiltrować kolekcje, użyć **Przypisz regał**, zaznaczyć wiele sztuk i zapisać np. „A-03”. Pusta wartość usuwa przypisanie po potwierdzeniu. Przeniesienie egzemplarza do drugiego salonu czyści regał. Lokalizację można wyszukać, a filtr **Bez regału** pomaga uzupełnić braki.
+
+## Przypomnienia i historia kontaktu
+
+W **Wypożyczenia → Przypomnienia** znajdziesz wypożyczenia z terminem jutro, dziś i po terminie, jeśli część wzorników nadal jest u klienta. Wybierz wypożyczenie i rozwiń **Przypomnienie SMS**. Użyj **Otwórz SMS** na telefonie lub **Kopiuj tekst** na komputerze. Sprawdź numer i treść, wyślij wiadomość w telefonie i dopiero wtedy wybierz **Oznacz SMS jako wysłany**. Aplikacja sama nie wysyła wiadomości.
+
+Po odnotowaniu SMS-a lub rozmowy wypożyczenie znika z przypomnień do końca dnia dla tego terminu. Sama notatka pozostawia je na liście. Historia jest widoczna dla zespołu w rejestrze i nie trafia na potwierdzenie klienta. W opcji **Zmień termin** skróty **+3 dni** i **+7 dni** liczą czas od dotychczasowego terminu, a przy zaległości od dzisiaj. Sprawdź nową datę i kliknij **Zapisz**.

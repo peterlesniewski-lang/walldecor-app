@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { plusDays } from '@/lib/loans/reminders'
+import type { Basket } from '@/lib/loans/cart'
+import { Where } from '@/components/library/where'
 import { saveLoan } from '@/app/(dashboard)/wyp/actions'
 import { Thumbnail } from '@/components/library/cover'
 import { coverName, itemCover, type NamedCover } from '@/lib/loans/model'
@@ -37,6 +40,7 @@ export function Editor({
   copies,
   enabled,
   requested,
+  basket,
   displayCenters = [],
   refresh,
   close,
@@ -53,6 +57,7 @@ export function Editor({
   copies: LoanCopy[]
   enabled: string[]
   requested?: number
+  basket?: Basket
   displayCenters?: string[]
   refresh: () => void
   close: () => void
@@ -61,13 +66,13 @@ export function Editor({
   const ref = useRef<HTMLDialogElement>(null)
   const [issued, setIssued] = useState(day),
     [custom, setCustom] = useState<string | null>(null)
-  const [books, setBooks] = useState(['']),
+  const [books, setBooks] = useState(basket?.names.length ? basket.names : ['']),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   const [salon, setSalon] = useState(center)
   const linked = enabled.includes(salon)
-  const [selected, setSelected] = useState(() =>
-    copies.filter((c) => c.id === requested && !c.busy && !c.manualConflict),
+  const [selected, setSelected] = useState(
+    () => basket?.copies ?? copies.filter((c) => c.id === requested && !c.busy && !c.manualConflict),
   )
   const local = copies.filter((c) => c.centerId === salon)
   const unavailable = selected.some(
@@ -236,19 +241,36 @@ export function Editor({
                 {r.customer} · {numberOf(r)} · {salons[r.centerId]}
               </p>
               {edit.kind === 'deadline' ? (
-                <label>
-                  Nowy termin zwrotu
-                  <input
-                    required
-                    type="date"
-                    name="due"
-                    {...field('due')}
-                    min={r.issued}
-                    value={deadline}
-                    onChange={(e) => setDeadline(e.target.value)}
-                  />
-                  {hint('due')}
-                </label>
+                <>
+                  <label>
+                    Nowy termin zwrotu
+                    <input
+                      required
+                      type="date"
+                      name="due"
+                      {...field('due')}
+                      min={r.issued}
+                      value={deadline}
+                      onChange={(e) => setDeadline(e.target.value)}
+                    />
+                    {hint('due')}
+                  </label>
+                  <div className={css.actions}>
+                    {[3, 7].map((n) => (
+                      <button
+                        type="button"
+                        key={n}
+                        onClick={() => setDeadline(plusDays(s.due < day ? day : s.due, n))}
+                      >
+                        +{n} dni
+                      </button>
+                    ))}
+                  </div>
+                  <small>
+                    {s.due < day ? 'Przedłużenie od dzisiaj.' : 'Przedłużenie od obecnego terminu.'} Zatwierdź
+                    przyciskiem Zapisz.
+                  </small>
+                </>
               ) : (
                 <>
                   {!!s.remaining.length && <p>Zaznacz tylko oddane wzorniki.</p>}
@@ -281,6 +303,7 @@ export function Editor({
                       />
                       <Thumbnail cover={itemCover(i, manual)} />
                       {registerLabel(i)}
+                      <Where shelf={i.copy?.shelf} />
                     </label>
                   ))}
                   <label>
@@ -502,8 +525,8 @@ export function Editor({
                 <>
                   {!linked && (
                     <small>
-                      Wyszukaj wzornik lub wpisz go ręcznie. Przy pozycjach bez kodu sprawdź obecność w salonie.
-                      Potwierdzone egzemplarze możesz też skanować.
+                      Wyszukaj wzornik lub wpisz go ręcznie. Przy pozycjach bez kodu sprawdź obecność w
+                      salonie. Potwierdzone egzemplarze możesz też skanować.
                     </small>
                   )}
                   {(linked || local.length > 0) && (

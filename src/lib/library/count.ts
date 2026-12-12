@@ -38,6 +38,7 @@ export async function inventory(db: Prisma.TransactionClient, s: string, ids?: n
           select: {
             id: true,
             code: true,
+            shelf: true,
             status: true,
             _count: { select: { items: { where: { returnedAtVersion: null } } } },
           },
@@ -55,7 +56,13 @@ export async function inventory(db: Prisma.TransactionClient, s: string, ids?: n
       const c = r.counts[0],
         verified = s === 'PUL' ? r.pulVerified : r.jagVerified
       const copies = r.copies.map(({ _count, ...x }) => ({ ...x, busy: !!_count.items }))
-      const fingerprint = hash([r.name, r.brand, r.review, verified, copies])
+      const fingerprint = hash([
+        r.name,
+        r.brand,
+        r.review,
+        verified,
+        copies.map(({ id, code, status, busy }) => ({ id, code, status, busy })),
+      ])
       const pending = !!c && !c.approvedAt
       const stale = pending && c.fingerprint !== fingerprint
       return {

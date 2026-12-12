@@ -2474,7 +2474,22 @@ model SampleLoan {
   version Int @default(0)
   items SampleLoanItem[]
   events SampleLoanEvent[]
+  contacts SampleLoanContact[]
   @@index([centerId, issued])
+}
+
+// Staff-only history. Contact entries never change the receipt sequence or a signed document.
+model SampleLoanContact {
+  id Int @id @default(autoincrement())
+  loanId Int
+  loan SampleLoan @relation(fields:[loanId], references:[id], onDelete:Restrict)
+  kind String
+  body String
+  due String
+  actorId String
+  staff String
+  createdAt DateTime @default(now())
+  @@index([loanId,id])
 }
 
 model SampleLoanItem {
@@ -2544,6 +2559,7 @@ model LibraryCollection {
 }
 
 model LibraryCopy {
+  shelf String @default("")
   id Int @id @default(autoincrement())
   code String @unique
   centerId String

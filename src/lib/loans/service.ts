@@ -1,3 +1,4 @@
+import { checkout, parseIds } from './cart'
 import { staffSalons } from '@/lib/accounts/salons'
 import { z } from 'zod'
 import { Prisma, type PrismaClient } from '@/generated/prisma'
@@ -33,7 +34,13 @@ const include = {
   items: {
     orderBy: { id: 'asc' },
     include: {
-      copy: { select: { code: true, collection: { select: { cover: { select: { revision: true } } } } } },
+      copy: {
+        select: {
+          code: true,
+          shelf: true,
+          collection: { select: { cover: { select: { revision: true } } } },
+        },
+      },
     },
   },
   events: { orderBy: { version: 'asc' } },
@@ -110,7 +117,13 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
   const { staff } = access
   const loans = await db.sampleLoan.findMany({
     where: centerId ? { centerId } : {},
-    include,
+    include: {
+      ...include,
+      contacts: {
+        orderBy: { id: 'desc' },
+        select: { id: true, kind: true, body: true, due: true, staff: true, createdAt: true },
+      },
+    },
     orderBy: { id: 'desc' },
   })
   const centers = await db.libraryCenter.findMany({
@@ -127,6 +140,7 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
     select: {
       id: true,
       code: true,
+      shelf: true,
       centerId: true,
       collection: {
         select: {
@@ -147,7 +161,7 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
   const namedCovers: NamedCover[] = []
   const transitional = centerId ? !enabled.includes(centerId) : enabled.length < 2
   const cards = await db.libraryCollection.findMany({
-    select: { id: true, name: true, archived: true, brand: true, aliases: true, tags: true },
+    select: { id: true, name: true, archived: true, review: true, brand: true, aliases: true, tags: true },
     orderBy: { name: 'asc' },
   })
   if (photos.length) {
@@ -163,6 +177,11 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
         namedCovers.push({ name: card.name, revision })
     }
   }
+  const deadlines = new Map<number, string>()
+  for (const loan of loans) {
+    const current = snapshot(loan)
+    for (const i of current.remaining) if (i.copyId) deadlines.set(i.copyId, current.due)
+  }
   const openNames = new Set(
     loans.flatMap((l) =>
       l.items
@@ -174,7 +193,14 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
     catalog: transitional
       ? cards
           .filter((c) => !c.archived)
-          .map(({ id, name, brand, aliases, tags }) => ({ id, name, brand, aliases, tags }))
+          .map(({ id, name, brand, aliases, tags, review }) => ({
+            id,
+            name,
+            brand,
+            aliases,
+            tags,
+            ...(review ? { blocked: true } : {}),
+          }))
       : [],
     namedCovers,
     centerId,
@@ -186,11 +212,42 @@ export async function register(db: PrismaClient, userId?: string, requested?: st
       ...copy,
       ...collection,
       busy: _count.items > 0,
+      due: deadlines.get(copy.id),
       manualConflict:
         openNames.has(copy.centerId + ':' + normalize(collection.name)) ||
         openNames.has(copy.centerId + ':' + normalize(copy.code)),
     })),
   }
+}
+
+export async function resolveBasket(
+  db: Prisma.TransactionClient,
+  value: string,
+  data: Awaited<ReturnType<typeof register>>,
+) {
+  const { centerId, copies, loans, enabled } = data
+  if (!centerId) return null
+  const manualIds = parseIds(value)
+    .filter((id) => id < 0)
+    .map((id) => -id)
+  const pending = manualIds.length
+    ? await db.libraryCollection.findMany({
+        where: {
+          id: { in: manualIds },
+          archived: false,
+          review: '',
+          copies: { some: { centerId, status: 'pending' } },
+        },
+        select: { id: true },
+      })
+    : []
+  const catalog = data.catalog.filter((c) => pending.some((p) => p.id === c.id))
+  const open = new Set(
+    loans.flatMap((l) =>
+      l.items.filter((i) => !i.copyId && i.returnedAtVersion === null).map((i) => normalize(i.name)),
+    ),
+  )
+  return checkout(value, centerId, copies, catalog, enabled.includes(centerId), open)
 }
 
 export async function record(
@@ -358,4 +415,65 @@ export async function manualConflicts(db: Prisma.TransactionClient) {
   const keys = new Set(rows.map((r) => r.activeKey))
   return (center: string, name: string, code: string) =>
     [name, code].some((v) => keys.has(center + ':' + normalize(v)))
+}
+
+// Separate from financial and receipt events. Never increment the document version for a staff note.
+const contactSchema = z
+  .object({
+    ...base,
+    kind: z.enum(['note', 'sms', 'call']),
+    body: z.string().trim().max(1000),
+  })
+  .strict()
+
+export async function addContact(
+  db: PrismaClient,
+  user: string | undefined,
+  input: unknown,
+  selected?: string,
+) {
+  const parsed = contactSchema.safeParse(input)
+  if (!parsed.success) throw new LoanError('Sprawdź dane kontaktu. Notatka może mieć do 1000 znaków.')
+  const { id, version, kind, body } = parsed.data
+  if (kind === 'note' && !body) throw new LoanError('Wpisz treść notatki.')
+  return db.$transaction(async (tx) => {
+    const access = await actor(tx, user)
+    const center = selectedCenter(access, selected)
+    const loan = await tx.sampleLoan.findFirst({
+      where: { id, ...(center ? { centerId: center } : {}) },
+      include,
+    })
+    if (!loan) throw new LoanError('Wypożyczenie niedostępne.')
+    if (loan.version !== version)
+      throw new LoanError('Wypożyczenie zmieniło się. Sprawdź aktualny termin i zwroty.')
+    const { due, remaining } = snapshot(loan)
+    if (kind !== 'note' && !remaining.length) throw new LoanError('Wszystkie wzorniki zostały zwrócone.')
+    await tx.sampleLoanContact.create({ data: { ...access.staff, loanId: id, kind, body, due } })
+  })
+}
+
+// Library gets only the expected return day for a physical copy, never borrower data.
+export async function returnDays(db: Prisma.TransactionClient, collectionId?: number) {
+  const items = await db.sampleLoanItem.findMany({
+    where: {
+      returnedAtVersion: null,
+      copyId: { not: null },
+      ...(collectionId ? { copy: { collectionId } } : {}),
+    },
+    select: {
+      copyId: true,
+      loan: {
+        select: {
+          originalDue: true,
+          events: {
+            where: { newDue: { not: null } },
+            orderBy: { version: 'desc' },
+            take: 1,
+            select: { newDue: true },
+          },
+        },
+      },
+    },
+  })
+  return new Map(items.map((i) => [i.copyId!, i.loan.events[0]?.newDue ?? i.loan.originalDue]))
 }

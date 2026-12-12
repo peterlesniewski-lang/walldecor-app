@@ -7,7 +7,12 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { PrismaClient } from '@/generated/prisma'
 import { confirmCopies } from '@/lib/library/confirm'
 import { change } from '@/lib/library/service'
-import { record, register } from '@/lib/loans/service'
+import { setShelf } from '@/lib/library/shelf'
+import { receiptModel } from '@/lib/loans/receipt-model'
+import { checkout, parseIds } from '@/lib/loans/cart'
+import { needsReminder, plusDays, reminderText, smsUrl } from '@/lib/loans/reminders'
+import { today } from '@/lib/loans/model'
+import { addContact, resolveBasket, returnDays, record, register } from '@/lib/loans/service'
 import { itemLabel, registerLabel, snapshot } from '@/lib/loans/model'
 
 const dir = mkdtempSync(join(tmpdir(), 'wd-library-service-'))
@@ -77,6 +82,7 @@ beforeAll(async () => {
   }
 }, 60000)
 beforeEach(async () => {
+  await db.sampleLoanContact.deleteMany()
   await db.sampleLoanEvent.deleteMany()
   await db.sampleLoanItem.deleteMany()
   await db.sampleLoan.deleteMany()
@@ -136,7 +142,7 @@ it('switches only the reconciled salon, preserves historical receipts, and unloc
   expect(current.events).toEqual(partial.events)
   expect(snapshot(current).balance).toBe(30000)
   expect(view.copies.filter((c) => c.busy)).toHaveLength(2)
-  expect((await register(db, 'other')).loans).toEqual([other])
+  expect((await register(db, 'other')).loans).toEqual([{ ...other, contacts: [] }])
   await expect(record(db, 'staff', issue)).rejects.toThrow(/Tryb/)
   await expect(record(db, 'staff', { ...issue, items: [a.id] })).rejects.toThrow()
   await expect(admin({ kind: 'archive', ...(await revision(id)), archive: 'yes' })).rejects.toThrow(/zwroty/)
@@ -181,7 +187,7 @@ it('rejects stale or ambiguous links and rolls back all assignments if activatio
   } finally {
     await db.$executeRawUnsafe('DROP TRIGGER fail_activation')
   }
-  expect((await register(db, 'staff')).loans).toEqual([partial])
+  expect((await register(db, 'staff')).loans).toEqual([{ ...partial, contacts: [] }])
   expect(await db.libraryCenter.count({ where: { enabled: true } })).toBe(0)
   expect(await db.libraryAudit.count({ where: { action: 'library.activate' } })).toBe(0)
   await admin(activate(links))
@@ -589,4 +595,110 @@ it('confirms only selected pending copies in one authorized salon and rolls back
     jagVerified: true,
   })
   expect(await db.libraryAudit.count({ where: { action: 'library.confirmCopies' } })).toBe(1)
+})
+
+it('assigns shelves atomically in one salon, rejects stale edits and clears the shelf on transfer', async () => {
+  const { id, a, b, pending, foreign } = await legacy()
+  const { updated } = await revision(id)
+  const assign = (user: string, ids: number[], shelf: string, old = '') =>
+    setShelf(db, user, {
+      center: 'PUL',
+      items: ids.map((copy) => ({ id: copy, collectionId: id, updated, shelf: old })),
+      shelf,
+    })
+  await expect(assign('other', [a.id], 'S')).rejects.toThrow(/salon/)
+  await expect(assign('staff', [a.id, foreign.id], 'S')).rejects.toThrow(/zmianie/)
+  await expect(assign('staff', [a.id, a.id], 'S')).rejects.toThrow()
+  expect(await assign('staff', [a.id, pending.id], ' A  3 ')).toBe(2)
+  await expect(assign('staff', [b.id, a.id], 'B')).rejects.toThrow(/zmianie/)
+  const read = (id: number) => db.libraryCopy.findUniqueOrThrow({ where: { id } })
+  expect(await read(pending.id)).toMatchObject({ shelf: 'A 3', status: 'pending' })
+  expect((await read(b.id)).shelf).toBe('')
+  expect(await assign('staff', [pending.id], '', 'A 3')).toBe(1)
+  expect((await read(pending.id)).shelf).toBe('')
+  await admin({ kind: 'copy', ...(await revision(id)), copy: a.id, center: 'JAG', status: 'ready' })
+  expect(await read(a.id)).toMatchObject({ shelf: '', centerId: 'JAG' })
+})
+
+it('keeps only available items of one salon in checkout and rejects malformed or obsolete selections', async () => {
+  const { a, b, foreign, pending } = await legacy()
+  const { copies, catalog } = await register(db, 'staff')
+  const from = (v: string) => checkout(v, 'PUL', copies, catalog, false, new Set())
+  expect(from([b.id, a.id].join(','))?.copies.map((c) => c.id)).toEqual([b.id, a.id])
+  for (const other of [a.id, pending.id, foreign.id, 0, -a.collectionId])
+    expect(from([a.id, other].join(','))).toBeNull()
+  for (const v of [
+    '',
+    '01',
+    '-0',
+    '1.2',
+    '1,,2',
+    '20000000000',
+    Array.from({ length: 101 }, (_, i) => i + 1).join(','),
+  ])
+    expect(parseIds(v)).toEqual([])
+  const mixed = (strict: boolean, open = new Set<string>()) =>
+    checkout(String(-a.collectionId), 'PUL', [], catalog, strict, open)
+  expect(mixed(false)?.names).toEqual(['Arte Lanai'])
+  expect(mixed(true)).toBeNull()
+  expect(mixed(false, new Set(['artelanai']))).toBeNull()
+  await record(db, 'staff', { ...issue, transition: true, items: [a.id] })
+  expect(
+    checkout(String(a.id), 'PUL', (await register(db, 'staff')).copies, catalog, false, new Set()),
+  ).toBeNull()
+})
+
+it('keeps staff notes out of receipts, tracks reminders and exposes only actual remaining copy deadlines', async () => {
+  const { id, a, b } = await legacy()
+  const issued = await record(db, 'staff', { ...issue, transition: true, items: [a.id, b.id] })
+  const current = async () => (await register(db, 'staff')).loans.find((l) => l.id === issued.id)!
+  const note = { id: issued.id, version: 0, kind: 'note', body: 'Prywatna uwaga' }
+  await expect(addContact(db, 'other', note)).rejects.toThrow()
+  await expect(addContact(db, 'staff', { ...note, body: ' ' })).rejects.toThrow()
+  await addContact(db, 'staff', note)
+  const first = await current()
+  expect(first.contacts?.[0].body).toBe(note.body)
+  expect(first.version).toBe(0)
+  expect(receiptModel(first, 0)).toEqual(receiptModel(issued, 0))
+  expect(needsReminder(first, '2024-04-02')).toBe(false)
+  expect(needsReminder(first, '2024-04-03')).toBe(true)
+  expect(needsReminder(first, '2024-04-04')).toBe(true)
+  expect(needsReminder(first, today())).toBe(true)
+  const text = reminderText(first, '2024-04-03')
+  expect(text).toMatch(/jutro.*2.*Puławska/)
+  expect(text).not.toContain(note.body)
+  expect(smsUrl('+48 500-000-000', text, true)).toBe('sms:+48500000000&body=' + encodeURIComponent(text))
+  expect(smsUrl('500 000 000', text, false)).toBe('sms:500000000?body=' + encodeURIComponent(text))
+  await addContact(db, 'staff', { ...note, kind: 'sms', body: '' })
+  expect(needsReminder(await current(), today())).toBe(false)
+  expect(needsReminder(await current(), plusDays(today(), 1))).toBe(true)
+  expect(await returnDays(db, id)).toEqual(
+    new Map([
+      [a.id, '2024-04-04'],
+      [b.id, '2024-04-04'],
+    ]),
+  )
+  await record(db, 'staff', { kind: 'deadline', id: issued.id, version: 0, due: '2024-04-07' })
+  expect(needsReminder(await current(), today())).toBe(true)
+  await expect(addContact(db, 'staff', note)).rejects.toThrow(/zmieniło/)
+  const back = { kind: 'return', id: issued.id, day: '2024-04-02', refund: 0, method: null }
+  await record(db, 'staff', { ...back, version: 1, items: [issued.items[0].id] })
+  expect(await returnDays(db, id)).toEqual(new Map([[b.id, '2024-04-07']]))
+  expect(reminderText(await current(), today())).toContain('wzornika')
+  await record(db, 'staff', { ...back, version: 2, items: [issued.items[1].id] })
+  expect(await returnDays(db)).toEqual(new Map())
+  expect(needsReminder(await current(), today())).toBe(false)
+  await expect(addContact(db, 'staff', { ...note, kind: 'call', version: 3 })).rejects.toThrow(/zwrócone/)
+})
+
+it('rejects a stale basket by name after the last pending copy in this salon was removed', async () => {
+  const id = await create()
+  const c = await db.libraryCopy.create({
+    data: { collectionId: id, centerId: 'PUL', code: 'PEND', status: 'pending' },
+  })
+  const list = await register(db, 'staff')
+  expect((await resolveBasket(db, String(-id), list))?.names).toEqual(['Arte Lanai'])
+  expect(await resolveBasket(db, String(-id), await register(db, 'other'))).toBeNull()
+  await db.libraryCopy.update({ where: { id: c.id }, data: { status: 'retired' } })
+  expect(await resolveBasket(db, String(-id), list)).toBeNull()
 })

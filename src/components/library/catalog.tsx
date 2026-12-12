@@ -1,5 +1,7 @@
 'use client'
 import Link from 'next/link'
+import { CartBar, useBasket, type Choice } from './cart'
+import { Where } from './where'
 import { QuickState } from './copy-state'
 import { TermsSummary } from './terms'
 import { ConfirmBar, type Candidate } from './confirm-bar'
@@ -52,6 +54,8 @@ type Row = {
   editorial: string
   copies: {
     id?: number
+    shelf?: string
+    due?: string
     manualConflict?: boolean
     code: string
     centerId: string
@@ -68,6 +72,7 @@ const availabilityLabels = {
   unconfirmed: 'Egzemplarze do potwierdzenia',
   missing: 'Brak w salonie',
   repair: 'W naprawie',
+  noShelf: 'Bez regału',
 }
 type Availability = keyof typeof availabilityLabels
 
@@ -99,6 +104,8 @@ function matchesStock(r: Row, s: string, filter: Availability) {
       return !i.verified || i.pending > 0
     case 'missing':
       return !i.copies.length && (i.verified || ['no', 'retired'].includes(i.source))
+    case 'noShelf':
+      return i.copies.some((c) => !c.shelf)
     case 'repair':
       return i.repair > 0
   }
@@ -139,6 +146,9 @@ function status(r: Row, s: string) {
         ) : (
           <span>{ready.length} potw.</span>
         ))}
+      {copies.map((c) => (
+        <Where key={c.code} code={copies.length > 1 ? c.code : undefined} shelf={c.shelf} due={c.due} />
+      ))}
       {copies.some((c) => c.manualConflict) && <small>Sprawdź wpis bez kodu</small>}
       {pending > 0 && <small>{pending} do sprawdzenia</small>}
       {busy > 0 && <small>Wypożyczone · {busy}</small>}
@@ -154,9 +164,11 @@ export function Catalog({
   printCenter = null,
   editable = [],
   initial = '',
+  actorId = '',
 }: {
   editable?: string[]
   initial?: string
+  actorId?: string
   rows: Row[]
   enabled: string[]
   review?: boolean
@@ -252,7 +264,7 @@ export function Catalog({
           ...r,
           code: r.copies
             .filter((c) => visibleCenters.includes(c.centerId))
-            .map((c) => c.code)
+            .map((c) => [c.code, c.shelf].join('|'))
             .join('|'),
           centerId: '',
           busy: false,
@@ -265,17 +277,88 @@ export function Catalog({
   const [printing, showPrint] = useState(false)
   const [pendingLabels, includePending] = useState(false)
   const [picked, pick] = useState<number[]>([])
-  const [batch, setBatch] = useState(false)
+  const [batch, setBatch] = useState<'confirm' | 'shelf' | null>(null)
+  const operational =
+    actorId && (!printCenter || !center || center === printCenter) ? center || printCenter || '' : ''
+  const basket = useBasket(actorId, operational)
+  const choices = useMemo(() => {
+    const map = new Map<number, Choice>()
+    if (!operational) return map
+    for (const r of rows) {
+      if (r.archived || r.review) continue
+      const here = r.copies.filter((c) => c.centerId === operational)
+      const ready = here.filter((c) => c.status === 'ready')
+      for (const c of ready) {
+        if (!c.id || c.busy || c.manualConflict) continue
+        const copy = {
+          id: c.id,
+          name: r.name,
+          brand: r.brand,
+          aliases: r.aliases,
+          searchText: r.searchText,
+          tags: r.tags,
+          code: c.code,
+          centerId: c.centerId,
+          busy: false,
+        }
+        map.set(c.id, { id: c.id, label: r.name + ' · ' + c.code, copy })
+      }
+      if (
+        !enabled.includes(operational) &&
+        !ready.length &&
+        here.some((c) => c.status === 'pending') &&
+        !here.some((c) => c.manualConflict)
+      ) {
+        map.set(-r.id, { id: -r.id, label: r.name + ' · bez kodu' })
+      }
+    }
+    return map
+  }, [rows, enabled, operational])
+  function addButton(id: number, code: string) {
+    const option = choices.get(id)
+    if (!option) return null
+    const inCart = basket.ids.includes(id)
+    return (
+      <button
+        type="button"
+        className={css.addCart}
+        key={id}
+        aria-pressed={inCart}
+        aria-label={(inCart ? 'Usuń z koszyka · ' : 'Do koszyka · ') + option.label}
+        onClick={() => basket.update(inCart ? basket.ids.filter((i) => i !== id) : [...basket.ids, id])}
+      >
+        {inCart ? '✓ W koszyku' : '＋ Do koszyka'}
+        {code && ' · ' + code}
+      </button>
+    )
+  }
+  const shelfMode = batch === 'shelf'
+
   const [marked, mark] = useState<Candidate[]>([])
-  const confirming = batch && !printing && editable.includes(center) && filter !== 'archive'
+  const confirming =
+    !!batch &&
+    !printing &&
+    (shelfMode ? !!center && operational === center : editable.includes(center)) &&
+    filter !== 'archive'
   const candidates = new Map<number, Candidate[]>()
   if (confirming)
     for (const { r } of found) {
-      if (!r.updatedAt || r.review || r.archived) continue
+      if (!r.updatedAt || (!shelfMode && r.review) || r.archived) continue
       const updated = r.updatedAt.toISOString()
       const options = r.copies.flatMap((c) =>
-        c.id && c.centerId === center && c.status === 'pending' && !c.busy && !c.manualConflict
-          ? [{ id: c.id, collectionId: r.id, updated, code: c.code }]
+        c.id &&
+        c.centerId === center &&
+        (shelfMode
+          ? c.status !== 'retired' &&
+            matchCopy({ ...r, code: [c.code, c.shelf].join('|'), centerId: center, busy: c.busy }, q) !==
+              undefined &&
+            (availability !== 'noShelf' || !c.shelf) &&
+            (availability !== 'busy' || c.busy) &&
+            (availability !== 'repair' || c.status === 'repair') &&
+            (availability !== 'unconfirmed' || c.status === 'pending') &&
+            (availability !== 'free' || (c.status === 'ready' && !c.busy && !c.manualConflict))
+          : c.status === 'pending' && !c.busy && !c.manualConflict)
+          ? [{ id: c.id, collectionId: r.id, updated, code: c.code, shelf: c.shelf ?? '' }]
           : [],
       )
       if (options.length) candidates.set(r.id, options)
@@ -295,6 +378,7 @@ export function Catalog({
       if (availability === 'busy' && !c.busy) return []
       if (availability === 'unconfirmed' && c.status !== 'pending') return []
       if (availability === 'repair' && c.status !== 'repair') return []
+      if (availability === 'noShelf' && c.shelf) return []
       return [{ id: c.id, code: c.code, name: r.name, center: salons[c.centerId] }]
     }),
   )
@@ -307,7 +391,7 @@ export function Catalog({
         <input
           aria-label="Szukaj w bibliotece"
           type="search"
-          placeholder="Wzornik, producent, kod, wzór lub tag…"
+          placeholder="Wzornik, producent, kod, regał lub tag…"
           value={q}
           onChange={(e) => {
             search(e.target.value)
@@ -348,7 +432,7 @@ export function Catalog({
           value={center}
           onChange={(e) => {
             mark([])
-            setBatch(false)
+            setBatch(null)
             salon(e.target.value)
             more(60)
           }}
@@ -407,6 +491,40 @@ export function Catalog({
         <>
           {!printing &&
             !confirming &&
+            actorId &&
+            (!center ? (
+              <div className={css.salonSelect}>
+                Koszyk i regały · wybierz salon{' '}
+                {Object.entries(salons)
+                  .filter(([id]) => !printCenter || id === printCenter)
+                  .map(([id, name]) => (
+                    <button
+                      type="button"
+                      key={id}
+                      onClick={() => {
+                        salon(id)
+                        more(60)
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ))}
+              </div>
+            ) : (
+              operational && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    mark([])
+                    setBatch('shelf')
+                  }}
+                >
+                  Przypisz regał
+                </button>
+              )
+            ))}
+          {!printing &&
+            !confirming &&
             editable.length > 0 &&
             (center ? (
               editable.includes(center) && (
@@ -414,7 +532,7 @@ export function Catalog({
                   type="button"
                   onClick={() => {
                     mark([])
-                    setBatch(true)
+                    setBatch('confirm')
                   }}
                 >
                   Potwierdź wiele
@@ -472,6 +590,7 @@ export function Catalog({
       )}
       {confirming && (
         <ConfirmBar
+          shelfMode={shelfMode}
           center={center}
           options={options}
           selected={visibleMarked}
@@ -479,7 +598,7 @@ export function Catalog({
           skipped={found.length - candidates.size}
           close={() => {
             mark([])
-            setBatch(false)
+            setBatch(null)
           }}
         />
       )}
@@ -491,7 +610,11 @@ export function Catalog({
                 <th className={css.tick}>
                   <input
                     type="checkbox"
-                    aria-label="Wszystkie egzemplarze do potwierdzenia"
+                    aria-label={
+                      shelfMode
+                        ? 'Wszystkie egzemplarze do przypisania regału'
+                        : 'Wszystkie egzemplarze do potwierdzenia'
+                    }
                     disabled={!options.length}
                     checked={!!options.length && visibleMarked.length === options.length}
                     ref={(el) => {
@@ -530,7 +653,7 @@ export function Catalog({
                       <label key={c.id}>
                         <input
                           type="checkbox"
-                          aria-label={'Potwierdź ' + r.name + ' · ' + c.code}
+                          aria-label={(shelfMode ? 'Regał · ' : 'Potwierdź ') + r.name + ' · ' + c.code}
                           checked={markedIds.has(c.id)}
                           onChange={(e) =>
                             mark(
@@ -579,6 +702,22 @@ export function Catalog({
                 {visibleCenters.map((s) => (
                   <td key={s} data-label={salons[s]}>
                     {status(r, s)}
+                    {!printing && !confirming && s === operational && (
+                      <>
+                        {r.copies
+                          .filter((c) => c.centerId === s && c.id && choices.has(c.id))
+                          .map((c) =>
+                            addButton(
+                              c.id!,
+                              r.copies.filter((other) => other.centerId === s && other.status === 'ready')
+                                .length > 1
+                                ? c.code
+                                : '',
+                            ),
+                          )}
+                        {addButton(-r.id, 'bez kodu')}
+                      </>
+                    )}
                     {!printing && !confirming && editable.includes(s) && !r.archived && r.updatedAt && (
                       <QuickState
                         row={{ id: r.id, updatedAt: r.updatedAt }}
@@ -609,6 +748,9 @@ export function Catalog({
           </tbody>
         </table>
       </div>
+      {operational && !printing && !confirming && filter !== 'archive' && (
+        <CartBar key={operational} center={operational} choices={choices} basket={basket} />
+      )}
       {!found.length && <p>Brak kolekcji w tym widoku.</p>}
       {found.length > limit && <button onClick={() => more(limit + 60)}>Pokaż kolejne</button>}
     </section>

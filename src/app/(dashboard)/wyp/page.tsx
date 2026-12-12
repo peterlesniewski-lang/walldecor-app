@@ -1,7 +1,8 @@
+import { basketKey } from '@/lib/loans/cart'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { actor, LoanError, register } from '@/lib/loans/service'
+import { actor, LoanError, register, resolveBasket } from '@/lib/loans/service'
 import { LoanRegister } from '@/components/loans/register'
 import { enabledCenters, loanSignatures } from '@/lib/display/core'
 import { SalonPicker } from '@/components/shared/salon-picker'
@@ -9,9 +10,9 @@ import { SalonPicker } from '@/components/shared/salon-picker'
 export default async function LoansPage({
   searchParams,
 }: {
-  searchParams: Promise<{ copy?: string; salon?: string }>
+  searchParams: Promise<{ copy?: string; salon?: string; koszyk?: string }>
 }) {
-  const { copy, salon } = await searchParams
+  const { copy, salon, koszyk } = await searchParams
   const session = await getServerSession(authOptions)
   try {
     const access = await actor(prisma, session?.user.id)
@@ -34,6 +35,11 @@ export default async function LoansPage({
     const selected = access.centerId ?? (combined ? undefined : salon)
     const userId = access.staff.actorId
     const data = await register(prisma, userId, selected)
+    const opening = koszyk !== undefined
+    const basket =
+      opening && typeof koszyk === 'string' && data.centerId && !copy
+        ? await resolveBasket(prisma, koszyk, data)
+        : null
     const [displayCenters, signatures] = await Promise.all([
       enabledCenters(prisma, userId),
       loanSignatures(prisma, userId, data.loans),
@@ -41,6 +47,12 @@ export default async function LoansPage({
     return (
       <LoanRegister
         key={(data.centerId ?? 'ALL') + ':' + (copy ?? '')}
+        invalidCart={opening && !basket}
+        basket={
+          basket && data.centerId
+            ? { ...basket, key: basketKey(userId, data.centerId), value: koszyk! }
+            : undefined
+        }
         requested={requested}
         switchable={switchable}
         displayCenters={displayCenters}

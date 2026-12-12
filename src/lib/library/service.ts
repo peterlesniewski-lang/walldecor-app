@@ -272,7 +272,11 @@ export async function change(db: PrismaClient, user: string | undefined, input: 
             flags[verified(copy.centerId)] = false
             await tx.libraryCopy.update({
               where: { id: copy.id },
-              data: { centerId: c.center, status: c.status },
+              data: {
+                centerId: c.center,
+                status: c.status,
+                ...(copy.centerId !== c.center ? { shelf: '' } : {}),
+              },
             })
           }
           await tx.libraryCollection.update({
