@@ -90,7 +90,6 @@ export function LoginForm({ googleEnabled = false }: { googleEnabled?: boolean }
             <Input
               id="username"
               type="text"
-              placeholder="abodeka"
               autoComplete="username"
               {...register('username')}
             />
