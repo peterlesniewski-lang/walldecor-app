@@ -1,3 +1,4 @@
+import { hasVisitIssue, issueHold } from './installer-visit-issues'
 import { createHash } from 'node:crypto'
 import { Prisma, type PrismaClient } from '@/generated/prisma'
 import sharp from 'sharp'
@@ -176,6 +177,7 @@ export async function createAcceptanceDraft(db: PrismaClient, input: { orderId: 
       return present(existing)
     }
     const { snapshot } = await buildAcceptanceSnapshot(tx, input)
+    if (await hasVisitIssue(tx, input.orderId, input.visitId)) throw new AcceptanceProtocolError('CONFLICT', issueHold)
     const currentVisit = await tx.installationVisit.findUniqueOrThrow({ where: { id: input.visitId }, select: { startsAt: true } })
     const earlier = await tx.installationAcceptanceProtocol.findMany({
       where: { orderId: input.orderId, groupKey: input.groupKey, visitId: { not: input.visitId }, visit: { startsAt: { lt: currentVisit.startsAt! } } },
@@ -211,6 +213,7 @@ export async function createAcceptanceRevision(db: PrismaClient, protocolId: str
       resolutionAsPrior: { select: { id: true } }, remediatedBy: { select: { id: true }, take: 1 },
     } })
     if (!previous) throw new AcceptanceProtocolError('NOT_FOUND', 'Nie znaleziono protokołu.')
+    if (await hasVisitIssue(tx, previous.orderId, previous.visitId)) throw new AcceptanceProtocolError('CONFLICT', issueHold)
     if (previous.resolutionAsPrior) throw new AcceptanceProtocolError('CONFLICT', 'Ten etap został zamknięty protokołem z kolejnej wizyty.')
     if (previous.remediatedBy.length) throw new AcceptanceProtocolError('CONFLICT', 'Poprawki są już dokumentowane podczas kolejnej wizyty.')
     const latest = await tx.installationAcceptanceProtocol.findFirst({ where: { visitId: previous.visitId, groupKey: previous.groupKey }, orderBy: { revision: 'desc' } })
@@ -301,6 +304,7 @@ export async function signAcceptanceProtocol(db: PrismaClient, protocolId: strin
       } } } } },
     })
     if (!visit) throw new AcceptanceProtocolError('CONFLICT', 'Wizyta została odwołana lub zlecenie zarchiwizowane. Odśwież kartę.')
+    if (await hasVisitIssue(tx, row.orderId, row.visitId)) throw new AcceptanceProtocolError('CONFLICT', issueHold)
     const currentScopes = visit.scopes.map(({ scope }) => scope).filter((scope) => acceptanceGroupKey(scope) === row.groupKey)
     const currentIds = currentScopes.map((scope) => scope.id).sort()
     if (currentIds.length !== requiredIds.length || currentIds.some((id, index) => id !== requiredIds[index]) || responsibleInstallerIds(currentScopes).join() !== installerId) {

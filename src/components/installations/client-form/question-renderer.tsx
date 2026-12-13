@@ -9,6 +9,7 @@ type ClientQuestionRendererBaseProps = {
   question: FormQuestion
   questions?: readonly FormQuestion[]
   value: FormAnswerValue | undefined
+  guidance?: ReactNode
   fileContent?: ReactNode
   idPrefix?: string
   error?: string
@@ -69,6 +70,7 @@ export function ClientQuestionRenderer(props: ClientQuestionRendererProps) {
   const depth = questionDepth(props.question, props.questions ?? [])
   return <div className={`${styles.questionHierarchy} ${props.error ? styles.questionInvalid : ''}`} data-question-error={props.error ? 'true' : undefined} data-question-depth={depth} style={{ '--question-depth': depth } as CSSProperties}>
     <QuestionContent {...props} errorId={errorId} />
+    {props.guidance}
     {props.error && <p id={errorId} className={styles.questionError}><span aria-hidden="true">⚠ </span>{props.error}</p>}
   </div>
 }

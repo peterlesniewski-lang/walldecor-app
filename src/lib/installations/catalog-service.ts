@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { buildTileQuestions, parseTileQuestions } from './tile-template'
+import { expandTileQuestions } from './tile-rules'
 import { Prisma, PrismaClient } from '@/generated/prisma'
 import { z } from 'zod'
 import {
@@ -356,10 +358,16 @@ function toPersistedQuestions(templateId: string, questions: InstallationQuestio
     help: question.help ?? null,
     required: question.required ?? false,
     riskLevel: question.riskLevel ?? 'LOW',
-    optionsJson: question.options ? JSON.stringify(question.options) : null,
+    optionsJson: question.options ? JSON.stringify(question.tileMeta
+      ? { options: question.options, tileMeta: question.tileMeta } : question.options) : null,
     conditionJson: question.condition ? JSON.stringify({ questionKey: question.condition.questionKey, equals: question.condition.equals }) : null,
     sortOrder,
   }))
+}
+
+function storedOptions(json: string) {
+  const value = JSON.parse(json)
+  return Array.isArray(value) ? { options: value } : { options: value?.options, tileMeta: value?.tileMeta }
 }
 
 function parsedPersistedQuestions(templateId: string, questions: Array<{ key: string; type: string; label: string; help: string | null; required: boolean; riskLevel: string; optionsJson: string | null; conditionJson: string | null }>) {
@@ -370,7 +378,7 @@ function parsedPersistedQuestions(templateId: string, questions: Array<{ key: st
     ...(question.help ? { help: question.help } : {}),
     ...(question.required ? { required: true } : {}),
     ...(question.riskLevel === 'LOW' ? {} : { riskLevel: question.riskLevel }),
-    ...(question.optionsJson ? { options: JSON.parse(question.optionsJson) } : {}),
+    ...(question.optionsJson ? storedOptions(question.optionsJson) : {}),
     ...(question.conditionJson ? { condition: JSON.parse(question.conditionJson) } : {}),
   }))
   try {
@@ -478,6 +486,36 @@ export async function createNextInstallationFormTemplateDraft(db: PrismaClient, 
   })
 }
 
+// The standard pattern is immutable, just like versions published by hand.
+export async function standardWallpaperTemplate(db: PrismaClient, actorId: string) {
+  const familyId = 'walldecor-wallpaper-standard'
+  return db.$transaction(async tx => {
+    const existing = await tx.installationFormTemplate.findFirst({ where: { familyId, version: 1 } })
+    if (existing) return existing.id
+    const template = await tx.installationFormTemplate.create({
+      data: { familyId, version: 1, name: 'Tapetowanie · 3 kroki', nameKey: 'tapetowanie · 3 kroki',
+        status: 'PUBLISHED', createdById: actorId, publishedAt: new Date() },
+    })
+    const questions = validateQuestionsForTemplate(template.id, buildTileQuestions())
+    await tx.installationQuestionDefinition.createMany({ data: toPersistedQuestions(template.id, questions) })
+    return template.id
+  })
+}
+
+async function snapshotSchema(db: InstallationDb, orderId: string, template: Awaited<ReturnType<typeof getTemplateOrThrow>>) {
+  const questions = parsedPersistedQuestions(template.id, template.questionDefinitions)
+  const base = { familyId: template.familyId, templateId: template.id, name: template.name, version: template.version }
+  if (!questions.some(q => q.key === 'wd_confirm')) return JSON.stringify({ ...base, questions })
+  if (!parseTileQuestions(questions)) validationError('questions', 'Niekompletny układ kafelków. Otwórz formularz w kreatorze i zapisz poprawioną wersję.')
+  const tileRooms = await db.installationRoom.findMany({
+    where: { orderId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, name: true },
+  })
+  if (!tileRooms.length) validationError('rooms', 'Najpierw dodaj pomieszczenie do zlecenia.')
+  const expanded = validateQuestionsForTemplate(template.id, expandTileQuestions(questions, tileRooms.length))
+  return JSON.stringify({ ...base, tileRooms, questions: expanded })
+}
+
 export async function createInstallationOrderFormSnapshot(db: PrismaClient, input: { orderId: string; templateId: string }, actorId: string) {
   return db.$transaction(async (tx) => {
     const [, template] = await Promise.all([
@@ -487,14 +525,14 @@ export async function createInstallationOrderFormSnapshot(db: PrismaClient, inpu
     if (template.status !== 'PUBLISHED') validationError('templateId', 'Snapshot wymaga opublikowanej wersji szablonu.')
     const existing = await tx.installationOrderFormSnapshot.findUnique({ where: { orderId: input.orderId }, select: { id: true } })
     if (existing) validationError('orderId', 'Karta ma już przypięty niezmienny formularz.')
-    const questions = parsedPersistedQuestions(template.id, template.questionDefinitions)
+    const schemaJson = await snapshotSchema(tx, input.orderId, template)
     try {
       return await tx.installationOrderFormSnapshot.create({
         data: {
           orderId: input.orderId,
           templateId: template.id,
           templateVersion: template.version,
-          schemaJson: JSON.stringify({ familyId: template.familyId, templateId: template.id, name: template.name, version: template.version, questions }),
+          schemaJson,
           createdById: actorId,
         },
       })
@@ -527,12 +565,12 @@ export async function replaceUnusedInstallationOrderFormSnapshot(db: PrismaClien
     }
     const template = await getTemplateOrThrow(tx, input.templateId)
     if (template.status !== 'PUBLISHED') validationError('templateId', 'Wybierz opublikowany formularz.')
-    const questions = parsedPersistedQuestions(template.id, template.questionDefinitions)
+    const schemaJson = await snapshotSchema(tx, input.orderId, template)
     const replacement = await tx.installationOrderFormSnapshot.update({
       where: { id: current.id },
       data: {
         id: randomUUID(), templateId: template.id, templateVersion: template.version,
-        schemaJson: JSON.stringify({ familyId: template.familyId, templateId: template.id, name: template.name, version: template.version, questions }),
+        schemaJson,
         createdById: actorId, createdAt: new Date(),
       },
     })

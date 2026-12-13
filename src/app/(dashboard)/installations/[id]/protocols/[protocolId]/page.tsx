@@ -17,10 +17,11 @@ export default async function InstallerProtocolPage({ params }: Params) {
   const viewer = await installationViewerFromSession(session)
   if (viewer.role !== 'INSTALLER' || viewer.employeeActive !== true || !viewer.employeeId || viewer.authorized === false) notFound()
   const { id, protocolId } = await params
-  if (!await getInstallerInstallationCardData(prisma, id, viewer)) notFound()
+  const card = await getInstallerInstallationCardData(prisma, id, viewer)
+  if (!card) notFound()
   const protocol = await getAcceptanceProtocol(prisma, protocolId, viewer.employeeId).catch(() => null)
   if (!protocol || protocol.orderId !== id) notFound()
   const photos = await listAcceptancePhotoFiles(prisma, protocolId, viewer.employeeId)
   const unilateral = await prisma.installationAcceptanceUnilateral.findUnique({ where: { protocolId }, select: { id: true, status: true } })
-  return <div className={clientDisplay.variable}><InstallerProtocolEditor protocol={protocol} unilateral={unilateral} initialPhotos={photos.map(({ id: photoId, originalFilename }) => ({ id: photoId, name: originalFilename }))} /></div>
+  return <div className={clientDisplay.variable}><InstallerProtocolEditor onHold={card.issues.some(issue => issue.visitId === protocol.visitId && !issue.resolution)} protocol={protocol} unilateral={unilateral} initialPhotos={photos.map(({ id: photoId, originalFilename }) => ({ id: photoId, name: originalFilename }))} /></div>
 }

@@ -8,7 +8,7 @@ import { canManageInstallationCatalog } from '@/lib/installations/access'
 import { listInstallationOrders } from '@/lib/installations/order-service'
 import { InstallationOrderList } from '@/components/installations/order-list'
 
-export default async function InstallationsPage() {
+export default async function InstallationsPage(props: { searchParams: Promise<{ widok?: string }> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect('/login')
 
@@ -19,6 +19,7 @@ export default async function InstallationsPage() {
 
   return <InstallationOrderList
     orders={visibleOrders}
+    needsReview={canCreate && (await props?.searchParams)?.widok === 'ustalenia'}
     canCreate={canCreate}
     canManageCatalog={canManageInstallationCatalog(viewer)}
   />

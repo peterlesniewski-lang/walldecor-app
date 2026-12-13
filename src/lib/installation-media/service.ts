@@ -253,6 +253,16 @@ async function storeFile(
   const valid = validateUpload(input)
   const fileId = randomUUID()
   await db.$transaction(async (tx) => {
+    if (target.questionKey === 'wd_photos') {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(valid.contentType)) {
+        throw new InstallationMediaValidationError({ file: 'Dodaj zdjęcie JPG, PNG lub WebP.' })
+      }
+      const count = await tx.installationFile.count({ where: {
+        orderId: target.orderId, purpose: 'CLIENT_QUESTION', questionKey: target.questionKey,
+        status: { in: ['PENDING', 'READY'] }, softDeletedAt: null,
+      } })
+      if (count >= 4) throw new InstallationMediaValidationError({ file: 'Możesz dodać łącznie 4 zdjęcia.' })
+    }
     await tx.installationFile.create({ data: {
       id: fileId,
       orderId: target.orderId,
@@ -388,9 +398,10 @@ export async function getClientQuestionFile(db: InstallationDb, token: string, q
 export async function createMobileUploadHandoff(db: PrismaClient, token: string, input: { questionKey: string; expiresAt?: Date; maxFiles?: number; maxByteSize?: number; allowedContentTypes?: readonly string[] }) {
   const target = await currentFileTarget(db, token, input.questionKey)
   const expiresAt = input.expiresAt ?? new Date(Date.now() + INSTALLATION_HANDOFF_TTL_MS)
-  const maxFiles = input.maxFiles ?? INSTALLATION_HANDOFF_MAX_FILES
+  const maxFiles = target.question.key === 'wd_photos' ? 4 : input.maxFiles ?? INSTALLATION_HANDOFF_MAX_FILES
   const maxByteSize = input.maxByteSize ?? INSTALLATION_MAX_FILE_BYTES
-  const allowedContentTypes = input.allowedContentTypes ?? INSTALLATION_ALLOWED_FILE_TYPES
+  const allowedContentTypes = target.question.key === 'wd_photos'
+    ? ['image/png', 'image/jpeg', 'image/webp'] : input.allowedContentTypes ?? INSTALLATION_ALLOWED_FILE_TYPES
   if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > INSTALLATION_HANDOFF_MAX_FILES || !Number.isSafeInteger(maxByteSize) || maxByteSize < 1 || maxByteSize > INSTALLATION_MAX_FILE_BYTES || expiresAt <= new Date() || allowedContentTypes.length === 0 || allowedContentTypes.some((type) => !INSTALLATION_ALLOWED_FILE_TYPES.includes(type as typeof INSTALLATION_ALLOWED_FILE_TYPES[number]))) {
     throw new InstallationMediaValidationError({ handoff: 'Parametry bezpiecznego przekazania telefonu są niepoprawne.' })
   }

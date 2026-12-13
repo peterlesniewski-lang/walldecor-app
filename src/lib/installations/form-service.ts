@@ -1,3 +1,4 @@
+import { tileConcerns } from './tile-rules'
 import { Prisma, PrismaClient } from '@/generated/prisma'
 import { resolveActiveClientLink } from './client-link'
 import { validateInstallationQuestionDefinitions } from './question-schema'
@@ -71,6 +72,10 @@ export function normalizeClientAnswer(question: ClientFormQuestion, value: unkno
     if (typeof value !== 'string') invalid(question, 'Podaj liczbę jako tekst, bez wartości zmiennoprzecinkowej.')
     const decimal = canonicalDecimal(value)
     if (!decimal) invalid(question, 'Podaj poprawną liczbę dziesiętną.')
+    const size = /^wd_r\d+_(height|depth)$/.exec(question.key)?.[1]
+    if (size && (!/^\d{1,4}$/.test(decimal) || Number(decimal) < (size === 'height' ? 281 : 1))) {
+      invalid(question, size === 'height' ? 'Wpisz wysokość od 281 do 9999 cm.' : 'Wpisz głębokość od 1 do 9999 cm.')
+    }
     return {
       valueJson: JSON.stringify({ type: question.type, value: decimal }),
       normalizedValue: decimal,
@@ -92,6 +97,9 @@ export function normalizeClientAnswer(question: ClientFormQuestion, value: unkno
   if (question.type === 'MULTI') {
     if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== 'string') || new Set(value).size !== value.length || value.some((item) => !question.options?.includes(item))) {
       invalid(question, 'Wybierz niepowtarzalne odpowiedzi z listy.')
+    }
+    if (/^wd_r\d+_items$/.test(question.key) && value.length > 1 && (value.includes('Nie wiem') || value.includes('Żadne z powyższych'))) {
+      invalid(question, 'Wybierz elementy ściany albo jedną z dwóch ostatnich odpowiedzi.')
     }
     const choices = [...value].sort()
     return { valueJson: JSON.stringify({ type: question.type, value: choices }), normalizedValue: choices.join('|'), isUnknown: false }
@@ -288,7 +296,9 @@ function assertAnswersAreVisible(
     if (question.type === 'FILE') throw new InstallationFormValidationError({ [answer.questionKey]: 'Dokumenty i zdjęcia zostaną dodane w kroku plików.' })
     const clearsAnswer = answer.value === null || (question.type === 'MULTI' && Array.isArray(answer.value) && answer.value.length === 0)
     if (clearsAnswer) {
-      if (question.required) invalid(question, 'To pytanie wymaga odpowiedzi.')
+      // A tile can be deselected before the client makes a new selection.
+      // Presence is still enforced on submit, even when resuming the saved draft.
+      if (question.required && !questions.some(q => q.key === 'wd_confirm')) invalid(question, 'To pytanie wymaga odpowiedzi.')
       continue
     }
     normalizeClientAnswer(question, answer.value)
@@ -533,6 +543,7 @@ async function requireAndRecordVisitFeeAcceptance(
 function createClarificationCandidates(questions: ClientFormQuestion[], answers: PersistedAnswer[]) {
   const values = mergedDraftAnswers(answers, [])
   const visible = evaluateVisibleFormQuestions(questions, values)
+  if (visible.some(q => q.key === 'wd_confirm')) return tileConcerns(visible, values)
   const byKey = new Map(answers.map((answer) => [answer.questionKey, answer]))
   return visible.flatMap((question) => {
     const answer = byKey.get(question.key)
@@ -588,6 +599,12 @@ export async function submitClientForm(db: PrismaClient, token: string, input: S
       })
       if (replay) return replayMutation(replay, 'SUBMIT')
       throw new InstallationFormConflictError()
+    }
+    if (questions.some(q => q.key === 'wd_confirm') && submission.revisionNumber > 1) {
+      // A new submitted revision must be reviewed before a new visit is confirmed.
+      await tx.installationOrder.updateMany({
+        where: { id: link.orderId, status: 'READY_TO_PLAN' }, data: { status: 'AWAITING_CLIENT' },
+      })
     }
     for (const clarification of clarificationCandidates) {
       await tx.installationClarification.upsert({
@@ -681,6 +698,7 @@ export async function listInstallationClarifications(db: InstallationDb, orderId
     const answer = storedAnswer ? formatHistoricalAnswer(question, storedAnswer) : undefined
     return {
       id: clarification.id,
+      ...(clarification.questionKey.startsWith('wd_r') ? { questionKey: clarification.questionKey } : {}),
       status: clarification.status,
       isBlocking: clarification.isBlocking,
       reason: clarification.reason,
@@ -689,7 +707,7 @@ export async function listInstallationClarifications(db: InstallationDb, orderId
       resolutionNote: clarification.resolutionNote,
       evidenceReference: clarification.evidenceReference,
       revisionNumber: clarification.sourceSubmission.revisionNumber,
-      questionLabel: question?.label ?? answer?.label ?? 'Pytanie archiwalne',
+      questionLabel: clarification.questionKey === 'wd_contact' ? 'Kontakt telefoniczny' : question?.label ?? answer?.label ?? 'Pytanie archiwalne',
       answer: answer?.displayValue ?? null,
     }
   })

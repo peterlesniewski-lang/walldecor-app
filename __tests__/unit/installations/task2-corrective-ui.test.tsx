@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { presentInstallerInstallationOrder } from '@/lib/installations/order-presenter'
 import { InstallationOrderDetail } from '@/components/installations/order-detail'
 import { RoomScopeEditor } from '@/components/installations/room-scope-editor'
 import { TemplateBuilder } from '@/components/installations/template-builder'
@@ -12,8 +13,14 @@ const archivedOrder = {
   id: 'archived-order', number: 'MON-ARCHIVED', status: 'ARCHIVED', archivedAt: '2026-08-22T12:00:00.000Z',
   client: { name: 'Archiwalny klient', email: 'archived@example.test', phone: '+48 501 000 000' },
   addressStreet: 'Dobra', addressBuildingNumber: '1', addressApartmentNumber: null, addressPostalCode: '00-001', addressCity: 'Warszawa',
+  primaryEmployeeId: 'owner', backupEmployeeId: 'backup',
   primaryEmployee: { firstName: 'Anna', lastName: 'Opiekun' }, backupEmployee: { firstName: 'Bartek', lastName: 'Zastępca' },
 }
+
+const installerOrder = presentInstallerInstallationOrder({
+  ...archivedOrder, id: 'installer-order', number: 'MON-INSTALLER', archivedAt: null, status: 'NEW',
+  client: { name: 'Klient montażu' },
+})
 
 const rooms = [{ id: 'room-1', name: 'Salon', sortOrder: 0, measurements: [], scopes: [{ id: 'scope-1', name: 'Ściana', sortOrder: 0, measurements: [], scopeProducts: [] }] }]
 const catalog = [{ id: 'category-1', name: 'Tapety', types: [{ id: 'type-1', name: 'Winylowe', products: [{ id: 'product-1', name: 'Ciepły len', code: null }] }] }]
@@ -28,7 +35,7 @@ describe('Task 2 corrective UI invariants', () => {
   it('renders an archived order as read-only even if a stale canEdit prop is true', () => {
     render(createElement(InstallationOrderDetail, {
       order: archivedOrder, employees: [], canEdit: true, canArchive: true, rooms, catalog,
-    } as never))
+    }))
 
     expect(screen.getByText('Karta jest zarchiwizowana. Historia i odpowiedzialność pozostają zachowane.')).toBeTruthy()
     expect(screen.queryByLabelText('Nazwa pomieszczenia')).toBeNull()
@@ -43,21 +50,27 @@ describe('Task 2 corrective UI invariants', () => {
 
   it('does not render client answers, evidence or link controls for a non-coordinator detail view', () => {
     render(createElement(InstallationOrderDetail, {
-      order: { ...archivedOrder, id: 'installer-order', archivedAt: null, status: 'NEW' },
+      order: installerOrder,
       employees: [],
       canEdit: false,
       rooms,
       catalog,
       clientLinks: [{ id: 'private-link', expiresAt: '2027-01-01T00:00:00.000Z', revokedAt: null, createdAt: '2026-08-22T12:00:00.000Z', lastOpenedAt: null, sentAt: null, sentById: null }],
       clarifications: [{
-        id: 'private-clarification', status: 'OPEN', isBlocking: true, questionKey: 'glify',
+        id: 'private-clarification', status: 'OPEN', isBlocking: true, questionLabel: 'Czy są glify?',
         reason: 'Klient wskazał odpowiedź.', revisionNumber: 1, answer: 'UNKNOWN',
         createdAt: '2026-08-22T12:00:00.000Z', resolution: null, resolutionNote: null, evidenceReference: 'wewnętrzny-dowód',
       }],
       readiness: { isReady: false, openBlockingCount: 1, submittedCount: 1 },
-      formRevisions: [{ revisionNumber: 1, status: 'SUBMITTED', submittedAt: '2026-08-22T12:00:00.000Z', answers: [{ questionKey: 'glify', normalizedValue: 'UNKNOWN', isUnknown: true }] }],
-    } as never))
+      formRevisions: [{
+        formSubmissionId: 'private-submission', revisionNumber: 1, status: 'SUBMITTED', submittedAt: '2026-08-22T12:00:00.000Z', templateVersion: 1,
+        questions: [{ key: 'glify', type: 'YES_NO_UNKNOWN', label: 'Czy są glify?' }],
+        answers: [{ questionKey: 'glify', type: 'YES_NO_UNKNOWN', label: 'Czy są glify?', value: 'UNKNOWN', displayValue: 'Nie wiem', isUnknown: true }],
+      }],
+    }))
 
+    expect(screen.getByRole('heading', { name: 'Ważne dla ekipy' })).toBeTruthy()
+    expect(screen.queryByText('Czy są glify?')).toBeNull()
     expect(screen.queryByText('Link dla klienta')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Do ustalenia przed montażem' })).toBeNull()
     expect(screen.queryByText('wewnętrzny-dowód')).toBeNull()
@@ -76,7 +89,7 @@ describe('Task 2 corrective UI invariants', () => {
         questions: [{ key: 'glify_history', type: 'YES_NO_UNKNOWN', label: 'Czy są glify?' }],
         answers: [{ questionKey: 'glify_history', label: 'Czy są glify?', type: 'YES_NO_UNKNOWN', value: 'NO', displayValue: 'Nie', isUnknown: false }],
       }],
-    } as never))
+    }))
 
     expect(screen.getByRole('heading', { name: 'Odpowiedzi klienta' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Zobacz odpowiedzi klienta' }))
@@ -95,7 +108,7 @@ describe('Task 2 corrective UI invariants', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(createElement(InstallationOrderDetail, {
       order: { ...archivedOrder, id: 'active-order', archivedAt: null, status: 'NEW' }, employees: [], canEdit: true, canArchive: false, rooms, catalog, publishedTemplates,
-    } as never))
+    }))
 
     await user.selectOptions(screen.getByLabelText('Wersja formularza dla zlecenia'), 'template-v1')
     await user.click(screen.getByRole('button', { name: 'Wybierz formularz' }))
@@ -344,7 +357,7 @@ describe('Task 2 corrective UI invariants', () => {
     const roomsWithCollection = [{
       id: 'room-collection', name: 'Salon kolekcji', sortOrder: 0, measurements: [], scopes: [{
         id: 'scope-collection', name: 'Ściana kolekcji', sortOrder: 0, measurements: [], scopeProducts: [{
-          id: 'scope-product-collection', catalogProductId: 'product-collection', productNameSnapshot: 'Misty Grey', productCodeSnapshot: 'MG-01', manufacturerSnapshot: 'WallDecor', collectionSnapshot: 'Misty', sortOrder: 0,
+          id: 'scope-product-collection', catalogProductId: 'product-collection', productNameSnapshot: 'Misty Grey', productCodeSnapshot: 'MG-01', manufacturerSnapshot: 'WallDecor', collectionSnapshot: 'Misty', batchSnapshot: null, sortOrder: 0,
         }],
       }],
     }]

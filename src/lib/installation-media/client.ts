@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { encryptedPhotoStore } from './photo-store'
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -330,6 +331,14 @@ export function privateMediaClientFromEnvironment() {
       : null
     const resolvedRoot = isolatedFilesystemTestRoot(process.env.INSTALLATION_MEDIA_TEST_ROOT, calendarDatabase)
     return filesystemPrivateMediaClient(resolvedRoot)
+  }
+  if (process.env.INSTALLATION_PHOTO_STORAGE === 'encrypted-volume') {
+    // Explicit production mode. Never fall back to a test adapter, nor silently
+    // change the destination when a configured media server becomes unavailable.
+    if (process.env.INSTALLATION_MEDIA_API_URL || process.env.INSTALLATION_MEDIA_API_TOKEN) {
+      throw new InstallationMediaClientError('Wybierz jeden magazyn zdjęć montażowych.')
+    }
+    return encryptedPhotoStore('/data/installation-photos', process.env.INSTALLATION_CLIENT_LINK_ENCRYPTION_KEY ?? '')
   }
   return createPrivateMediaClient({
     baseUrl: process.env.INSTALLATION_MEDIA_API_URL ?? '',

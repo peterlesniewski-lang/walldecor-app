@@ -1,3 +1,4 @@
+import { roomQuestionLabel } from './tile-rules'
 import { displayFormAnswer } from './form-answer-display'
 import { validateInstallationQuestionDefinitions } from './question-schema'
 import { evaluateVisibleFormQuestions, type FormAnswerValue, type FormQuestion } from './form-visibility'
@@ -51,10 +52,11 @@ function storedValue(answer: HistoricalAnswerInput, questionType?: FormQuestion[
 /** A malformed old snapshot is not a reason to hide the whole revision. */
 export function parseHistoricalSnapshotQuestions(schemaJson: string): FormQuestion[] {
   try {
-    const parsed = JSON.parse(schemaJson) as { templateId?: unknown; questions?: unknown }
+    const parsed = JSON.parse(schemaJson) as { templateId?: unknown; questions?: unknown; tileRooms?: { name: string }[] }
     if (typeof parsed.templateId !== 'string' || !Array.isArray(parsed.questions)) return []
     return validateInstallationQuestionDefinitions(parsed.templateId, parsed.questions).map((question) => ({
       ...question,
+      label: roomQuestionLabel(question.label, question.key, parsed.tileRooms),
       required: question.required === true,
     }))
   } catch {

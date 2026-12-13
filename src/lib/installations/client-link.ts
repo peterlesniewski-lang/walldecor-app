@@ -102,9 +102,14 @@ async function getActiveOrderSnapshot(db: InstallationDb, orderId: string, forLi
     include: {
       formSnapshots: { select: { id: true, templateVersion: true, schemaJson: true } },
       rooms: {
-        orderBy: { sortOrder: 'asc' },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
         select: {
+          id: true,
           name: true,
+          measurements: {
+            orderBy: { createdAt: 'asc' },
+            select: { value: true, secondaryValue: true, unit: true },
+          },
           scopes: {
             orderBy: { sortOrder: 'asc' },
             select: {
@@ -339,6 +344,30 @@ export async function resolveActiveClientLink(db: InstallationDb, token: string)
   return { ...link, lastOpenedAt: now }
 }
 
+/** A request goes to the salon's clarification queue; no SMS, email or call is sent. */
+export async function requestInstallationContact(db: PrismaClient, token: string) {
+  return db.$transaction(async tx => {
+    const link = await resolveActiveClientLink(tx, token)
+    const order = await getActiveOrderSnapshot(tx, link.orderId)
+    const snapshot = order.formSnapshots[0]
+    if (!Array.isArray(JSON.parse(snapshot.schemaJson).tileRooms)) throw new InstallationClientLinkNotFoundError()
+    const draft = await tx.installationFormSubmission.findUnique({
+      where: { draftKey: order.id }, select: { id: true, formSnapshotId: true, status: true },
+    })
+    if (!draft || draft.formSnapshotId !== snapshot.id || draft.status !== 'DRAFT') throw new InstallationClientLinkNotFoundError()
+    const key = { sourceSubmissionId: draft.id, questionKey: 'wd_contact', reasonCode: 'CALL_REQUEST' }
+    const previous = await tx.installationClarification.findUnique({
+      where: { sourceSubmissionId_questionKey_reasonCode: key }, select: { status: true },
+    })
+    if (previous?.status === 'OPEN') return { requested: true }
+    if (previous) return { requested: false }
+    await tx.installationClarification.create({
+      data: { ...key, orderId: order.id, reason: 'Klient prosi o telefon w sprawie montażu.', isBlocking: true },
+    })
+    return { requested: true }
+  })
+}
+
 async function ensureCurrentDraft(db: InstallationDb, orderId: string, formSnapshotId: string) {
   const existing = await db.installationFormSubmission.findUnique({
     where: { draftKey: orderId },
@@ -443,14 +472,28 @@ export async function loadPublicInstallationProjection(db: PrismaClient, token: 
     include: { answers: { orderBy: { questionKey: 'asc' } } },
   })
   const submission = draft ?? latestSubmitted ?? await ensureCurrentDraft(db, order.id, snapshot.id)
-  const schema = JSON.parse(snapshot.schemaJson) as { questions?: unknown[] }
+  const schema = JSON.parse(snapshot.schemaJson) as { questions?: unknown[]; tileRooms?: { id: string; name: string }[] }
   const files = await listPublicClientFiles(db, order.id)
+  // Keep the original question-to-room mapping even if the coordinator reorders
+  // rooms. Never expose the internal IDs or measurement authors to a bearer link.
+  const rooms = schema.tileRooms?.map(saved => {
+    const current = order.rooms.find(room => room.id === saved.id)
+    return { name: saved.name, measurements: current?.measurements ?? [], scopes: current?.scopes ?? [] }
+  }) ?? order.rooms
+  const contactRequested = schema.tileRooms && Boolean(await db.installationClarification.findFirst({
+    where: { orderId: order.id, reasonCode: 'CALL_REQUEST', status: 'OPEN' }, select: { id: true },
+  }))
   return {
     brand: 'WallDecor' as const,
+    ...(schema.tileRooms ? { contactRequested } : {}),
     number: order.number,
     contact: publicWallDecorContact(),
-    rooms: order.rooms.map((room) => ({
+    rooms: rooms.map((room) => ({
       name: room.name,
+      ...(schema.tileRooms ? { measurements: room.measurements.map(m => {
+        const parts = [m.value, m.secondaryValue].filter(v => v !== null).map(v => String(v).replace('.', ','))
+        return parts.join(' × ') + ' ' + m.unit
+      }) } : {}),
       scopes: room.scopes.map((scope) => ({
         name: scope.name,
         products: scope.scopeProducts.map((product) => ({

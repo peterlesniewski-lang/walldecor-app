@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import css from './installer-work.module.css'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AcceptanceResult, AcceptanceSnapshot, AcceptanceWorkResult } from '@/lib/installations/acceptance-protocol'
@@ -16,7 +17,7 @@ type Protocol = {
   installerSignedAt: Date | string | null
 }
 
-export function InstallerProtocolEditor({ protocol, initialPhotos, unilateral }: { protocol: Protocol; initialPhotos: Array<{ id: string; name: string }>; unilateral: { id: string; status: string } | null }) {
+export function InstallerProtocolEditor({ protocol, initialPhotos, unilateral, onHold = false }: { protocol: Protocol; onHold?: boolean; initialPhotos: Array<{ id: string; name: string }>; unilateral: { id: string; status: string } | null }) {
   const router = useRouter()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
@@ -53,7 +54,7 @@ export function InstallerProtocolEditor({ protocol, initialPhotos, unilateral }:
   }
 
   function start(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (signed) return
+    if (signed || busy) return
     const canvas = canvasRef.current!
     canvas.setPointerCapture(event.pointerId)
     const ctx = canvas.getContext('2d')!
@@ -90,8 +91,8 @@ export function InstallerProtocolEditor({ protocol, initialPhotos, unilateral }:
       const form = new FormData()
       form.append('file', file)
       const response = await fetch(`/api/installations/${protocol.orderId}/protocols/${protocol.id}/photos`, { method: 'POST', body: form })
-      const body = await response.json()
-      if (!response.ok) throw new Error(body.error ?? 'Nie udało się dodać zdjęcia.')
+      const body = await response.json().catch(() => null)
+      if (!response.ok || !body?.photo?.id) throw new Error(body?.error ?? 'Nie zapisano zdjęcia. Spróbuj ponownie lub podpisz protokół bez zdjęcia.')
       setPhotos((current) => [...current, { id: body.photo.id, name: body.photo.originalFilename }])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Nie udało się dodać zdjęcia.')
@@ -102,6 +103,10 @@ export function InstallerProtocolEditor({ protocol, initialPhotos, unilateral }:
 
   async function sign() {
     if (!hasSignature || !canvasRef.current) { setError('Złóż podpis przed zapisaniem.'); return }
+    if (results.some(item => item.result !== 'DONE' && !item.note.trim())) {
+      setError('Opisz powód przy każdej pracy wykonanej częściowo lub niewykonanej.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -166,77 +171,78 @@ export function InstallerProtocolEditor({ protocol, initialPhotos, unilateral }:
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12" style={{ color: 'var(--wd-dark)' }}>
+    <article className={[css.theme, css.editor].join(' ')}>
       <Link className="text-sm font-bold underline underline-offset-4" href={`/installations/${protocol.orderId}#acceptance`}>← Wróć do karty montażu</Link>
-      <header className="mt-8 border-b-2 pb-7" style={{ borderColor: 'var(--wd-dark)' }}>
-        <p className="text-xs font-black uppercase tracking-[0.24em]" style={{ color: '#8C5718' }}>{protocol.snapshot.orderNumber} · protokół wykonawcy · wersja {protocol.revision}</p>
-        <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl" style={{ fontFamily: 'var(--font-client-display)' }}>{protocol.snapshot.workType}</h1>
+      <header className="mt-8 border-b-2 pb-7">
+        <p className="text-xs font-black uppercase tracking-[0.24em]">{protocol.snapshot.orderNumber} · protokół wykonawcy · wersja {protocol.revision}</p>
+        <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">{protocol.snapshot.workType}</h1>
         <p className="mt-3 text-sm">{protocol.snapshot.address} · {protocol.snapshot.installerName}</p>
         <p className="mt-1 text-sm font-semibold">Wizyta: {protocol.snapshot.visitStartsAt ? formatWarsawDateTime(protocol.snapshot.visitStartsAt) : 'data nieustalona'}</p>
-        <p className="mt-1 text-sm" style={{ color: 'var(--wd-text-muted)' }}>{protocol.status === 'INSTALLER_SIGNED' ? 'Podpis wykonawcy został zapisany. Protokół oczekuje na decyzję klienta.' : signed ? 'Protokół został utrwalony.' : 'Zaznacz rzeczywisty wynik każdej pracy, a następnie podpisz.'}</p>
+        <p className="mt-1 text-sm">{protocol.status === 'INSTALLER_SIGNED' ? 'Podpis wykonawcy został zapisany. Protokół oczekuje na decyzję klienta.' : signed ? 'Protokół został utrwalony.' : 'Zaznacz rzeczywisty wynik każdej pracy, a następnie podpisz.'}</p>
       </header>
+      {onHold && !signed && <p className={css.alert} role="status">Wizyta wstrzymana. Poczekaj na decyzję salonu przed podpisaniem protokołu.</p>}
       <div className="mt-7 space-y-4">
         {protocol.snapshot.items.map((item, index) => {
           const value = results.find((result) => result.scopeId === item.scopeId)!
           return <section key={item.scopeId} className="rounded-xl border border-black/15 bg-white p-5 shadow-sm">
-            <p className="text-xs font-black uppercase tracking-widest" style={{ color: '#8C5718' }}>{String(index + 1).padStart(2, '0')} / {item.roomName}</p>
+            <p className="text-xs font-black uppercase tracking-widest">{String(index + 1).padStart(2, '0')} / {item.roomName}</p>
             <h2 className="mt-2 text-lg font-extrabold">{item.scopeName}</h2>
-            {item.products.length > 0 && <p className="mt-1 text-sm" style={{ color: 'var(--wd-text-muted)' }}>{item.products.map((product) => product.name).filter(Boolean).join(' · ')}</p>}
+            {item.products.length > 0 && <p className="mt-1 text-sm">{item.products.map((product) => product.name).filter(Boolean).join(' · ')}</p>}
             <label className="mt-5 block text-sm font-bold" htmlFor={`result-${item.scopeId}`}>Wynik pracy</label>
-            <select id={`result-${item.scopeId}`} disabled={signed} value={value.result} onChange={(event) => updateResult(item.scopeId, { result: event.target.value as AcceptanceWorkResult })}
+            <select id={`result-${item.scopeId}`} disabled={signed || busy} value={value.result} onChange={(event) => updateResult(item.scopeId, { result: event.target.value as AcceptanceWorkResult })}
               className="mt-2 min-h-11 w-full rounded-lg border border-black/25 bg-white px-3 text-sm">
               <option value="DONE">Wykonano</option><option value="PARTIAL">Wykonano częściowo</option><option value="NOT_DONE">Nie wykonano</option>
             </select>
             <label className="mt-4 block text-sm font-bold" htmlFor={`note-${item.scopeId}`}>{value.result === 'DONE' ? 'Opis (opcjonalnie)' : 'Opis powodu (wymagany)'}</label>
-            <textarea id={`note-${item.scopeId}`} disabled={signed} value={value.note} onChange={(event) => updateResult(item.scopeId, { note: event.target.value })}
+            <textarea id={`note-${item.scopeId}`} disabled={signed || busy} value={value.note} onChange={(event) => updateResult(item.scopeId, { note: event.target.value })}
               maxLength={2000} rows={2} className="mt-2 w-full rounded-lg border border-black/25 bg-white px-3 py-2 text-sm" />
           </section>
         })}
       </div>
       <section className="mt-6 rounded-xl border border-black/15 bg-white p-5">
-        <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-client-display)' }}>Zdjęcia prac</h2>
-        <p className="mt-1 text-sm" style={{ color: 'var(--wd-text-muted)' }}>Zdjęcia są opcjonalne. Protokół możesz podpisać bez nich.</p>
+        <h2 className="text-2xl font-bold">Zdjęcia prac</h2>
+        <p className="mt-1 text-sm">Zdjęcia są opcjonalne. Protokół możesz podpisać bez nich.</p>
         {photos.length > 0 && <ul className="mt-3 list-inside list-disc text-sm">{photos.map((photo) => <li key={photo.id}>{signed ? <a className="underline underline-offset-4" href={`/api/installations/${protocol.orderId}/protocols/${protocol.id}/photos/${photo.id}`} target="_blank" rel="noreferrer">{photo.name}</a> : photo.name}</li>)}</ul>}
         {!signed && <label className="mt-4 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-black/30 px-5 text-sm font-bold">
           {uploading ? 'Przesyłanie zdjęcia…' : 'Dodaj zdjęcie'}
-          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file); event.target.value = '' }} />
+          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || uploading} className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file); event.target.value = '' }} />
         </label>}
       </section>
       {!signed && <section className="mt-8 rounded-xl border border-black/15 bg-white p-5">
-        <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-client-display)' }}>Podpis wykonawcy</h2>
-        <p className="mt-1 text-sm" style={{ color: 'var(--wd-text-muted)' }}>Podpisujesz przedstawiony wyżej stan prac.</p>
+        <h2 className="text-2xl font-bold">Podpis wykonawcy</h2>
+        <p className="mt-1 text-sm">Podpisujesz przedstawiony wyżej stan prac.</p>
         <canvas ref={canvasRef} width={650} height={180} aria-label="Pole podpisu wykonawcy" onPointerDown={start} onPointerMove={move} onPointerUp={() => { drawing.current = false }} onPointerCancel={() => { drawing.current = false }}
           className="mt-4 h-40 w-full touch-none rounded-lg border border-dashed border-black/35 bg-white" />
-        <button type="button" onClick={clearSignature} className="mt-2 text-sm font-bold underline underline-offset-4">Wyczyść podpis</button>
+        <button type="button" disabled={busy} onClick={clearSignature} className="mt-2 text-sm font-bold underline underline-offset-4">Wyczyść podpis</button>
         {error && <p role="alert" className="mt-3 text-sm font-bold text-red-800">{error}</p>}
-        <button type="button" disabled={busy || uploading} onClick={sign} className="mt-6 min-h-12 w-full rounded-full px-6 font-bold text-white disabled:opacity-50" style={{ background: 'var(--wd-dark)' }}>{busy ? 'Zapisywanie…' : 'Podpisz protokół'}</button>
+        <button type="button" disabled={onHold || busy || uploading} onClick={sign} className="mt-6 min-h-12 w-full rounded-full px-6 font-bold text-white disabled:opacity-50">{busy ? 'Zapisywanie…' : 'Podpisz protokół'}</button>
       </section>}
-      {protocol.status === 'INSTALLER_SIGNED' && <section className="mt-8 rounded-xl border-2 p-5" style={{ borderColor: 'var(--wd-dark)', background: 'var(--wd-sand-light)' }}>
-        <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-client-display)' }}>Przekaż klientowi</h2>
+      {protocol.status === 'INSTALLER_SIGNED' && <section className="mt-8 rounded-xl border-2 p-5">
+        <h2 className="text-2xl font-bold">Przekaż klientowi</h2>
         <p className="mt-2 text-sm">Otwórz oddzielny widok odbioru i przekaż telefon klientowi lub jego przedstawicielowi. Widok pokazuje wyłącznie protokół.</p>
         {error && <p role="alert" className="mt-3 text-sm font-bold text-red-800">{error}</p>}
-        <button type="button" disabled={handoffBusy} onClick={openClientView} className="mt-5 min-h-12 w-full rounded-full px-6 font-bold text-white disabled:opacity-50" style={{ background: 'var(--wd-dark)' }}>{handoffBusy ? 'Otwieranie…' : 'Otwórz widok klienta na tym telefonie'}</button>
+        <button type="button" disabled={handoffBusy} onClick={openClientView} className="mt-5 min-h-12 w-full rounded-full px-6 font-bold text-white disabled:opacity-50">{handoffBusy ? 'Otwieranie…' : 'Otwórz widok klienta na tym telefonie'}</button>
       </section>}
       {['INSTALLER_SIGNED', 'REFUSED', 'UNILATERAL'].includes(protocol.status) && <section className="mt-6 rounded-xl border border-amber-800 bg-amber-50 p-5">
-        <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-client-display)' }}>{protocol.status === 'REFUSED' ? 'Klient odmówił odbioru' : unilateral?.status === 'SIGNED' ? 'Protokół jednostronny podpisany' : 'Klient nie może potwierdzić na miejscu?'}</h2>
+        <h2 className="text-2xl font-bold">{protocol.status === 'REFUSED' ? 'Klient odmówił odbioru' : unilateral?.status === 'SIGNED' ? 'Protokół jednostronny podpisany' : 'Klient nie może potwierdzić na miejscu?'}</h2>
         <p className="mt-2 text-sm">{protocol.status === 'REFUSED' ? 'Sporządź osobny protokół jednostronny z opisem odmowy.' : 'Przy nieobecności lub braku odpowiedzi zapisz okoliczności w osobnym protokole. Nie będzie to odbiór klienta.'}</p>
         {error && <p role="alert" className="mt-3 text-sm font-bold text-red-800">{error}</p>}
         <button type="button" disabled={unilateralBusy} onClick={openUnilateral} className="mt-4 min-h-11 rounded-full border border-amber-900 px-5 text-sm font-bold disabled:opacity-50">{unilateralBusy ? 'Otwieranie…' : unilateral ? 'Otwórz protokół jednostronny' : 'Przygotuj protokół jednostronny'}</button>
       </section>}
       {signed && <section className="mt-6 rounded-xl border border-black/15 bg-white p-5">
-        <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-client-display)' }}>Link dla klienta</h2>
+        <h2 className="text-2xl font-bold">Link dla klienta</h2>
         <p className="mt-2 text-sm">Wyślij osobny link do tego protokołu na adres e-mail z karty montażu. Jest ważny przez 90 dni.</p>
         {emailLinks.find((link) => !link.revokedAt && new Date(link.expiresAt) > new Date()) && <p className="mt-3 text-sm font-semibold">Aktywny link wysłano do {emailLinks.find((link) => !link.revokedAt && new Date(link.expiresAt) > new Date())?.recipientEmail}.</p>}
         {error && <p role="alert" className="mt-3 text-sm font-bold text-red-800">{error}</p>}
         <div className="mt-4 flex flex-wrap gap-3">
-          <button type="button" disabled={emailBusy} onClick={sendEmailLink} className="min-h-11 rounded-full px-5 text-sm font-bold text-white disabled:opacity-50" style={{ background: 'var(--wd-dark)' }}>{emailBusy ? 'Przetwarzanie…' : 'Wyślij link e-mailem'}</button>
+          <button type="button" disabled={emailBusy} onClick={sendEmailLink} className="min-h-11 rounded-full px-5 text-sm font-bold text-white disabled:opacity-50">{emailBusy ? 'Przetwarzanie…' : 'Wyślij link e-mailem'}</button>
           {emailLinks.filter((link) => !link.revokedAt && new Date(link.expiresAt) > new Date()).map((link) => <button key={link.id} type="button" disabled={emailBusy} onClick={() => revokeEmailLink(link.id)} className="min-h-11 rounded-full border border-black/30 px-5 text-sm font-bold disabled:opacity-50">Cofnij link</button>)}
         </div>
       </section>}
       {['ACCEPTED', 'ACCEPTED_WITH_REMARKS', 'REFUSED', 'UNILATERAL'].includes(protocol.status) && <div className="mt-6 flex flex-wrap gap-3">
-        <a href={`/api/installations/${protocol.orderId}/protocols/${protocol.id}/pdf`} className="inline-flex min-h-11 items-center rounded-full px-5 text-sm font-bold text-white" style={{ background: 'var(--wd-dark)' }}>Pobierz PDF protokołu</a>
+        <a href={`/api/installations/${protocol.orderId}/protocols/${protocol.id}/pdf`} className="inline-flex min-h-11 items-center rounded-full px-5 text-sm font-bold text-white">Pobierz PDF protokołu</a>
         {unilateral?.status === 'SIGNED' && <a href={`/api/installations/${protocol.orderId}/protocols/${protocol.id}/pdf?kind=UNILATERAL`} className="inline-flex min-h-11 items-center rounded-full border border-black/30 px-5 text-sm font-bold">Pobierz PDF jednostronny</a>}
       </div>}
-    </main>
+    </article>
   )
 }

@@ -1,10 +1,12 @@
 'use client'
 
+import { photoError, photoHint, photoMime } from './wallpaper-images'
 import { useEffect, useRef, useState } from 'react'
 
 type State = 'redeeming' | 'ready' | 'uploading' | 'done' | 'unavailable' | 'error'
 
 export function MobileUpload({ code }: { code: string }) {
+  const [photosOnly, setPhotosOnly] = useState(false)
   const [state, setState] = useState<State>('redeeming')
   const [message, setMessage] = useState('Przygotowujemy bezpieczne dodanie pliku…')
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -15,7 +17,12 @@ export function MobileUpload({ code }: { code: string }) {
       .then(async (response) => {
         if (!alive) return
         if (!response.ok) { setState('unavailable'); setMessage('Ten kod został już wykorzystany, wygasł albo został wycofany.'); return }
-        setState('ready'); setMessage('Dodaj zdjęcie lub plik dotyczący wskazanego miejsca.')
+        const payload = await response.json().catch(() => null)
+        if (!alive) return
+        const photos = payload?.questionKey === 'wd_photos'
+        setPhotosOnly(photos)
+        setState('ready')
+        setMessage(photos ? photoHint : 'Dodaj zdjęcie lub plik dotyczący wskazanego miejsca.')
       })
       .catch(() => { if (alive) { setState('error'); setMessage('Nie udało się otworzyć bezpiecznego przekazania. Spróbuj ponownie.') } })
     return () => { alive = false }
@@ -23,6 +30,8 @@ export function MobileUpload({ code }: { code: string }) {
 
   async function upload(file: File | undefined) {
     if (!file || state === 'uploading' || state === 'done') return
+    const issue = photosOnly && photoError(file)
+    if (issue) { setMessage(issue); return }
     setState('uploading'); setMessage('Dodajemy plik…')
     const data = new FormData()
     data.set('file', file)
@@ -48,7 +57,7 @@ export function MobileUpload({ code }: { code: string }) {
         </label>
         <label className="block cursor-pointer rounded-2xl border px-4 py-4 text-center text-sm font-bold" style={{ borderColor: 'rgba(33,33,30,.18)' }}>
           Wybierz z urządzenia
-          <input aria-label="Wybierz z urządzenia" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={(event) => void upload(event.currentTarget.files?.[0])} />
+          <input aria-label="Wybierz z urządzenia" type="file" accept={photosOnly ? photoMime : photoMime + ',application/pdf'} className="sr-only" onChange={(event) => void upload(event.currentTarget.files?.[0])} />
         </label>
       </div>}
       {(state === 'redeeming' || state === 'uploading') && <div className="mt-7 h-1 overflow-hidden rounded-full" style={{ background: '#e8e4dc' }}><div className="h-full w-2/3 animate-pulse rounded-full" style={{ background: '#8c5718' }} /></div>}

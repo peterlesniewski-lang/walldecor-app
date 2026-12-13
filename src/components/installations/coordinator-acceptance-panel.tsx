@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatWarsawDateTime } from '@/lib/installations/visit-time'
 
@@ -65,6 +65,14 @@ export function CoordinatorAcceptancePanel({ orderId, protocols, canManage }: { 
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
+  // A client may have signed while the coordinator was reviewing visit issues.
+  useEffect(() => {
+    const refreshProtocol = () => {
+      if (window.location.hash === '#acceptance') router.refresh()
+    }
+    window.addEventListener('hashchange', refreshProtocol)
+    return () => window.removeEventListener('hashchange', refreshProtocol)
+  }, [router])
   async function send(protocolId: string) {
     setBusy(protocolId); setError('')
     try {

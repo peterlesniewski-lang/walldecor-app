@@ -20,6 +20,7 @@ export default async function NewInstallationOrderPage() {
 
   return <InstallationOrderForm
     mode="create"
+    twentyConfigured={Boolean(process.env.TWENTY_API_KEY?.trim())}
     employees={employees}
     primaryEmployeeIdLocked={viewer.role === 'EMPLOYEE' ? viewer.employeeId ?? undefined : undefined}
   />

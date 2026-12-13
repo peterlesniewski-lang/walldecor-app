@@ -1,8 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { evaluateVisibleFormQuestions, type FormAnswerValue, type FormQuestion } from '@/lib/installations/form-visibility'
+import { evaluateVisibleFormQuestions, filterVisibleAnswerValues, type FormAnswerValue, type FormQuestion } from '@/lib/installations/form-visibility'
+import { WallpaperForm } from './wallpaper-form'
+import { issue } from './wallpaper-questions'
+import Image from 'next/image'
+import { photoError, photoHint, photoLimit, photoMime } from './wallpaper-images'
+import { Camera, Images } from 'lucide-react'
 import { ClientQuestionRenderer } from './question-renderer'
+import { getPreparationContext } from '@/lib/installations/preparation-context'
+import { useGuide } from './preparation-links'
 import styles from './client-installation-form.module.css'
 
 type AnswerValue = FormAnswerValue
@@ -14,7 +21,8 @@ type Submission = {
 }
 export type ClientFormProjection = {
   brand: 'WallDecor'; number: string; contact: { label: 'WallDecor'; email: string }
-  rooms: Array<{ name: string; scopes: Array<{ name: string; products: Array<{ name: string; code: string | null; manufacturer: string | null; collection: string | null }> }> }>
+  contactRequested?: boolean
+  rooms: Array<{ name: string; measurements?: string[]; scopes: Array<{ name: string; products: Array<{ name: string; code: string | null; manufacturer: string | null; collection: string | null }> }> }>
   form: { templateVersion: number; questions: Question[] }
   submission: Submission
   canStartCorrection: boolean
@@ -127,6 +135,8 @@ function JobMap({ rooms }: Pick<ClientFormProjection, 'rooms'>) {
 export function ClientInstallationForm({ token, initialProjection }: { token: string; initialProjection: ClientFormProjection }) {
   const [projection, setProjection] = useState(initialProjection)
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>(() => mapAnswers(initialProjection.submission))
+  const wallpaper = projection.form.questions.some(q => q.key === 'wd_confirm')
+  const [uploadingFile, setUploadingFile] = useState(false)
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -167,16 +177,22 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
   ])
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
 
+  function mergePending(submission: Submission, questions = projection.form.questions) {
+    const next = mapAnswers(submission)
+    for (const [key, value] of Object.entries(pendingRef.current)) {
+      if (value === null) delete next[key]
+      else next[key] = value
+    }
+    return wallpaper ? filterVisibleAnswerValues(questions, next) : next
+  }
+
   function adoptSubmission(submission: Submission, preservePending = false) {
     if (submission.status === 'SUBMITTED') {
       pendingRef.current = {}
       autosaveAttemptRef.current = null
       if (timerRef.current) clearTimeout(timerRef.current)
     }
-    const pendingAnswers = preservePending && submission.status === 'DRAFT'
-      ? Object.fromEntries(Object.entries(pendingRef.current).flatMap(([key, value]) => value === null ? [] : [[key, value]]))
-      : {}
-    const nextAnswers = { ...mapAnswers(submission), ...pendingAnswers }
+    const nextAnswers = preservePending && submission.status === 'DRAFT' ? mergePending(submission) : mapAnswers(submission)
     submissionRef.current = submission
     setProjection((current) => ({ ...current, submission, canStartCorrection: submission.status === 'SUBMITTED' }))
     answersRef.current = nextAnswers
@@ -194,8 +210,7 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
       if (timerRef.current) clearTimeout(timerRef.current)
     }
     submissionRef.current = latest.submission
-    const pendingAnswers = Object.fromEntries(Object.entries(pendingRef.current).flatMap(([key, value]) => value === null ? [] : [[key, value]]))
-    answersRef.current = { ...mapAnswers(latest.submission), ...pendingAnswers }
+    answersRef.current = mergePending(latest.submission, latest.form.questions)
     setProjection(latest)
     setAnswers(answersRef.current)
     return latest
@@ -229,6 +244,12 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
             if (!visibleKeys.has(questionKey)) delete pendingRef.current[questionKey]
           }
           if (Object.keys(pendingRef.current).length === 0) continue
+          // Keep partial measurements editable. Retrying an invalid autosave
+          // verbatim would otherwise block every subsequent correction.
+          if (wallpaper && projection.form.questions.some(q => q.type === 'DIMENSION' && visibleKeys.has(q.key) && issue(q, answersRef.current[q.key]))) {
+            setSaveState('error')
+            return false
+          }
           const submission = submissionRef.current
           if (submission.status !== 'DRAFT') return false
           autosaveAttemptRef.current = {
@@ -284,17 +305,33 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
   }
 
   function queueAnswer(questionKey: string, value: PendingAnswerValue) {
+    queueAnswers({ [questionKey]: value })
+  }
+
+  function queueAnswers(patch: Record<string, PendingAnswerValue>) {
     const next = { ...answersRef.current }
-    if (value === null) delete next[questionKey]
-    else next[questionKey] = value
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null) delete next[key]
+      else next[key] = value
+      pendingRef.current[key] = value
+    }
+    const nextVisible = evaluateVisibleFormQuestions(projection.form.questions, next)
+    if (wallpaper) {
+      // Deselecting a tile also discards its descendants before the debounce.
+      // A quick re-selection must not revive the old answers on the server.
+      const shown = new Set(nextVisible.map(q => q.key))
+      for (const key of Object.keys(next)) {
+        if (shown.has(key)) continue
+        delete next[key]
+        pendingRef.current[key] = null
+      }
+    }
     answersRef.current = next
     setAnswers(next)
-    const nextVisible = evaluateVisibleFormQuestions(projection.form.questions, next)
     setFieldErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => {
       const question = nextVisible.find((item) => item.key === key)
       return question && !hasValidAnswer(question, next[key])
     })))
-    pendingRef.current[questionKey] = value
     submitAttemptRef.current = null
     // A local change is not saved until the queue reaches the server.  Mark it
     // immediately so a debounce window can never claim that a newer answer is
@@ -408,6 +445,8 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
   }
 
   const submitted = projection.submission.status === 'SUBMITTED'
+  const preparation = wallpaper ? null : getPreparationContext(projection.rooms, visible, answers)
+  const guide = useGuide(preparation, projection.number, submitted)
   const requiresVisitFeeAcceptance = Boolean(projection.visitFee && !projection.visitFee.clientAcceptedAt)
   const filesByQuestion = useMemo(() => {
     const grouped = new Map<string, string[]>()
@@ -422,7 +461,58 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
     onToggle={(checked) => { setVisitFeeAccepted(checked); if (!submitted) submitAttemptRef.current = null }}
     onConfirm={() => void acceptVisitFee()}
   />
-  return <main className={styles.shell}>
+  if (wallpaper) return <WallpaperForm
+    key={projection.submission.status + '-' + projection.submission.revisionNumber}
+    projection={projection}
+    answers={answers}
+    update={queueAnswers}
+    submit={() => void submit()}
+    busy={submitting || uploadingFile}
+    startCorrection={() => void startCorrection()}
+    fee={visitFeeSection}
+    needsAcceptance={requiresVisitFeeAcceptance && !visitFeeAccepted}
+    fieldErrors={fieldErrors}
+    validationAttempt={validationAttempt}
+    error={error}
+    saveState={saveState}
+    retry={() => void persist()}
+    requestContact={async () => {
+      setError('')
+      try {
+        const response = await fetch('/api/public/installations/' + encodeURIComponent(token) + '/contact', { method: 'POST' })
+        const result = await response.json() as { requested?: boolean; error?: string }
+        if (!response.ok || !result.requested) throw new Error(result.error || 'Nie udało się przekazać prośby o kontakt.')
+        return true
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Nie udało się przekazać prośby o kontakt.')
+        return false
+      }
+    }}
+    controls={question => <ClientFileControl
+      token={token}
+      question={question}
+      error={fieldErrors[question.key]}
+      errorId={'question-error-' + question.key}
+      validationAttempt={validationAttempt}
+      loadExistingFiles
+      onUploading={setUploadingFile}
+      onFileNames={names => setProjection(current => ({
+        ...current,
+        files: [
+          ...current.files.filter(file => file.questionKey !== question.key),
+          ...names.map(name => ({ questionKey: question.key, originalFilename: name, createdAt: '' })),
+        ],
+      }))}
+      onFilesPresent={() => setFieldErrors(current => {
+        if (!current[question.key]) return current
+        const next = { ...current }
+        delete next[question.key]
+        return next
+      })}
+    />}
+  />
+  return <main className={styles.shell} hidden={guide?.open}>
+    {guide?.page}
     <div className={styles.frame}>
       <p className={styles.kicker}>{projection.brand} · przygotowanie montażu</p>
       <h1 className={styles.title}>Dzień dobry.</h1>
@@ -433,14 +523,16 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
       {submitted ? <section className={styles.confirmation} aria-live="polite">
         <strong>Formularz został wysłany.</strong><br />Zapisaliśmy wersję {projection.submission.revisionNumber}. Odpowiedzi wymagające ustalenia omówimy przed montażem.
         <div style={{ marginTop: 12 }}><button type="button" className={styles.secondary} onClick={() => void startCorrection()} disabled={submitting}>Zgłoś korektę</button></div>
+        {guide?.links}
         {visitFeeSection}
         {error && <p role="alert" className={styles.error}>{error}</p>}
       </section> : <form ref={formRef} className={styles.form} onSubmit={(event) => { event.preventDefault(); void submit() }}>
         <section className={styles.section} aria-labelledby="questions-heading">
           <h2 id="questions-heading" className={styles.sectionHeading}>Krótka rozmowa o miejscu montażu</h2>
           <p className={styles.sectionHelp}>Odpowiadaj po kolei. Formularz zapisuje zmiany automatycznie.</p>
+          {!preparation?.primerKeys.length && guide?.links}
           <div className={styles.questions}>{groups.map((group, index) => <div className={styles.questionGroup} key={group.map((question) => question.key).join(':')} aria-label={`Część ${index + 1} formularza`}>
-            {group.map((question) => <ClientQuestionRenderer key={question.key} question={question} questions={projection.form.questions} value={answers[question.key]} mode="interactive" error={fieldErrors[question.key]} errorId={`question-error-${question.key}`} onChange={(value) => queueAnswer(question.key, value)} fileContent={question.type === 'FILE' ? <ClientFileControl token={token} question={question} error={fieldErrors[question.key]} errorId={`question-error-${question.key}`} validationAttempt={validationAttempt} onFilesPresent={() => setFieldErrors((current) => {
+            {group.map((question) => <ClientQuestionRenderer key={question.key} question={question} questions={projection.form.questions} value={answers[question.key]} mode="interactive" guidance={preparation?.primerKeys.includes(question.key) ? guide?.links : null} error={fieldErrors[question.key]} errorId={`question-error-${question.key}`} onChange={(value) => queueAnswer(question.key, value)} fileContent={question.type === 'FILE' ? <ClientFileControl token={token} question={question} error={fieldErrors[question.key]} errorId={`question-error-${question.key}`} validationAttempt={validationAttempt} onFilesPresent={() => setFieldErrors((current) => {
               if (!current[question.key]) return current
               const next = { ...current }; delete next[question.key]; return next
             })} loadExistingFiles={projection.submission.revisionNumber > 1} /> : undefined} />)}
@@ -464,11 +556,15 @@ export function ClientInstallationForm({ token, initialProjection }: { token: st
   </main>
 }
 
-function ClientFileControl({ token, question, loadExistingFiles, error, errorId, validationAttempt, onFilesPresent }: { token: string; question: Question; loadExistingFiles: boolean; error?: string; errorId: string; validationAttempt: number; onFilesPresent: () => void }) {
+function ClientFileControl({ token, question, loadExistingFiles, error, errorId, validationAttempt, onFilesPresent, onUploading, onFileNames }: { onUploading?: (loading: boolean) => void; onFileNames?: (names: string[]) => void; token: string; question: Question; loadExistingFiles: boolean; error?: string; errorId: string; validationAttempt: number; onFilesPresent: () => void }) {
   const [files, setFiles] = useState<Array<{ id: string; originalFilename: string }>>([])
+  const photosOnly = question.key === 'wd_photos'
+  const full = photosOnly && files.length >= photoLimit
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState('')
   const [handoff, setHandoff] = useState<null | { id: string; qrSvg: string; expiresAt: string }>(null)
+  const namesRef = useRef(onFileNames)
+  namesRef.current = onFileNames
   const onFilesPresentRef = useRef(onFilesPresent)
   onFilesPresentRef.current = onFilesPresent
 
@@ -477,6 +573,7 @@ function ClientFileControl({ token, question, loadExistingFiles, error, errorId,
     if (!response.ok) return false
     const data = await response.json() as { files?: Array<{ id: string; originalFilename: string }> }
     setFiles(data.files ?? [])
+    namesRef.current?.((data.files ?? []).map(file => file.originalFilename))
     if (data.files?.length) onFilesPresentRef.current()
     return true
   }, [question.key, token])
@@ -491,7 +588,7 @@ function ClientFileControl({ token, question, loadExistingFiles, error, errorId,
   // A FILE control can mount with files inherited from a submitted revision
   // after the customer explicitly opens a correction. Load them without
   // requiring a new QR handoff or a duplicate upload.
-  useEffect(() => { if (loadExistingFiles) void refreshFiles() }, [loadExistingFiles, refreshFiles])
+  useEffect(() => { if (loadExistingFiles) void refreshFiles().catch(() => setMessage('Nie udało się pobrać listy plików.')) }, [loadExistingFiles, refreshFiles])
 
   useEffect(() => {
     if (!handoff) return
@@ -504,6 +601,9 @@ function ClientFileControl({ token, question, loadExistingFiles, error, errorId,
 
   async function upload(file: File | undefined) {
     if (!file || uploading) return
+    const issue = photosOnly && photoError(file, files.length)
+    if (issue) { setMessage(issue); return }
+    onUploading?.(true)
     setUploading(true); setMessage('Dodajemy plik…')
     const data = new FormData()
     data.set('questionKey', question.key)
@@ -518,7 +618,7 @@ function ClientFileControl({ token, question, loadExistingFiles, error, errorId,
       setMessage('Plik został dodany.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Nie udało się dodać pliku.')
-    } finally { setUploading(false) }
+    } finally { setUploading(false); onUploading?.(false) }
   }
 
   async function createHandoff() {
@@ -544,17 +644,38 @@ function ClientFileControl({ token, question, loadExistingFiles, error, errorId,
   return <article className={styles.question}>
     <strong>{question.label}{question.required && <span className={styles.required}>*</span>}</strong>
     {question.help && <p className={styles.help}>{question.help}</p>}
+    {photosOnly ? <>
+    <p className={styles.fileNotice}>{photoHint}</p>
+    <div className={styles.uploadOptions}>
+      <label>
+        <Camera />Zrób zdjęcie
+        <input aria-label="Zrób zdjęcie" type="file" accept={photoMime} capture="environment" disabled={uploading || full}
+          onChange={event => { void upload(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} />
+      </label>
+      <label>
+        <Images />Dodaj z galerii
+        <input aria-label={`Dodaj plik: ${question.label}`} type="file" accept={photoMime} disabled={uploading || full}
+          aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+          onChange={event => { void upload(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} />
+      </label>
+    </div>
+    </> : <>
     <p className={styles.fileNotice}>Dodaj plik, jeśli go masz. Zdjęcie można też przekazać z telefonu — nie musisz robić go teraz.</p>
     <label className={styles.filePicker}>
       <span>{uploading ? 'Dodawanie pliku…' : 'Wybierz plik'}</span>
       <input aria-label={`Dodaj plik: ${question.label}`} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={uploading} onChange={(event) => void upload(event.currentTarget.files?.[0])} />
     </label>
-    <button type="button" className={styles.secondary} disabled={uploading || Boolean(handoff)} onClick={() => void createHandoff()}>Dodaj z telefonu</button>
+    </>}
+    <button type="button" className={styles.secondary} disabled={uploading || full || Boolean(handoff)} onClick={() => void createHandoff()}>Dodaj z telefonu</button>
     {handoff && <section className={styles.handoff} aria-label={`Kod telefonu: ${question.label}`}>
       <img className={styles.qr} alt="Kod QR do dodania pliku z telefonu" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(handoff.qrSvg)}`} />
       <div><strong>Otwórz aparat telefonu i zeskanuj kod.</strong><p>Po dodaniu pliku lista odświeży się automatycznie. Kod jest ważny do {new Date(handoff.expiresAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.</p><button type="button" className={styles.secondary} onClick={() => void stopHandoff()}>Zakończ przekazanie</button></div>
     </section>}
-    {files.length > 0 && <ul className={styles.fileList} aria-label={`Dodane pliki: ${question.label}`}>{files.map((file) => <li key={file.id}>{file.originalFilename}</li>)}</ul>}
+    {files.length > 0 && <ul className={styles.fileList} aria-label={`Dodane pliki: ${question.label}`}>{files.map((file) => <li key={file.id}>
+      {photosOnly && <Image unoptimized width={82} height={82} className={styles.thumb} alt="" referrerPolicy="no-referrer"
+        src={`/api/public/installations/${encodeURIComponent(token)}/files/${encodeURIComponent(file.id)}?questionKey=wd_photos`} />}
+      {file.originalFilename}
+    </li>)}</ul>}
     {message && <p className={styles.fileMessage} role="status">{message}</p>}
   </article>
 }

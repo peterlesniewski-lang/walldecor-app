@@ -11,6 +11,7 @@ import {
 } from '@/lib/installations/access'
 import { installationViewerFromSession } from '@/lib/installations/http-access'
 import { presentInstallerInstallationOrder } from '@/lib/installations/order-presenter'
+import { InstallationOrderTransitionError } from '@/lib/installations/state-machine'
 import { InstallationOrderValidationError } from '@/lib/installations/schemas'
 import {
   archiveInstallationOrder,
@@ -69,6 +70,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const order = await updateInstallationOrder(prisma, id, body, session.user.id)
     return NextResponse.json(order)
   } catch (error) {
+    if (error instanceof InstallationOrderTransitionError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
     if (error instanceof InstallationOrderValidationError) {
       return NextResponse.json({ error: error.message, fieldErrors: error.fieldErrors }, { status: 400 })
     }

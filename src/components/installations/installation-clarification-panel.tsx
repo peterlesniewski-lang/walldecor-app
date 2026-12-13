@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { decisionOptions } from '@/lib/installations/technical-decisions'
 import { CircleCheck, ClipboardList, Clock3 } from 'lucide-react'
 
 export type InstallationClarificationView = {
@@ -8,6 +9,7 @@ export type InstallationClarificationView = {
   status: string
   isBlocking: boolean
   questionLabel: string
+  questionKey?: string
   reason: string
   revisionNumber: number
   answer: string | null
@@ -99,6 +101,16 @@ export function InstallationClarificationPanel({ orderId, clarifications: initia
       <p className="mt-1 text-sm">Odpowiedź: <strong>{clarification.answer ?? 'brak'}</strong> · {clarification.reason}</p>
       {canEdit && <button type="button" className="mt-2 min-h-11 font-bold underline underline-offset-4" aria-expanded={editingId === clarification.id} onClick={() => setEditingId(editingId === clarification.id ? null : clarification.id)}>Zapisz ustalenie</button>}
       {canEdit ? <div hidden={editingId !== clarification.id} className={editingId === clarification.id ? 'mt-3 grid gap-2' : 'hidden'}>
+        {decisionOptions(clarification.questionKey).length > 0 && <div className="grid gap-2">
+          <p className="text-sm font-bold">Wybierz ustalenie widoczne dla ekipy lub wpisz własne tylko dla salonu.</p>
+          <div className="flex flex-wrap gap-2">
+            {decisionOptions(clarification.questionKey).map(option => <button key={option} type="button"
+              className="min-h-11 rounded-xl border border-[#30594c] px-3 text-sm text-[#174c3a] aria-pressed:bg-[#174c3a] aria-pressed:text-white"
+              aria-pressed={forms[clarification.id]?.resolution === option}
+              onClick={() => updateForm(clarification.id, 'resolution', option)}>{option}</button>)}
+          </div>
+          <p className="text-sm">Ekipa zobaczy tylko wybraną treść bez zmian. Notatka i materiały pozostaną w salonie.</p>
+        </div>}
         <label className="grid gap-1 text-sm font-semibold" htmlFor={`resolution-${clarification.id}`}>Ustalenie dla {clarification.questionLabel}<input id={`resolution-${clarification.id}`} className="min-h-11 rounded-md border px-3" value={forms[clarification.id]?.resolution ?? ''} onChange={(event) => updateForm(clarification.id, 'resolution', event.target.value)} /></label>
         <details><summary className="cursor-pointer text-sm font-semibold">Notatka i materiały (opcjonalnie)</summary>
         <p className="my-2 text-sm">Przy odstąpieniu notatka z uzasadnieniem jest wymagana.</p>

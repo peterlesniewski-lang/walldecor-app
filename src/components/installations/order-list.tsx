@@ -57,11 +57,13 @@ export function InstallationOrderList({
   orders,
   canCreate = false,
   canManageCatalog = false,
+  needsReview = false,
 }: {
   orders: OrderListItem[]
   canCreate?: boolean
   /** Calculated server-side from the current installation viewer. */
   canManageCatalog?: boolean
+  needsReview?: boolean
 }) {
   return (
     <section className="mx-auto max-w-6xl" aria-labelledby="installation-orders-heading">
@@ -72,7 +74,7 @@ export function InstallationOrderList({
             Karty montaży
           </h1>
           <p className="mt-2 max-w-xl text-sm" style={{ color: 'var(--wd-text-muted)' }}>
-            Klient, adres i odpowiedzialność w jednym miejscu — bez skrótów i bez zgadywania.
+            {canCreate ? 'Wybierz zlecenie, sprawdź zgłoszenia i ustal termin z ekipą.' : 'Wybierz zlecenie, by sprawdzić zakres prac i otworzyć protokół.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -103,7 +105,15 @@ export function InstallationOrderList({
         </div>
       </div>
 
-      {orders.length === 0 ? (
+      {canCreate && <nav aria-label="Obsługa montażu" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-[#dadfd6] pb-3 text-sm font-bold text-[#174c3a]">
+        <Link aria-current={!needsReview ? 'page' : undefined} className="aria-[current=page]:underline underline-offset-8" href="/installations">Wszystkie · {orders.length}</Link>
+        <Link aria-current={needsReview ? 'page' : undefined} className="aria-[current=page]:underline underline-offset-8" href="/installations?widok=ustalenia">Do ustalenia · {orders.filter(order => order.clientFormStatus.requiresClarification).length}</Link>
+        {canManageCatalog && <Link href="/installations/catalog#kreator">Kreator formularzy</Link>}
+        <Link href="/przygotowanie-sciany" target="_blank" rel="noopener noreferrer">Poradnik dla klienta ↗</Link>
+      </nav>}
+      {needsReview && !orders.some(order => order.clientFormStatus.requiresClarification) ? (
+        <p className="rounded-xl bg-[#e6ede3] p-5 text-[#174c3a]">Wszystkie zgłoszenia z formularzy zostały wyjaśnione.</p>
+      ) : orders.length === 0 ? (
         <div
           className="rounded-2xl border px-6 py-12 text-center"
           style={{ background: 'var(--wd-white)', borderColor: 'rgba(30, 30, 30, 0.12)', boxShadow: 'var(--card-shadow)' }}
@@ -119,7 +129,7 @@ export function InstallationOrderList({
         </div>
       ) : (
         <div className="grid gap-3">
-          {orders.map((order) => {
+          {orders.filter(order => !needsReview || order.clientFormStatus.requiresClarification).map((order) => {
             const FormStatusIcon = FORM_STATUS_ICONS[order.clientFormStatus.code]
             const formStatusTone = FORM_STATUS_TONES[order.clientFormStatus.code]
             const calendarStatus = CALENDAR_STATUS_TONES[order.calendarSummary.syncStatus]

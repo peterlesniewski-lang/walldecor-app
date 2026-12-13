@@ -1,11 +1,13 @@
 'use client'
 
-import { FormEvent, useMemo, useState } from 'react'
+import { FormEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Check, ChevronDown, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { TwentyImport } from './twenty-import'
+import { parseTwentyLink, type TwentyContact } from './twenty-reference'
 
 export type InstallationEmployeeOption = {
   id: string
@@ -98,6 +100,7 @@ export function InstallationOrderForm({
   order,
   onSaved,
   primaryEmployeeIdLocked,
+  twentyConfigured = true,
   canManageOwners = mode === 'create',
   onCancel,
 }: {
@@ -106,6 +109,7 @@ export function InstallationOrderForm({
   order?: InstallationOrderFormValue
   onSaved?: () => void
   primaryEmployeeIdLocked?: string
+  twentyConfigured?: boolean
   /** Named owners are changed only through the audited governance panel after creation. */
   canManageOwners?: boolean
   onCancel?: () => void
@@ -124,11 +128,33 @@ export function InstallationOrderForm({
     backupEmployeeId: order?.backupEmployeeId ?? '',
   }), [order, primaryEmployeeIdLocked])
   const [form, setForm] = useState(initial)
+  const [twentyUrl, setTwentyUrl] = useState('')
+  const edited = useRef(new Set<keyof typeof form>())
+
+  function applyContact(contact: TwentyContact) {
+    const values = {
+      clientName: [contact.firstName, contact.lastName].filter(Boolean).join(' '),
+      email: contact.email, phone: contact.phone, city: contact.city,
+    }
+    const patch: Partial<typeof form> = {}
+    for (const field of Object.keys(values) as (keyof typeof values)[]) {
+      if (!edited.current.has(field) && !form[field] && values[field]) patch[field] = values[field]
+    }
+    setForm(current => ({ ...current, ...patch }))
+    const names = { clientName: 'client.name', email: 'client.email', phone: 'client.phone', city: 'address.city' }
+    setErrors(current => {
+      const remaining = { ...current }
+      for (const key of Object.keys(patch) as (keyof typeof names)[]) delete remaining[names[key]]
+      return remaining
+    })
+  }
+
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
 
   function updateField(field: keyof typeof form, value: string) {
+    edited.current.add(field)
     setForm((current) => ({ ...current, [field]: value }))
     setErrors((current) => {
       const next = { ...current }
@@ -144,10 +170,17 @@ export function InstallationOrderForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const reference = mode === 'create' ? parseTwentyLink(twentyUrl) : null
+    if (mode === 'create' && twentyUrl.trim() && !reference) {
+      setMessage('Sprawdź adres rekordu Twenty lub usuń link.')
+      document.getElementById('twenty-url')?.focus()
+      return
+    }
     setSaving(true)
     setErrors({})
     setMessage('')
     const payload = {
+      ...reference,
       client: { name: form.clientName, email: form.email, phone: form.phone },
       address: {
         street: form.street,
@@ -211,6 +244,14 @@ export function InstallationOrderForm({
       </div>}
 
       <div className="space-y-5">
+        {mode === 'create' && <TwentyImport
+          value={twentyUrl}
+          onChange={value => { setTwentyUrl(value); setMessage('') }}
+          onApply={applyContact}
+          canRead={!primaryEmployeeIdLocked}
+          configured={twentyConfigured}
+          disabled={saving}
+        />}
         <section className="rounded-2xl border p-5 sm:p-6" style={{ background: 'var(--wd-white)', borderColor: 'rgba(30, 30, 30, 0.12)', boxShadow: 'var(--card-shadow)' }}>
           <p className="data-label" style={{ color: '#8C5718' }}>01 · Klient</p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">

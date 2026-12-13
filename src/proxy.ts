@@ -25,6 +25,11 @@ function getRequiredRoles(pathname: string): Role[] | null {
   return null
 }
 
+// Public guide only. Do not expose nested order pages or API routes.
+function isPreparationGuide(pathname: string): boolean {
+  return pathname === '/przygotowanie-sciany' || pathname === '/przygotowanie-sciany/'
+}
+
 function installerPathIsAllowed(pathname: string): boolean {
   return pathname === '/installations' || pathname.startsWith('/installations/')
     || pathname === '/api/installations' || pathname.startsWith('/api/installations/')
@@ -35,6 +40,7 @@ function installerPathIsAllowed(pathname: string): boolean {
 // These APIs enforce their own fresh session/key boundaries and return JSON 401.
 // The private AI worker uses a dedicated narrow key, never a browser session.
 export function requiresProxySession(pathname: string): boolean {
+  if (isPreparationGuide(pathname)) return false
   if (/^\/(?:ekran|odbior)\/?$/.test(pathname) || /^\/api\/display\/(?:tablet|phone)(?:\/file)?\/?$/.test(pathname)) return false
   return pathname !== '/api/cashier' && pathname !== '/api/import/revenue'
     && pathname !== '/api/ai/chat' && pathname !== '/api/knowledge/ai'
@@ -55,6 +61,13 @@ export default withAuth(
   function middleware(req: NextRequest & { nextauth: { token: JWT | null } }) {
     const { pathname } = req.nextUrl
     const token = req.nextauth.token
+
+    if (isPreparationGuide(pathname)) {
+      const response = NextResponse.next()
+      response.headers.set('Referrer-Policy', 'no-referrer')
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+      return response
+    }
 
     if (/^\/(?:ekran|odbior)\/?$/.test(pathname)) {
       const response = NextResponse.next()

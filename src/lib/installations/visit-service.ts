@@ -1,3 +1,5 @@
+import { getInstallationReadiness } from './readiness'
+import { hasVisitIssue, issueHold } from './installer-visit-issues'
 import { Prisma, PrismaClient } from '@/generated/prisma'
 import {
   InstallationVisitValidationError,
@@ -508,6 +510,16 @@ export async function changeInstallationVisit(
         scopeIds = parsed.scopeIds
         await assertScopesBelongToOrder(tx, orderId, scopeIds)
         await assertConfirmableParticipants(tx, orderId, scopeIds)
+        if (parsed.action === 'CONFIRM') {
+          const snapshot = await tx.installationOrderFormSnapshot.findUnique({ where: { orderId }, select: { schemaJson: true } })
+          if (snapshot?.schemaJson.includes('"tileRooms"')) {
+            const order = await tx.installationOrder.findUnique({ where: { id: orderId }, select: { status: true } })
+            const draft = await tx.installationFormSubmission.findUnique({ where: { draftKey: orderId }, select: { id: true } })
+            if (!order || !['READY_TO_PLAN', 'SCHEDULED', 'IN_PROGRESS'].includes(order.status) || draft || !(await getInstallationReadiness(tx, orderId)).isReady) {
+              throw new InstallationVisitValidationError({ scopeIds: 'Przed potwierdzeniem wizyty wyjaśnij otwarte kwestie i zatwierdź przygotowanie w karcie.' })
+            }
+          }
+        }
         nextStatus = 'CONFIRMED'
         patch.status = nextStatus
         patch.startsAt = parsed.startsAt
@@ -525,6 +537,7 @@ export async function changeInstallationVisit(
         break
       }
       case 'COMPLETE': {
+        if (await hasVisitIssue(tx, orderId, visitId)) throw new InstallationVisitValidationError({ form: issueHold })
         nextStatus = 'COMPLETED'
         patch.status = nextStatus
         patch.completedAt = now

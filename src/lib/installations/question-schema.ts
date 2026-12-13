@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { tileTargets } from './form-visibility'
 
 export const INSTALLATION_QUESTION_TYPES = [
   'YES_NO_UNKNOWN',
@@ -27,6 +28,11 @@ const installationQuestionDefinitionSchema = z.object({
   riskLevel: z.enum(INSTALLATION_QUESTION_RISK_LEVELS).optional(),
   options: z.array(z.string().trim().min(1)).min(1).optional(),
   condition: questionConditionSchema.optional(),
+  tileMeta: z.array(z.object({
+    kind: z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),
+    suggest: z.boolean(),
+    highlight: z.boolean(),
+  }).strict()).max(50).optional(),
 }).strict()
 
 export type InstallationQuestionDefinition = z.infer<typeof installationQuestionDefinitionSchema>
@@ -90,6 +96,13 @@ export function validateInstallationQuestionDefinitions(
       issues.push(`Opcje pytania „${question.key}” powtarzają się.`)
     }
 
+    if (question.tileMeta && (question.type !== 'MULTI' || !/^wd_r\d+_items$/.test(question.key) ||
+      question.tileMeta.length !== (question.options?.length ?? 0) - 2 ||
+      new Set(question.tileMeta.map(tile => tile.kind)).size !== question.tileMeta.length ||
+      question.options?.at(-2) !== 'Żadne z powyższych' || question.options.at(-1) !== 'Nie wiem')) {
+      issues.push('Każdy kafelek musi odpowiadać jednej opcji formularza.')
+    }
+
     const condition = question.condition
     if (!condition) continue
     if (condition.templateId && condition.templateId !== templateId) {
@@ -107,6 +120,7 @@ export function validateInstallationQuestionDefinitions(
       }
       continue
     }
+    if (target.type === 'MULTI' && tileTargets(target, condition.equals).length) continue
     if (target.type === 'SINGLE') {
       if (!target.options?.includes(condition.equals)) {
         issues.push(`Warunek pytania „${question.key}” ma niedozwoloną wartość dla pytania jednokrotnego wyboru.`)

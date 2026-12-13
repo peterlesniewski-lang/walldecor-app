@@ -1,3 +1,5 @@
+import { installerTechnicalAnswers } from './installer-technical'
+import { listVisitIssues } from './installer-visit-issues'
 import { Prisma, type PrismaClient } from '@/generated/prisma'
 import { isInstallationViewerAuthorized, type InstallationOrderViewer } from './access'
 import { getInstallerInstallationOrderRooms } from './catalog-service'
@@ -58,5 +60,9 @@ export async function getInstallerInstallationCardData(db: InstallationDb, order
       syncState: { status: visit.syncStates[0]?.status ?? 'NOT_REQUESTED' },
     }
   })
-  return { order: presentInstallerInstallationOrder(order), rooms, visits }
+  const activeIds = visits.filter(visit => visit.status === 'CONFIRMED').map(visit => visit.id)
+  const [technical, issues] = activeIds.length && !order.archivedAt && order.status !== 'ARCHIVED'
+    ? await Promise.all([installerTechnicalAnswers(db, orderId, employeeId), listVisitIssues(db, orderId, activeIds)])
+    : [[], []]
+  return { order: presentInstallerInstallationOrder(order), rooms, visits, technical, issues }
 }

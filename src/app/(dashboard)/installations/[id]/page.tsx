@@ -1,3 +1,4 @@
+import { listVisitIssues } from '@/lib/installations/installer-visit-issues'
 import { getServerSession } from 'next-auth'
 import { notFound, redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth'
@@ -72,7 +73,7 @@ export default async function InstallationOrderPage({ params }: Params) {
     const card = await getInstallerInstallationCardData(prisma, id, viewer)
     if (!card) notFound()
     const acceptanceCandidates = await listAcceptanceCandidates(prisma, id, viewer.employeeId!)
-    return <div className={clientDisplay.variable}><InstallationOrderDetail order={card.order} rooms={card.rooms} visits={card.visits} employees={[]} canEdit={false} canArchive={false} catalog={[]} clientLinks={[]} clarifications={[]} formRevisions={[]} files={[]} scopeAssignments={[]} acceptanceCandidates={acceptanceCandidates} /></div>
+    return <div className={clientDisplay.variable}><InstallationOrderDetail order={card.order} rooms={card.rooms} visits={card.visits} employees={[]} canEdit={false} canArchive={false} catalog={[]} clientLinks={[]} clarifications={[]} formRevisions={[]} files={[]} scopeAssignments={[]} acceptanceCandidates={acceptanceCandidates} technical={card.technical} visitIssues={card.issues} /></div>
   }
   const order = await getInstallationOrder(prisma, id)
   if (!order) notFound()
@@ -136,6 +137,7 @@ export default async function InstallationOrderPage({ params }: Params) {
     mismatches={coordinatorData?.mismatches ?? []}
     canManageGovernance={canManageGovernance}
     visits={visits}
+    visitIssues={canCoordinateClientForm ? await listVisitIssues(prisma, id, visits.map(visit => visit.id)) : []}
     scopeAssignments={scopeAssignments}
   /></div>
 }

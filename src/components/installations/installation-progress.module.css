@@ -1,0 +1,28 @@
+.flow {
+  --forest: #164a3a;
+  color: #23322a;
+  padding: clamp(16px,2.1vw,26px);
+  border: 1px solid #d5ded2;
+  background: linear-gradient(112deg,#eef3e9,#fcfbf7 65%);
+  border-radius: 17px;
+  font-size: 14px;
+}
+.flow ol { display: flex; padding: 0; gap: 6px; list-style: none }
+.flow li { flex: 1; display: flex; align-items: center; gap: 7px; color: #6b7066; border-top: 3px solid #d4d7ce; padding-block: 12px; font-size: 12px; font-weight: 700 }
+.flow li[data-done=true] { border-color: var(--forest); color: var(--forest) }
+.flow li b { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: #e2e4dd; flex-shrink: 0 }
+.flow li[data-done=true] b, .row button { background: var(--forest); color: white }
+.row { display:flex; flex-wrap:wrap; align-items:center; gap: 8px 18px; padding-top: 6px }
+.row strong { margin-right: auto; font-size: clamp(20px,2vw,26px); letter-spacing:-.03em }
+.row a, .row button { display:inline-flex; align-items:center; gap:7px; min-height:44px; font-weight:700; cursor:pointer }
+.row a { color:var(--forest); text-decoration:underline; text-underline-offset:4px }
+.row button { border-radius:9px; padding:10px 15px }
+.row button:hover { background:#0b3529 }
+.notes { margin-top:12px; border-top:1px solid #cdd8cb; padding-top:14px; display:grid; gap:5px }
+.notes b { color:#435747; font-size:12px; letter-spacing:.09em; text-transform:uppercase }
+@media(max-width:680px) {
+  .flow li { font-size:0; gap:0; flex:1 }
+  .flow li[aria-current] { font-size:12px; flex:4; gap:5px }
+  .flow li b { font-size:11px }
+  .row strong { width:100% }
+}
