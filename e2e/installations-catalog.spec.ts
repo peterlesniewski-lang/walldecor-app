@@ -40,19 +40,22 @@ test.describe('installation catalog intake', () => {
     await login(page, 'catalogadmin')
     await page.goto('/installations/catalog')
 
-    await page.getByLabel('Nowa kategoria').fill('Tapety')
-    await page.getByRole('button', { name: 'Dodaj kategorię' }).click()
-    await page.getByLabel('Nowy typ w Tapety').fill('Winylowe')
-    await page.getByRole('button', { name: 'Dodaj typ' }).click()
-    await page.getByLabel('Nowy produkt w Winylowe').fill('Misty Grey')
-    await page.getByLabel('Kod produktu w Winylowe').fill('MG-01')
-    await page.getByLabel('Producent produktu w Winylowe').fill('WallDecor')
-    await page.getByLabel('Kolekcja produktu w Winylowe').fill('Misty')
-    await page.getByRole('button', { name: 'Dodaj produkt' }).click()
-    await expect(page.getByText('Misty Grey', { exact: true })).toBeVisible()
-    await page.getByLabel('Nowy produkt w Winylowe').fill('Ciepły len')
-    await page.getByRole('button', { name: 'Dodaj produkt' }).click()
-    await expect(page.getByText('Ciepły len', { exact: true })).toBeVisible()
+    // The catalog editor now manages work types. Historical catalog products
+    // are still supported through the API and must keep immutable order copies.
+    const catalogUrl = '/api/installations/catalog'
+    const categoryResponse = page.waitForResponse(r => r.url().endsWith(catalogUrl) && r.request().method() === 'POST')
+    await page.getByLabel('Nowy rodzaj pracy').fill('Tapety')
+    await page.getByRole('button', { name: 'Dodaj rodzaj prac' }).click()
+    const category = await (await categoryResponse).json()
+    await expect(page.getByRole('heading', { name: 'Tapety', exact: true })).toBeVisible()
+    const createItem = async (data: Record<string, string>) => {
+      const response = await page.request.post(catalogUrl, { data })
+      expect(response.status()).toBe(201)
+      return (await response.json()).id as string
+    }
+    const typeId = await createItem({ categoryId: category.id, kind: 'type', name: 'Winylowe' })
+    const misty = await createItem({ kind: 'product', typeId, name: 'Misty Grey', code: 'MG-01', manufacturer: 'WallDecor', collection: 'Misty' })
+    const linen = await createItem({ kind: 'product', typeId, name: 'Ciepły len' })
 
     await page.getByLabel('Nazwa szablonu').fill('Wywiad o glifach')
     await page.getByRole('button', { name: 'Utwórz szkic' }).click()
@@ -85,59 +88,55 @@ test.describe('installation catalog intake', () => {
     await login(ownerPage, 'catalogowner')
     await ownerPage.goto(`/installations/${orderId}`)
     await ownerPage.getByLabel('Wersja formularza dla zlecenia').selectOption({ label: 'Wywiad o glifach · wersja 1' })
-    await ownerPage.getByRole('button', { name: 'Przypnij formularz' }).click()
+    await ownerPage.getByRole('button', { name: 'Wybierz formularz', exact: true }).click()
     await expect(ownerPage.getByText('Wywiad o glifach · wersja 1')).toBeVisible()
-    await expect(ownerPage.getByText('Czy są glify?')).toBeVisible()
+    await ownerPage.getByText('Pokaż pytania', { exact: true }).click()
+    await expect(ownerPage.getByText('Czy są glify?', { exact: true })).toBeVisible()
     await ownerPage.getByLabel('Nazwa pomieszczenia').fill('Salon')
     await ownerPage.getByRole('button', { name: 'Dodaj pomieszczenie' }).click()
     await expect(ownerPage.getByRole('heading', { name: 'Salon', exact: true })).toBeVisible()
     await ownerPage.getByLabel('Nazwa pomieszczenia').fill('Sypialnia')
     await ownerPage.getByRole('button', { name: 'Dodaj pomieszczenie' }).click()
     await expect(ownerPage.getByRole('heading', { name: 'Sypialnia', exact: true })).toBeVisible()
-    await ownerPage.getByLabel('Nowy zakres w Salon').fill('Ściana TV')
-    await ownerPage.getByRole('button', { name: /^Dodaj (kolejną )?pracę w Salon$/ }).click()
-    await expect(ownerPage.getByRole('heading', { name: 'Ściana TV', exact: true })).toBeVisible()
-    const salonProductPicker = ownerPage.getByLabel('Produkt dla Ściana TV')
-    await salonProductPicker.selectOption({ label: 'Misty Grey · MG-01' })
-    await ownerPage.getByRole('button', { name: 'Dodaj produkt do Ściana TV' }).click()
-    await expect(salonProductPicker).toHaveValue('')
-    await ownerPage.getByLabel('Nowy zakres w Sypialnia').fill('Ściana łóżka')
-    await ownerPage.getByRole('button', { name: /^Dodaj (kolejną )?pracę w Sypialnia$/ }).click()
-    await expect(ownerPage.getByRole('heading', { name: 'Ściana łóżka', exact: true })).toBeVisible()
-    const bedroomProductPicker = ownerPage.getByLabel('Produkt dla Ściana łóżka')
-    await bedroomProductPicker.selectOption({ label: 'Ciepły len' })
-    await ownerPage.getByRole('button', { name: 'Dodaj produkt do Ściana łóżka' }).click()
-    await expect(bedroomProductPicker).toHaveValue('')
-    await expect(ownerPage.locator('span.font-semibold').filter({ hasText: /^Misty Grey$/ })).toBeVisible()
-    await expect(ownerPage.locator('span.font-semibold').filter({ hasText: /^Ciepły len$/ })).toBeVisible()
-    await expect(ownerPage.getByText('Kolekcja: Misty')).toBeVisible()
+    const chooseWork = async (name: string, total: number) => {
+      const pick = ownerPage.getByRole('combobox', { name: 'Rodzaj prac dla ' + name })
+      await pick.selectOption(category.id)
+      await ownerPage.getByRole('button', { name: 'Dodaj pracę w ' + name, exact: true }).click()
+      await expect(ownerPage.getByRole('heading', { name: 'Tapety', exact: true })).toHaveCount(total)
+      await expect(pick).toHaveValue('')
+    }
+    await chooseWork('Salon', 1)
+    await chooseWork('Sypialnia', 2)
+    const roomUrl = '/api/installations/' + orderId + '/rooms'
+    const rooms: { id: string; name: string; scopes: { id: string }[] }[] = await (await ownerPage.request.get(roomUrl)).json()
+    const addCatalogProduct = async (name: string, catalogProductId: string) => {
+      const room = rooms.find(row => row.name === name)!
+      const path = roomUrl + '/' + room.id + '/scopes/' + room.scopes[0].id + '/products'
+      return ownerPage.request.post(path, { data: { catalogProductId } })
+    }
+    expect((await addCatalogProduct('Salon', misty)).status()).toBe(201)
+    expect((await addCatalogProduct('Sypialnia', linen)).status()).toBe(201)
 
-    await page.goto('/installations/catalog')
-    await page.getByRole('button', { name: 'Edytuj dane produktu Misty Grey' }).click()
-    const nameEditor = page.getByLabel('Nazwa produktu Misty Grey')
-    await nameEditor.fill('Misty Grey po zmianie')
-    await nameEditor.locator('xpath=ancestor::form').getByRole('button', { name: 'Zapisz' }).click()
-    await expect(page.getByText('Misty Grey po zmianie', { exact: true })).toBeVisible()
-
-    await ownerPage.reload()
-    await expect(ownerPage.locator('span.font-semibold').filter({ hasText: /^Misty Grey$/ })).toBeVisible()
-    await expect(ownerPage.getByText('Kolekcja: Misty')).toBeVisible()
-    await ownerPage.getByLabel('Nowy zakres w Salon').fill('Zakres po zmianie')
-    await ownerPage.getByRole('button', { name: /^Dodaj (kolejną )?pracę w Salon$/ }).click()
-    const renamedScopePicker = ownerPage.getByLabel('Produkt dla Zakres po zmianie')
-    await expect(renamedScopePicker.getByRole('option', { name: 'Misty Grey po zmianie · MG-01', exact: true })).toHaveCount(1)
-
-    await page.getByRole('button', { name: 'Archiwizuj produkt Misty Grey po zmianie' }).click()
-    await expect(page.getByText('Misty Grey po zmianie', { exact: true })).toHaveCount(0)
-
-    await ownerPage.reload()
-    await expect(ownerPage.locator('span.font-semibold').filter({ hasText: /^Misty Grey$/ })).toBeVisible()
-    await expect(ownerPage.getByText('Kolekcja: Misty')).toBeVisible()
-    await ownerPage.getByLabel('Nowy zakres w Salon').fill('Drugi zakres')
-    await ownerPage.getByRole('button', { name: /^Dodaj (kolejną )?pracę w Salon$/ }).click()
-    const secondScopePicker = ownerPage.getByLabel('Produkt dla Drugi zakres')
-    await expect(secondScopePicker.getByRole('option', { name: 'Misty Grey po zmianie · MG-01', exact: true })).toHaveCount(0)
-    await expect(secondScopePicker.getByRole('option', { name: 'Ciepły len', exact: true })).toHaveCount(1)
+    const expectOriginal = async () => {
+      await ownerPage.reload()
+      await expect(ownerPage.getByText('Misty Grey', { exact: true })).toBeVisible()
+      await expect(ownerPage.getByText('Ciepły len', { exact: true })).toBeVisible()
+      await expect(ownerPage.getByText('Kolekcja: Misty')).toBeVisible()
+      await expect(ownerPage.getByText('Wywiad o glifach · wersja 1')).toBeVisible()
+    }
+    const activeProducts = async () => {
+      const items = await (await ownerPage.request.get(catalogUrl)).json()
+      return items.find((item: { id: string }) => item.id === category.id).types[0].products
+    }
+    await expectOriginal()
+    const productPath = catalogUrl + '/product/' + misty
+    expect((await page.request.patch(productPath, { data: { name: 'Misty Grey po zmianie' } })).ok()).toBe(true)
+    expect(await activeProducts()).toContainEqual(expect.objectContaining({ id: misty, name: 'Misty Grey po zmianie' }))
+    await expectOriginal()
+    expect((await page.request.delete(productPath)).ok()).toBe(true)
+    expect(await activeProducts()).toEqual([expect.objectContaining({ id: linen, name: 'Ciepły len' })])
+    expect((await addCatalogProduct('Sypialnia', misty)).status()).toBe(400)
+    await expectOriginal()
     await ownerContext.close()
   })
 })

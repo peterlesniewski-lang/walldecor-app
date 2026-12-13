@@ -38,6 +38,7 @@ function ClientLinkPanelContent({ orderId, initialLinks, canEdit, canGenerate = 
   const requestVersion = useRef(0)
   const mutationVersion = useRef(0)
   const mutationPending = useRef(false)
+  const createdHere = useRef(false)
   const [legacyLink, setLegacyLink] = useState(false)
   const [state, setState] = useState<'idle' | 'loading' | 'error' | 'copied'>('idle')
   const [error, setError] = useState('')
@@ -63,7 +64,10 @@ function ClientLinkPanelContent({ orderId, initialLinks, canEdit, canGenerate = 
     const controller = new AbortController()
     const expected = initialLinks.find((link) => !link.revokedAt && new Date(link.expiresAt) > new Date())
     setLegacyLink(false)
-    if (canEdit && expected && !mutationPending.current) {
+    // A snapshot requested before POST can arrive after it with an empty list.
+    // Re-check the authorized server state, never reissue or guess a secret URL.
+    const emptyAfterCreation = initialLinks.length === 0 && createdHere.current
+    if (canEdit && (expected || emptyAfterCreation) && !mutationPending.current) {
       void (async () => {
         try {
           const response = await fetch(`/api/installations/${orderId}/client-link`, { method: 'GET', cache: 'no-store', signal: controller.signal })
@@ -114,7 +118,11 @@ function ClientLinkPanelContent({ orderId, initialLinks, canEdit, canGenerate = 
       if (response.status === 401 || response.status === 403) setGeneratedLink(null)
       if (!response.ok || !data.link) throw new Error(data.error ?? 'Nie udało się zaktualizować linku.')
       setLinks((current) => [data.link!, ...current.filter((link) => link.id !== data.link!.id).map((link) => data.url && !link.revokedAt ? { ...link, revokedAt: new Date().toISOString() } : link)])
-      if (data.url) setGeneratedLink({ id: data.link.id, url: data.url, createdAt: data.link.createdAt })
+      if (data.link.revokedAt) createdHere.current = false
+      if (data.url) {
+        createdHere.current = true
+        setGeneratedLink({ id: data.link.id, url: data.url, createdAt: data.link.createdAt })
+      }
       if (typeof data.sentTo === 'string') setSentTo({ linkId: data.link.id, email: data.sentTo })
       else if (data.link.revokedAt) setGeneratedLink(null)
       if (data.url || data.link.revokedAt) setLegacyLink(false)

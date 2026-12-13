@@ -9,6 +9,16 @@ const result = () => new Response(JSON.stringify({ link, url, reason: null }))
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('recoverable client URL panel', () => {
+  it('recovers the first link after a late empty snapshot without issuing a second link', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(result()).mockResolvedValueOnce(result())
+    vi.stubGlobal('fetch', fetchMock)
+    const view = render(<ClientLinkPanel orderId="order-1" initialLinks={[]} canEdit canGenerate />)
+    await userEvent.click(screen.getByRole('button', { name: 'Wygeneruj link' }))
+    expect(await screen.findByText(url)).toBeTruthy()
+    view.rerender(<ClientLinkPanel orderId="order-1" initialLinks={[]} canEdit canGenerate />)
+    expect(await screen.findByText(url)).toBeTruthy()
+    expect(fetchMock.mock.calls.map(([, options]) => options.method)).toEqual(['POST', 'GET'])
+  })
   it('loads an existing URL on revisit with uncached fetch and copy/open actions', async () => {
     const fetchMock = vi.fn().mockResolvedValue(result())
     vi.stubGlobal('fetch', fetchMock)
