@@ -205,15 +205,20 @@ export function InstallerWorkCard({
                         <div key={answer.key}>
                           <dt>{answer.label}</dt>
                           <dd className={answer.highlight ? css.highlight : undefined}>{answer.value}</dd>
-                          {answer.decision && <><dt>Ustalono z salonem</dt><dd className={css.highlight}>{answer.decision}</dd></>}
                         </div>
                       ))}
                     </dl>
+                    {details.filter(answer => answer.decision).map(answer => (
+                      <div key={answer.key} className={css.salonDecision}>
+                        <span>Ustalenie salonu</span>
+                        <strong>{answer.decision}</strong>
+                      </div>
+                    ))}
                   </div>
                 )
               )
             })}
-            {technical.length > 0 && <small>Według ostatniego wysłanego formularza klienta.</small>}
+            {technical.length > 0 && <small>Odpowiedzi klienta pochodzą z ostatniego wysłanego formularza.</small>}
             <p>
               Opiekun · {order.primaryEmployee.firstName} {order.primaryEmployee.lastName}
               <br />
