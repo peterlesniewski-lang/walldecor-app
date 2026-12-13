@@ -5,19 +5,22 @@
   "environment_uuid": "bckogwk400o8kg8ks08cs8c4",
   "server_uuid": "tgso04og4wcwk0oc0o84s8gw",
   "url": "https://app.walldecor.pl",
-  "deployed_commit": "0d5cf8ce2e824c238dd119ac3809ec52359bb38e",
-  "deployment_uuid": "htyeg6ikfxywz8foosyfguwr",
+  "deployed_commit": "df2e58b016ff068ca48ab14262223e74c37cf086",
+  "deployment_uuid": "elhth4lm4pkyn99pv81nnxe0",
   "status": "finished",
   "verified_at": "2026-12-13",
   "verified": [
     "healthy",
     "health_http_200",
     "sqlite_backup_verified_at_startup",
-    "library_shelf_and_contacts_migration_applied",
+    "no_pending_migrations",
     "approved_image_reference",
-    "image_config_digest_in_deploy_log",
+    "image_manifest_and_config_digests_in_deploy_log",
+    "installation_photo_storage_encrypted_volume_runtime_setting",
     "anonymous_login_page_http_200",
-    "anonymous_loans_and_library_login_redirect"
+    "anonymous_installations_login_redirect",
+    "public_wall_preparation_guide_http_200",
+    "public_guide_seven_images_and_original_pdf_sha256"
   ],
   "build_pipeline": {
     "workflow": ".github/workflows/build-image.yml",
@@ -32,9 +35,9 @@
     "package_visibility": "private",
     "registry_login": "verified_read_packages",
     "configured_at": "2026-10-14",
-    "image_source_commit": "0d5cf8ce2e824c238dd119ac3809ec52359bb38e",
-    "candidate_digest": "sha256:5ad9b6171db6aec92e5650893cf30fcfea0f0b96e648caceae892398ce074d7c",
-    "workflow_run_id": 49037306580,
+    "image_source_commit": "df2e58b016ff068ca48ab14262223e74c37cf086",
+    "candidate_digest": "sha256:3a9f704cdde6b2d5d376618dc1b4413da1845a7944625602aebfdc3510a4fbe6",
+    "workflow_run_id": 49045514009,
     "build_status": "success",
     "package_visibility_verified": true,
     "inherit_repository_access": false,
@@ -44,19 +47,20 @@
     "registry_login_verified_at": "2026-12-03"
   },
   "previous_verification": {
-    "deployed_commit": "2964cf38f42765ae258a730d2b1c3aeae3f78176",
-    "deployment_uuid": "8rqidphnnedfvaetvmxmsnnb",
-    "verified_at": "2026-12-11",
+    "deployed_commit": "0d5cf8ce2e824c238dd119ac3809ec52359bb38e",
+    "deployment_uuid": "htyeg6ikfxywz8foosyfguwr",
+    "verified_at": "2026-12-13",
     "verified": [
       "healthy",
       "health_http_200",
       "sqlite_backup_verified_at_startup",
-      "no_pending_migrations",
+      "library_shelf_and_contacts_migration_applied",
       "approved_image_reference",
+      "image_config_digest_in_deploy_log",
       "anonymous_login_page_http_200",
-      "app_layer_matches_workflow_run"
+      "anonymous_loans_and_library_login_redirect"
     ],
-    "digest": "sha256:06fd63f35124c7e2e0fe9dd10c1f8beda834a05e87438928b9a99679e7194b8c"
+    "digest": "sha256:5ad9b6171db6aec92e5650893cf30fcfea0f0b96e648caceae892398ce074d7c"
   },
   "library_studio": {
     "application_uuid": "gk8gocw44wkg08kk0gc0c0ow",
@@ -64,5 +68,5 @@
     "deployment_uuid": "qawvga5wsufbsz9mxenj3dza"
   },
   "container_image_id_compared": false,
-  "coolify_checkout_commit": "0d5cf8ce2e824c238dd119ac3809ec52359bb38e"
+  "coolify_checkout_commit": "df2e58b016ff068ca48ab14262223e74c37cf086"
 }
