@@ -4,6 +4,10 @@ export interface SelectableKsefInvoice {
   grossAmount: number
   currency: string
   paymentStatus?: string
+  /** KSeF number of a KSeF document; drives the transfer title (`ksef-transfer-title.ts`). */
+  externalId?: string | null
+  supplierNip?: string | null
+  supplierName?: string | null
 }
 
 export function selectedInvoiceTotals(invoices: SelectableKsefInvoice[]) {

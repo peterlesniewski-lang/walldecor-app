@@ -224,6 +224,34 @@ describe('KsefApiClient', () => {
     )
   })
 
+  it('should request a collective identifier for the given KSeF numbers', async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ collectiveIdentifierNumber: '5265877635-IZ202612-65ED02180000-E7' }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    const client = new KsefApiClient({ environment: 'production', fetchImpl })
+
+    const identifier = await client.generateCollectiveIdentifier({
+      accessToken: 'access-token',
+      ksefNumbers: ['5265877635-20261201-0200A1B2C3D4-7F', '5265877635-20261215-0300FFEE0011-0A'],
+    })
+
+    expect(identifier).toBe('5265877635-IZ202612-65ED02180000-E7')
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://api.ksef.mf.gov.pl/v2/collective-identifiers',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer access-token', 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ invoices: [
+          { ksefNumber: '5265877635-20261201-0200A1B2C3D4-7F' },
+          { ksefNumber: '5265877635-20261215-0300FFEE0011-0A' },
+        ] }),
+      })
+    )
+  })
+
   it('posts metadata query with bearer access token', async () => {
     const fetchImpl = vi.fn(async () =>
       new Response(JSON.stringify({ invoices: [], hasMore: false, isTruncated: false }), {

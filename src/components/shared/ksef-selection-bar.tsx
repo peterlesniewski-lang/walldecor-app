@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { selectedInvoiceTotals, type SelectableKsefInvoice } from '@/lib/finance/ksef-selection'
+import { TRANSFER_TITLE_LIMIT, buildTransferTitle, ksefNumberOf, type TransferTitle } from '@/lib/finance/ksef-transfer-title'
 
 interface Props {
   invoices: SelectableKsefInvoice[]
@@ -26,7 +27,7 @@ function copyableTotal(invoices: SelectableKsefInvoice[]) {
   return formatTotals(invoices)
 }
 
-function CopyButton({ text, label, children, className }: { text: string; label: string; children: React.ReactNode; className?: string }) {
+export function CopyButton({ text, label, children, className }: { text: string; label: string; children: React.ReactNode; className?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle')
   async function copy() {
     try {
@@ -44,29 +45,85 @@ function CopyButton({ text, label, children, className }: { text: string; label:
   )
 }
 
-const TRANSFER_TITLE_LIMIT = 140
-
-// Keyed by the joined numbers in the parent, so changing the selection resets manual edits.
-function InvoiceNumbersField({ initial }: { initial: string }) {
+// Keyed by the proposed title in the parent, so a changed selection (or a freshly issued
+// collective identifier) resets manual edits.
+function TransferTitleField({ initial }: { initial: string }) {
   const [text, setText] = useState(initial)
   const over = text.length > TRANSFER_TITLE_LIMIT
   return (
-    <div className="min-w-[16rem] flex-1">
+    <>
       <div className="mb-1 flex items-center justify-between gap-2 text-xs">
         <label htmlFor="ksef-transfer-title" className="font-medium">Tytuł przelewu</label>
         <span className={`num ${over ? 'font-semibold text-red-600' : 'text-[var(--wd-text-muted)]'}`} aria-live="polite">{text.length} / {TRANSFER_TITLE_LIMIT} znaków{over ? ` (za dużo o ${text.length - TRANSFER_TITLE_LIMIT})` : ''}</span>
       </div>
       <div className="flex gap-2">
         <input id="ksef-transfer-title" type="text" value={text} onChange={(event) => setText(event.target.value)} aria-invalid={over} className={`num min-w-0 flex-1 rounded border bg-white px-2 py-2 text-sm ${over ? 'border-red-500 bg-red-50' : 'border-[var(--wd-border)]'}`} />
-        <CopyButton text={text} label="Kopiuj numery faktur" className="whitespace-nowrap rounded border border-[var(--wd-border)] px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-40">Kopiuj</CopyButton>
+        <CopyButton text={text} label="Kopiuj tytuł przelewu" className="whitespace-nowrap rounded border border-[var(--wd-border)] px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-40">Kopiuj</CopyButton>
       </div>
+    </>
+  )
+}
+
+/**
+ * What the owner has to know before pasting the title into the bank: the KSeF numbers are
+ * mandatory from 1.01.2027, three fit into 140 characters, and one transfer pays one supplier.
+ */
+function TransferTitleNotes({ title, collective }: { title: TransferTitle; collective: boolean }) {
+  if (title.ksefNumbers.length === 0) return null
+  const tooLong = !collective && title.text.length > TRANSFER_TITLE_LIMIT
+  return (
+    <div className="mt-1.5 space-y-0.5 text-[11px] leading-snug text-[var(--wd-text-muted)]">
+      <p>
+        {collective
+          ? `Identyfikator zbiorczy KSeF — zastępuje numery KSeF ${title.ksefNumbers.length} faktur.`
+          : 'Numery KSeF faktur — od 1.01.2027 obowiązkowe w tytule przelewu.'}
+        {title.withoutKsefNumber > 0 && ` Dokumenty spoza KSeF (${title.withoutKsefNumber}) mają zwykły numer faktury.`}
+      </p>
+      {title.supplierCount > 1 && (
+        <p className="font-semibold text-amber-700">Zaznaczono faktury {title.supplierCount} dostawców. Jeden przelew to jeden dostawca — zaznacz faktury jednego, żeby dostać gotowy tytuł.</p>
+      )}
+      {tooLong && title.supplierCount === 1 && (
+        <p className="font-semibold text-red-600">W tytule mieszczą się najwyżej trzy numery KSeF. Użyj identyfikatora zbiorczego albo podziel płatność na kilka przelewów.</p>
+      )}
+      {(collective || title.ksefNumbers.length > 1) && title.supplierCount === 1 && (
+        <p>Split payment: w polu „numer faktury” mieści się jeden numer{collective ? ' — wklej ten identyfikator.' : ', więc przy kilku fakturach potrzebny jest identyfikator zbiorczy.'}</p>
+      )}
     </div>
   )
 }
 
 export function KsefSelectionBar({ invoices, paidDate, busy, disabled, onDateChange, onClear, onPay }: Props) {
   const unpaid = invoices.filter((invoice) => invoice.paymentStatus !== 'PAID')
-  const numbers = invoices.map((invoice) => invoice.invoiceNumber).join(', ')
+  // An identifier issued by KSeF belongs to the exact selection it was requested for.
+  const selectionKey = invoices.map((invoice) => invoice.id).join('|')
+  const [collective, setCollective] = useState<{ selectionKey: string; number: string } | null>(null)
+  const [collectiveState, setCollectiveState] = useState<{ selectionKey: string; busy: boolean; error: string | null } | null>(null)
+  const collectiveNumber = collective?.selectionKey === selectionKey ? collective.number : null
+  const requesting = collectiveState?.selectionKey === selectionKey && collectiveState.busy
+  const collectiveError = collectiveState?.selectionKey === selectionKey ? collectiveState.error : null
+  const title = buildTransferTitle(invoices, collectiveNumber)
+  const ksefInvoices = invoices.filter((invoice) => ksefNumberOf(invoice) !== null)
+
+  async function requestCollectiveIdentifier() {
+    if (requesting) return
+    setCollectiveState({ selectionKey, busy: true, error: null })
+    try {
+      const response = await fetch('/api/finance/ksef/collective-identifier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoiceIds: ksefInvoices.map((invoice) => invoice.id) }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || typeof data.collectiveIdentifierNumber !== 'string') {
+        throw new Error(typeof data.error === 'string' ? data.error : 'Nie udało się uzyskać identyfikatora zbiorczego.')
+      }
+      setCollective({ selectionKey, number: data.collectiveIdentifierNumber })
+      setCollectiveState(null)
+    } catch (failure) {
+      setCollectiveState({ selectionKey, busy: false, error: failure instanceof Error ? failure.message : 'Nie udało się uzyskać identyfikatora zbiorczego.' })
+    }
+  }
+
   return (
     <section aria-label="Zaznaczone faktury" className="sticky top-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[var(--wd-border)] bg-[var(--wd-surface,#faf9f6)] px-4 py-3 shadow-sm">
       <div aria-live="polite" className="text-sm">
@@ -80,7 +137,24 @@ export function KsefSelectionBar({ invoices, paidDate, busy, disabled, onDateCha
           <p className="text-xs text-[var(--wd-text-muted)]">Do oznaczenia: {unpaid.length} · {formatTotals(unpaid)}{unpaid.length < invoices.length ? ` · już zapłacone: ${invoices.length - unpaid.length}` : ''}</p>
         )}
       </div>
-      {invoices.length > 0 && <InvoiceNumbersField key={numbers} initial={numbers} />}
+      {invoices.length > 0 && (
+        <div className="min-w-[16rem] flex-1">
+          <TransferTitleField key={title.text} initial={title.text} />
+          <TransferTitleNotes title={title} collective={Boolean(collectiveNumber)} />
+          {title.canUseCollectiveIdentifier && title.supplierCount === 1 && !collectiveNumber && (
+            <button
+              type="button"
+              onClick={() => void requestCollectiveIdentifier()}
+              disabled={disabled || requesting}
+              title="KSeF nadaje jeden 35-znakowy identyfikator dla zaznaczonych faktur tego dostawcy. Zostaje w KSeF na stałe — nie da się go zmienić ani usunąć."
+              className="mt-1.5 rounded border border-[var(--wd-border)] bg-white px-2 py-1 text-xs font-semibold hover:bg-gray-50 disabled:opacity-40"
+            >
+              {requesting ? 'Pobieram z KSeF…' : `Identyfikator zbiorczy dla ${title.ksefNumbers.length} faktur`}
+            </button>
+          )}
+          {collectiveError && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">{collectiveError}</p>}
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs font-medium">
           Data płatności

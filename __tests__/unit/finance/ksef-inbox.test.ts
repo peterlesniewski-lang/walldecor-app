@@ -358,7 +358,7 @@ describe('buildActualEntryFromKsefInvoice', () => {
 })
 
 describe('parseKsefPaymentFilter', () => {
-  it.each(['OUTSTANDING', 'UNPAID', 'PAID'] as const)('should read the payment filter %s from a page URL', (value) => {
+  it.each(['OUTSTANDING', 'UNCERTAIN', 'UNPAID', 'PAID'] as const)('should read the payment filter %s from a page URL', (value) => {
     expect(parseKsefPaymentFilter(value)).toBe(value)
   })
 
@@ -370,6 +370,13 @@ describe('parseKsefPaymentFilter', () => {
 describe('ksefPaymentFilterWhere', () => {
   it('should map OUTSTANDING to the supplier liability condition', () => {
     expect(ksefPaymentFilterWhere('OUTSTANDING')).toBe(SUPPLIER_LIABILITY_WHERE)
+  })
+
+  it('should map UNCERTAIN to active liabilities that are neither paid nor plainly unpaid', () => {
+    expect(ksefPaymentFilterWhere('UNCERTAIN')).toEqual({
+      ...SUPPLIER_LIABILITY_WHERE,
+      paymentStatus: { notIn: ['PAID', 'UNPAID'] },
+    })
   })
 
   it.each(['UNPAID', 'PAID'] as const)('should keep %s as an exact stored payment status', (value) => {

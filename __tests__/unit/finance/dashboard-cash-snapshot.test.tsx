@@ -156,7 +156,8 @@ describe('dashboard liabilities from the KSeF inbox', () => {
   it('discloses that partially paid invoices are subtracted at the full document amount', () => {
     const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 300, paymentStatus: 'PARTIAL' })], NOW)
     render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
-    expect(screen.getByText(/Częściowo zapłacone lub z nieustalonym statusem: 1 dokument — odjęte pełne kwoty dokumentów/)).toBeTruthy()
+    expect(screen.getByText(/Do wyjaśnienia: 1 dokument z płatnością „częściowo zapłacona” albo „nieustalona”\.\s+Nie znamy kwoty już zapłaconej, więc odjęliśmy pełne kwoty/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Pokaż i rozstrzygnij' }).getAttribute('href')).toBe('/finance/ksef?paymentStatus=UNCERTAIN')
   })
 
   it('does not rate the cash position when the account balance cannot be valued', () => {

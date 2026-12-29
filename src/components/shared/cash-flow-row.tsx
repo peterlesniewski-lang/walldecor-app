@@ -4,7 +4,7 @@ import { useState, useRef } from 'react'
 import Link from 'next/link'
 import styles from './dashboard-theme.module.css'
 import { InvoiceMoneyUnconverted, invoiceDocumentLabel } from './invoice-payment-money-summary'
-import { SUPPLIER_LIABILITIES_INBOX_HREF, cashAfterSupplierLiabilities, type SupplierLiabilities } from '@/lib/finance/supplier-liabilities'
+import { SUPPLIER_LIABILITIES_INBOX_HREF, UNCERTAIN_PAYMENTS_INBOX_HREF, cashAfterSupplierLiabilities, type SupplierLiabilities } from '@/lib/finance/supplier-liabilities'
 import {
   Landmark,
   Banknote,
@@ -731,7 +731,9 @@ export function CashFlowRow({
             )}
             {supplierLiabilities.uncertainCount > 0 && (
               <p className={`text-[11px] ${styles.warning}`}>
-                Częściowo zapłacone lub z nieustalonym statusem: {supplierLiabilities.uncertainCount} {invoiceDocumentLabel(supplierLiabilities.uncertainCount)} — odjęte pełne kwoty dokumentów.
+                Do wyjaśnienia: {supplierLiabilities.uncertainCount} {invoiceDocumentLabel(supplierLiabilities.uncertainCount)} z płatnością „częściowo zapłacona” albo „nieustalona”.
+                Nie znamy kwoty już zapłaconej, więc odjęliśmy pełne kwoty — zobowiązania mogą być zawyżone.{' '}
+                <Link href={UNCERTAIN_PAYMENTS_INBOX_HREF} className="font-semibold underline underline-offset-2">Pokaż i rozstrzygnij</Link>
               </p>
             )}
           </div>

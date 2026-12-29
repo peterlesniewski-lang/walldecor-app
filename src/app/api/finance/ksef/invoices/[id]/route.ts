@@ -9,6 +9,7 @@ import {
   assertLegacyInvoiceWriteAllowed,
   invoiceImportReviewRequiredResponse,
 } from '@/lib/invoice-import/legacy-write-guard'
+import { differenceFromSupplierRule } from '@/lib/finance/ksef-rule-exception'
 import type { Prisma } from '@/generated/prisma'
 
 export async function GET(
@@ -86,6 +87,39 @@ async function replaceWholeInvoicePart(
   })
 }
 
+const INVOICE_RESPONSE_INCLUDE = {
+  costCenter: true,
+  subCategory: { include: { category: true } },
+  supplierRule: true,
+  parts: {
+    include: {
+      tags: { include: { tag: true } },
+      allocations: true,
+    },
+    orderBy: { order: 'asc' },
+  },
+} satisfies Prisma.KsefInvoiceInclude
+
+/**
+ * What saving one invoice's classification did to the supplier rule:
+ * NONE — no rule involved (no NIP or no full classification);
+ * CREATED — the supplier had no rule, so this classification became one;
+ * KEPT — the supplier has a rule and it stays as it was (this invoice is an exception);
+ * UPDATED — the caller asked to rewrite the rule (`updateSupplierRule`).
+ */
+type SupplierRuleOutcome = 'NONE' | 'CREATED' | 'KEPT' | 'UPDATED'
+
+/** An ignored invoice comes back as MAPPED when its classification survived, otherwise NEW. */
+async function restoredStatus(
+  tx: Prisma.TransactionClient,
+  invoice: { id: string; costCenterId: string | null; subCategoryId: string | null }
+) {
+  if (!invoice.costCenterId) return 'NEW' as const
+  if (invoice.subCategoryId) return 'MAPPED' as const
+  const taggedParts = await tx.ksefInvoicePart.count({ where: { invoiceId: invoice.id, tags: { some: {} } } })
+  return taggedParts > 0 ? 'MAPPED' as const : 'NEW' as const
+}
+
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -111,7 +145,36 @@ export async function PATCH(
 
       const hasTagClassification = Boolean(data.costCenterId && data.tagIds && data.tagIds.length > 0)
       const hasClassification = Boolean(data.costCenterId && data.subCategoryId) || hasTagClassification
-      const status = data.status ?? (hasClassification ? 'MAPPED' : existing.status)
+      const restoring = existing.status === 'IGNORED' && data.status === 'NEW' && !hasClassification
+      const status = restoring
+        ? await restoredStatus(tx, existing)
+        : data.status ?? (hasClassification ? 'MAPPED' : existing.status)
+
+      // A full classification of a supplier with a NIP meets that supplier's rule, if any.
+      const ruleInvolved = hasClassification && Boolean(existing.supplierNip) && Boolean(data.costCenterId)
+      const existingRule = ruleInvolved
+        ? await tx.ksefSupplierRule.findFirst({
+            where: { supplierNip: existing.supplierNip, active: true },
+            include: { tags: true },
+          })
+        : null
+      // One delivery booked elsewhere must not move the supplier for good: the rule changes
+      // only when the caller explicitly asks for it.
+      const keepsRule = Boolean(existingRule) && !data.updateSupplierRule
+      const departsFromRule = keepsRule && existingRule && data.costCenterId
+        ? Boolean(differenceFromSupplierRule(existingRule, { costCenterId: data.costCenterId, tagIds: data.tagIds ?? [] }))
+          || (!hasTagClassification && existingRule.subCategoryId !== data.subCategoryId)
+        : false
+      // EXCEPTION marks an invoice deliberately classified against its supplier's rule, so the
+      // inbox can tell it from invoices mapped by an earlier version of the rule. A rule
+      // conflict is left for its own resolution.
+      const ruleMatch = ruleInvolved && existing.ruleMatchStatus !== 'CONFLICT'
+        ? {
+            ruleMatchStatus: departsFromRule ? 'EXCEPTION' : 'MATCHED',
+            ...(existingRule ? { supplierRuleId: existingRule.id } : {}),
+          }
+        : {}
+
       const invoice = await tx.ksefInvoice.update({
         where: { id },
         data: {
@@ -119,19 +182,9 @@ export async function PATCH(
           costCenterId: data.costCenterId,
           subCategoryId: data.subCategoryId ?? (hasTagClassification ? null : existing.subCategoryId),
           notes: data.notes,
+          ...ruleMatch,
         },
-        include: {
-          costCenter: true,
-          subCategory: { include: { category: true } },
-          supplierRule: true,
-          parts: {
-            include: {
-              tags: { include: { tag: true } },
-              allocations: true,
-            },
-            orderBy: { order: 'asc' },
-          },
-        },
+        include: INVOICE_RESPONSE_INCLUDE,
       })
 
       if (hasTagClassification && data.costCenterId && data.tagIds) {
@@ -143,33 +196,19 @@ export async function PATCH(
           tagIds: data.tagIds,
         })
       }
+      // The parts were replaced after the update above, so read the row again for the response.
+      const currentInvoice = async () => hasTagClassification
+        ? await tx.ksefInvoice.findUnique({ where: { id }, include: INVOICE_RESPONSE_INCLUDE })
+        : invoice
+      const done = async (appliedCount: number, ruleOutcome: SupplierRuleOutcome) => ({
+        kind: 'success' as const,
+        result: { invoice: await currentInvoice(), appliedCount, ruleOutcome },
+      })
 
-      if (!hasClassification || !invoice.supplierNip || !data.costCenterId) {
-        const updatedInvoice = hasTagClassification
-          ? await tx.ksefInvoice.findUnique({
-              where: { id },
-              include: {
-                costCenter: true,
-                subCategory: { include: { category: true } },
-                supplierRule: true,
-                parts: {
-                  include: {
-                    tags: { include: { tag: true } },
-                    allocations: true,
-                  },
-                  orderBy: { order: 'asc' },
-                },
-              },
-            })
-          : invoice
-        return { kind: 'success' as const, result: { invoice: updatedInvoice, appliedCount: 0 } }
-      }
+      if (!ruleInvolved || !invoice.supplierNip || !data.costCenterId) return done(0, 'NONE')
+      if (keepsRule) return done(0, 'KEPT')
 
-      if (data.tagIds && data.tagIds.length > 0) {
-        const existingRule = await tx.ksefSupplierRule.findFirst({
-          where: { supplierNip: invoice.supplierNip, active: true },
-          include: { tags: true },
-        })
+      if (hasTagClassification && data.tagIds) {
         const rule = existingRule
           ? await tx.ksefSupplierRule.update({
               where: { id: existingRule.id },
@@ -194,32 +233,11 @@ export async function PATCH(
               },
               include: { tags: true },
             })
-        const appliedCount = await applySupplierRuleToNewInvoices(tx, rule)
-        const updatedInvoice = await tx.ksefInvoice.findUnique({
-          where: { id },
-          include: {
-            costCenter: true,
-            subCategory: { include: { category: true } },
-            supplierRule: true,
-            parts: {
-              include: {
-                tags: { include: { tag: true } },
-                allocations: true,
-              },
-              orderBy: { order: 'asc' },
-            },
-          },
-        })
-        return { kind: 'success' as const, result: { invoice: updatedInvoice, appliedCount } }
+        return done(await applySupplierRuleToNewInvoices(tx, rule), existingRule ? 'UPDATED' : 'CREATED')
       }
 
-      if (!data.subCategoryId) {
-        return { kind: 'success' as const, result: { invoice, appliedCount: 0 } }
-      }
-
-      const existingRule = await tx.ksefSupplierRule.findFirst({
-        where: { supplierNip: invoice.supplierNip, active: true },
-      })
+      // Legacy classification by subcategory, without tags.
+      if (!data.subCategoryId) return done(0, 'NONE')
       const rule = existingRule
         ? await tx.ksefSupplierRule.update({
             where: { id: existingRule.id },
@@ -237,9 +255,7 @@ export async function PATCH(
               active: true,
             },
           })
-
-      const appliedCount = await applySupplierRuleToNewInvoices(tx, rule)
-      return { kind: 'success' as const, result: { invoice, appliedCount } }
+      return done(await applySupplierRuleToNewInvoices(tx, rule), existingRule ? 'UPDATED' : 'CREATED')
     })
 
     if (outcome.kind === 'error') {

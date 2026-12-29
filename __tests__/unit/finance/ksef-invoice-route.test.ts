@@ -20,6 +20,7 @@ const txMock = vi.hoisted(() => ({
     findMany: vi.fn(),
     deleteMany: vi.fn(),
     create: vi.fn(),
+    count: vi.fn(),
   },
   ksefInvoicePartTag: {
     deleteMany: vi.fn(),
@@ -231,5 +232,153 @@ describe('PATCH /api/finance/ksef/invoices/[id]', () => {
       expect.objectContaining({ id: 'rule-1', subCategoryId: null, tags: [{ tagId: 'tag-goods' }] })
     )
     expect(body.appliedCount).toBe(2)
+    expect(body.ruleOutcome).toBe('CREATED')
+  })
+
+  const existingRule = {
+    id: 'rule-pul',
+    supplierNip: '5250007133',
+    supplierNamePattern: 'Dostawca Testowy',
+    costCenterId: 'PUL',
+    subCategoryId: null,
+    active: true,
+    tags: [{ tagId: 'tag-goods' }],
+  }
+
+  it('should keep the supplier rule when one invoice is classified to another cost centre', async () => {
+    txMock.ksefSupplierRule.findFirst.mockResolvedValue(existingRule)
+
+    const response = await PATCH(
+      request({ costCenterId: 'JAG', tagIds: ['tag-goods'] }),
+      { params: Promise.resolve({ id: 'invoice-1' }) }
+    )
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(txMock.ksefInvoice.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'MAPPED', costCenterId: 'JAG', ruleMatchStatus: 'EXCEPTION', supplierRuleId: 'rule-pul' }),
+    }))
+    expect(txMock.ksefInvoicePartAllocation.create).toHaveBeenCalledWith({
+      data: { partId: 'part-1', costCenterId: 'JAG', percent: 100 },
+    })
+    expect(txMock.ksefSupplierRule.update).not.toHaveBeenCalled()
+    expect(txMock.ksefSupplierRule.create).not.toHaveBeenCalled()
+    expect(applySupplierRuleToNewInvoices).not.toHaveBeenCalled()
+    expect(body).toMatchObject({ ruleOutcome: 'KEPT', appliedCount: 0 })
+  })
+
+  it('should mark an invoice that follows the kept rule as matched, not as an exception', async () => {
+    txMock.ksefSupplierRule.findFirst.mockResolvedValue(existingRule)
+
+    await PATCH(request({ costCenterId: 'PUL', tagIds: ['tag-goods'] }), { params: Promise.resolve({ id: 'invoice-1' }) })
+
+    expect(txMock.ksefInvoice.update.mock.calls[0][0].data).toMatchObject({ ruleMatchStatus: 'MATCHED', supplierRuleId: 'rule-pul' })
+  })
+
+  it('should mark different tags on the same cost centre as an exception', async () => {
+    txMock.ksefSupplierRule.findFirst.mockResolvedValue(existingRule)
+
+    await PATCH(request({ costCenterId: 'PUL', tagIds: ['tag-transport'] }), { params: Promise.resolve({ id: 'invoice-1' }) })
+
+    expect(txMock.ksefInvoice.update.mock.calls[0][0].data.ruleMatchStatus).toBe('EXCEPTION')
+  })
+
+  it('should leave an unresolved rule conflict marked as a conflict', async () => {
+    txMock.ksefSupplierRule.findFirst.mockResolvedValue(existingRule)
+    txMock.ksefInvoice.findUnique.mockReset()
+    txMock.ksefInvoice.findUnique.mockResolvedValueOnce({
+      id: 'invoice-1', status: 'NEW', ruleMatchStatus: 'CONFLICT', supplierNip: '5250007133', supplierName: 'Dostawca Testowy',
+      invoiceNumber: 'FV/1/2026', grossAmount: 123, reportingGrossAmount: null, subCategoryId: null,
+    })
+
+    await PATCH(request({ costCenterId: 'JAG', tagIds: ['tag-goods'] }), { params: Promise.resolve({ id: 'invoice-1' }) })
+
+    expect(txMock.ksefInvoice.update.mock.calls[0][0].data).not.toHaveProperty('ruleMatchStatus')
+  })
+
+  it('should rewrite the supplier rule only when the caller asks for it', async () => {
+    txMock.ksefSupplierRule.findFirst.mockResolvedValue(existingRule)
+    txMock.ksefSupplierRule.update.mockResolvedValue({ ...existingRule, costCenterId: 'JAG' })
+
+    const response = await PATCH(
+      request({ costCenterId: 'JAG', tagIds: ['tag-goods'], updateSupplierRule: true }),
+      { params: Promise.resolve({ id: 'invoice-1' }) }
+    )
+    const body = await response.json()
+
+    expect(txMock.ksefSupplierRule.update).toHaveBeenCalledWith({
+      where: { id: 'rule-pul' },
+      data: {
+        costCenterId: 'JAG',
+        subCategoryId: null,
+        tags: { deleteMany: {}, create: [{ tagId: 'tag-goods' }] },
+      },
+      include: { tags: true },
+    })
+    expect(applySupplierRuleToNewInvoices).toHaveBeenCalledWith(txMock, expect.objectContaining({ id: 'rule-pul', costCenterId: 'JAG' }))
+    expect(txMock.ksefInvoice.update.mock.calls[0][0].data).toMatchObject({ ruleMatchStatus: 'MATCHED', supplierRuleId: 'rule-pul' })
+    expect(body).toMatchObject({ ruleOutcome: 'UPDATED', appliedCount: 2 })
+  })
+
+  it('should keep a legacy subcategory rule when one invoice gets another cost centre', async () => {
+    txMock.ksefSupplierRule.findFirst.mockResolvedValue({ ...existingRule, subCategoryId: 'sub-goods', tags: [] })
+
+    const response = await PATCH(
+      request({ costCenterId: 'JAG', subCategoryId: 'sub-goods' }),
+      { params: Promise.resolve({ id: 'invoice-1' }) }
+    )
+
+    expect(txMock.ksefSupplierRule.update).not.toHaveBeenCalled()
+    expect(txMock.ksefInvoice.update.mock.calls[0][0].data.ruleMatchStatus).toBe('EXCEPTION')
+    expect((await response.json()).ruleOutcome).toBe('KEPT')
+  })
+
+  it('should ignore an invoice without touching its classification or any rule', async () => {
+    const response = await PATCH(request({ status: 'IGNORED' }), { params: Promise.resolve({ id: 'invoice-1' }) })
+
+    expect(txMock.ksefInvoice.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'IGNORED', costCenterId: undefined }),
+    }))
+    expect(txMock.ksefSupplierRule.findFirst).not.toHaveBeenCalled()
+    expect((await response.json()).ruleOutcome).toBe('NONE')
+  })
+
+  describe('restoring an ignored invoice', () => {
+    function ignoredInvoice(classification: { costCenterId: string | null; subCategoryId?: string | null }) {
+      txMock.ksefInvoice.findUnique.mockReset()
+      txMock.ksefInvoice.findUnique.mockResolvedValueOnce({
+        id: 'invoice-1', status: 'IGNORED', supplierNip: '5250007133', supplierName: 'Dostawca Testowy',
+        invoiceNumber: 'FV/1/2026', grossAmount: 123, reportingGrossAmount: null,
+        subCategoryId: null, ...classification,
+      })
+    }
+    const restore = () => PATCH(request({ status: 'NEW' }), { params: Promise.resolve({ id: 'invoice-1' }) })
+    const savedStatus = () => txMock.ksefInvoice.update.mock.calls[0][0].data.status
+
+    it('should bring it back as mapped when its tag classification survived', async () => {
+      ignoredInvoice({ costCenterId: 'PUL' })
+      txMock.ksefInvoicePart.count.mockResolvedValue(1)
+      await restore()
+      expect(savedStatus()).toBe('MAPPED')
+    })
+
+    it('should bring it back as mapped when it has a legacy subcategory', async () => {
+      ignoredInvoice({ costCenterId: 'PUL', subCategoryId: 'sub-goods' })
+      await restore()
+      expect(savedStatus()).toBe('MAPPED')
+    })
+
+    it('should bring it back as new when it was never classified', async () => {
+      ignoredInvoice({ costCenterId: null })
+      await restore()
+      expect(savedStatus()).toBe('NEW')
+    })
+
+    it('should bring it back as new when it has a cost centre but no tags', async () => {
+      ignoredInvoice({ costCenterId: 'PUL' })
+      txMock.ksefInvoicePart.count.mockResolvedValue(0)
+      await restore()
+      expect(savedStatus()).toBe('NEW')
+    })
   })
 })

@@ -36,15 +36,32 @@ export const SUPPLIER_LIABILITY_WHERE = {
   OR: [{ invoiceImportDraft: { is: null } }, { invoiceImportDraft: { is: { state: 'APPROVED' } } }],
 } satisfies Prisma.KsefInvoiceWhereInput
 
+/**
+ * Liabilities whose paid part is unknown: PARTIAL or UNKNOWN (any status other than PAID and
+ * UNPAID), the documents `uncertainCount` counts. Same activity scope as the liabilities.
+ */
+export const UNCERTAIN_PAYMENT_WHERE = {
+  ...SUPPLIER_LIABILITY_WHERE,
+  paymentStatus: { notIn: ['PAID', 'UNPAID'] },
+} satisfies Prisma.KsefInvoiceWhereInput
+
 /** The inbox payment filter whose list is exactly the supplier liabilities. */
 export const SUPPLIER_LIABILITY_PAYMENT_FILTER = 'OUTSTANDING' satisfies KsefPaymentFilter
+
+/** The inbox payment filter listing the documents behind `uncertainCount`. */
+export const UNCERTAIN_PAYMENT_FILTER = 'UNCERTAIN' satisfies KsefPaymentFilter
 
 /** KSeF inbox opened with the supplier liabilities filter switched on. */
 export const SUPPLIER_LIABILITIES_INBOX_HREF = `/finance/ksef?paymentStatus=${SUPPLIER_LIABILITY_PAYMENT_FILTER}`
 
+/** KSeF inbox listing only the partially paid documents and those with an unknown payment status. */
+export const UNCERTAIN_PAYMENTS_INBOX_HREF = `/finance/ksef?paymentStatus=${UNCERTAIN_PAYMENT_FILTER}`
+
 /** Prisma condition for an inbox payment filter (list API and server-rendered first page). */
 export function ksefPaymentFilterWhere(filter: KsefPaymentFilter): Prisma.KsefInvoiceWhereInput {
-  return filter === SUPPLIER_LIABILITY_PAYMENT_FILTER ? SUPPLIER_LIABILITY_WHERE : { paymentStatus: filter }
+  if (filter === SUPPLIER_LIABILITY_PAYMENT_FILTER) return SUPPLIER_LIABILITY_WHERE
+  if (filter === UNCERTAIN_PAYMENT_FILTER) return UNCERTAIN_PAYMENT_WHERE
+  return { paymentStatus: filter }
 }
 
 export const SUPPLIER_LIABILITY_SELECT = {

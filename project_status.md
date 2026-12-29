@@ -1,5 +1,25 @@
 # Project Status — WallDecor App
 
+## Skrzynka KSeF: numer KSeF w tytule przelewu (wymóg od 1.01.2027) i porządki w płatnościach — 29.12.2026 (gałąź `musimy-zmodyfikowac-app-o-1ef5ad98`, niescalone, niewdrożone)
+
+Od 1 stycznia 2027 r. (art. 108g ustawy o VAT; split payment: art. 108a ust. 3) w tytule przelewu za fakturę z KSeF trzeba podać numer KSeF faktury albo identyfikator zbiorczy nadany przez KSeF. Liczy się data płatności, nie data faktury. Reguły tytułu w jednym miejscu: `src/lib/finance/ksef-transfer-title.ts`.
+
+```
+[x] Pasek zaznaczonych faktur: „Tytuł przelewu” składa się z numerów KSeF (dokument spoza KSeF — zwykły numer faktury), z licznikiem 140 znaków
+[x] Ostrzeżenia w pasku: więcej niż trzy numery KSeF nie mieści się w tytule; faktury kilku dostawców w jednym zaznaczeniu; wskazówka dla split payment
+[x] „Identyfikator zbiorczy dla N faktur” — POST /api/finance/ksef/collective-identifier (ADMIN) woła KSeF `POST /collective-identifiers` (co najmniej 2 faktury jednego sprzedawcy) i podmienia tytuł; identyfikator trafia do `CostAuditLog` (`payment.collective-identifier`) każdej faktury
+[x] Wiersz faktury z KSeF: przycisk „Kopiuj nr KSeF”
+[x] „Ignoruj”: faktura zostaje na liście wyszarzona, bez podświetlenia terminu, z akcją „Przywróć” (wraca jako „Zmapowana”, gdy miała klasyfikację, inaczej „Nowa”)
+[x] Reguła dostawcy: zapis klasyfikacji jednej faktury NIE zmienia istniejącej reguły (wyjątek, `ruleMatchStatus = 'EXCEPTION'`); regułę zmienia tylko przycisk „Zmień regułę dostawcy” (`updateSupplierRule: true`). Dostawca bez reguły nadal dostaje ją przy pierwszej klasyfikacji
+[x] Płatności „częściowo zapłacona” / „nieustalona”: nowy filtr „Do wyjaśnienia” (`?paymentStatus=UNCERTAIN`), jaśniejszy opis na pulpicie, w /finance i w skrzynce z linkiem do listy, w wierszu przyciski „Zapłacona” i „Niezapłacona”
+```
+
+Testy: jednostkowe skrzynki KSeF i finansów PASS (nowe: tytuł przelewu 20, wyjątek od reguły 9, trasa identyfikatora zbiorczego 15, PATCH faktury +11, widok skrzynki +11, pasek zaznaczenia +6). Pełna bramka: 5146 PASS, 9 FAIL — wszystkie w `document-processor.test.ts` i `integration/display/files.test.ts`, bo na Macu nie ma Popplera (`pdfinfo`, `pdftoppm`); nie dotyczą tej zmiany. Sprawdzone w przeglądarce na próbnej bazie: tytuł z numerami KSeF, ostrzeżenia, wyszarzenie i przywrócenie, wyjątek od reguły i jawna zmiana reguły, filtr „Do wyjaśnienia”.
+
+Nie sprawdzono: wywołania `POST /collective-identifiers` na prawdziwym KSeF (zbudowane według specyfikacji API 2.11.1, testy na atrapie). Pierwsze użycie na produkcji trzeba obejrzeć; gdy KSeF odmówi, aplikacja pokazuje powód i zostawia w tytule numery KSeF. Nie uruchomiono `next build`.
+
+Otwarte (decyzje właściciela): czy faktura „Ignorowana” ma dalej liczyć się do niezapłaconych i zobowiązań (dziś się liczy — decyzja z 30.11.2026); dokument dodany z pliku nadal zmienia status płatności tylko przez szkic (cofnij zatwierdzenie → popraw → zatwierdź); automatyczne pomniejszanie salda konta przy oznaczeniu płatności (propozycja, wymaga migracji).
+
 ## HR: „Moje godziny” dla umowy zlecenie (etap 2 z 4) — 09.12.2026 (PR #78, commit `2964cf3`, wdrożone na produkcję 11.12.2026 18:15)
 
 Decyzja właściciela: osoba na umowie zlecenie sama wpisuje przepracowane godziny, właściciel je zatwierdza, do wypłaty liczą się tylko zatwierdzone. Zmienia D16 z planu 24.11.2026 (ADMIN nadal może wpisać i poprawić godziny sam, także z wyprzedzeniem). Reguły w jednym miejscu: `src/lib/hr/own-hours.ts`.

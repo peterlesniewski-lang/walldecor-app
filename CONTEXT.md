@@ -70,6 +70,28 @@ _Avoid_: ecommerce jako osobny kanał
 Miesiąc, który ADMIN zamknął na dashboardzie, potwierdzając, że koszty miesiąca są kompletne. Koszty są potwierdzone dopiero, gdy okres jest zamknięty i żaden dokument nie czeka na decyzję. Można zamknąć tylko zakończony miesiąc i otworzyć go ponownie; zatwierdzenie lub cofnięcie zaimportowanej faktury z zamkniętego okresu wymaga potwierdzenia i otwiera okres.
 _Avoid_: miesiąc zaksięgowany, zamknięcie księgowe
 
+### Faktury dostawców i płatności
+
+**Numer KSeF**:
+35-znakowy identyfikator nadany fakturze przez KSeF (zaczyna się od NIP sprzedawcy), inny niż numer faktury nadany przez sprzedawcę. Od 1.01.2027 obowiązkowy w tytule przelewu za fakturę z KSeF. Dokument spoza KSeF (ręczny, z Subiekta, zagraniczny) go nie ma i w tytule zostaje zwykły numer faktury. Reguły: `src/lib/finance/ksef-transfer-title.ts`.
+_Avoid_: numer faktury (to numer sprzedawcy), identyfikator KSeF
+
+**Identyfikator zbiorczy**:
+Jeden 35-znakowy identyfikator nadany przez KSeF dla co najmniej dwóch faktur jednego sprzedawcy; zastępuje listę numerów KSeF w tytule przelewu. Potrzebny przy więcej niż trzech fakturach w jednym przelewie i przy split payment za kilka faktur. Zostaje w KSeF na stałe — nie da się go zmienić ani usunąć.
+_Avoid_: numer zbiorczy, paczka faktur
+
+**Wyjątek od reguły dostawcy**:
+Faktura sklasyfikowana ręcznie inaczej niż reguła jej dostawcy (np. dostawa na Jagiellońską od dostawcy przypisanego do Puławskiej). Reguła zostaje bez zmian i dalej kieruje kolejne faktury; zmienia ją tylko jawna akcja „Zmień regułę dostawcy”.
+_Avoid_: nadpisanie reguły, korekta reguły
+
+**Płatność do wyjaśnienia**:
+Dokument oznaczony „częściowo zapłacona” albo „płatność nieustalona”. Aplikacja nie zna kwoty już zapłaconej, więc liczy go pełną kwotą w niezapłaconych i w zobowiązaniach; właściciel rozstrzyga go na „Zapłacona” albo „Niezapłacona”.
+_Avoid_: niepewny status, status nieustalony
+
+**Faktura ignorowana**:
+Faktura, która trafiła do KSeF, ale nie dotyczy działalności firmy. Zostaje na liście wyszarzona, poza klasyfikacją i kosztami, i można ją przywrócić. Nadal liczy się do niezapłaconych dokumentów, dopóki nie jest oznaczona jako zapłacona.
+_Avoid_: faktura usunięta, faktura ukryta
+
 ### Koszty bez faktury
 
 **Umowa kosztowa**:

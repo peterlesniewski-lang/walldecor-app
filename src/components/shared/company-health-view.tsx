@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, Banknote, CircleDollarSign
 import type { CompanyHealth, CostCenterHealth, FinanceCostCenterId, HealthStatus } from '@/lib/finance/company-health'
 import { InvoiceMoneyUnconverted, invoiceDocumentLabel } from '@/components/shared/invoice-payment-money-summary'
 import type { InvoiceMoneySummary } from '@/lib/finance/invoice-money'
+import { UNCERTAIN_PAYMENTS_INBOX_HREF } from '@/lib/finance/supplier-liabilities'
 import type { PeriodCard, PeriodHealth } from '@/lib/finance/health-periods'
 import { MonthChips, PeriodNav, ThresholdBar, periodRangeLabel } from '@/components/shared/health-period-parts'
 
@@ -257,7 +258,8 @@ export function CompanyHealthView({
           <InvoiceMoneyUnconverted summary={unpaidInvoiceSummary} formatMoney={formatInvoiceMoney} />
           {uncertainPaymentCount > 0 && (
             <p className="mt-2 text-[11px] font-semibold text-amber-700">
-              {uncertainPaymentCount} {invoiceDocumentLabel(uncertainPaymentCount)} z niepewnym statusem — pełne kwoty dokumentów, nie wyliczone saldo.
+              Do wyjaśnienia: {uncertainPaymentCount} {invoiceDocumentLabel(uncertainPaymentCount)} z płatnością „częściowo zapłacona” albo „nieustalona” — liczone pełną kwotą.{' '}
+              <Link href={UNCERTAIN_PAYMENTS_INBOX_HREF} className="underline underline-offset-2">Pokaż</Link>
             </p>
           )}
         </div>

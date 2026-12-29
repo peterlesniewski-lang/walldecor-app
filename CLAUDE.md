@@ -208,6 +208,8 @@ Ecommerce to kanał przychodów przypisany zawsze do `PUL`.
 - Budżet: roczny, podzielony na 12 miesięcy, ustalany przez ADMIN
 - GLOBAL: osobne centrum kosztów, **nie alokowane** do JAG/PUL w MVP
 - Break-even per lokal = suma kosztów bezpośrednich lokalu + proporcja GLOBAL (do decyzji właściciela)
+- Tytuł przelewu za faktury buduje wyłącznie `buildTransferTitle` z `src/lib/finance/ksef-transfer-title.ts` (numer KSeF zamiast numeru faktury, identyfikator zbiorczy); nigdy własne sklejanie numerów faktur.
+- Zapis klasyfikacji jednej faktury nie zmienia istniejącej reguły dostawcy — to wyjątek (`ruleMatchStatus = 'EXCEPTION'`). Regułę zmienia tylko `updateSupplierRule: true` w `PATCH /api/finance/ksef/invoices/[id]`; porównanie z regułą przez `src/lib/finance/ksef-rule-exception.ts`.
 
 ---
 
