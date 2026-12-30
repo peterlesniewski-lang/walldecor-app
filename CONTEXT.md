@@ -88,8 +88,12 @@ _Avoid_: nadpisanie reguły, korekta reguły
 Dokument oznaczony „częściowo zapłacona” albo „płatność nieustalona”. Aplikacja nie zna kwoty już zapłaconej, więc liczy go pełną kwotą w niezapłaconych i w zobowiązaniach; właściciel rozstrzyga go na „Zapłacona” albo „Niezapłacona”.
 _Avoid_: niepewny status, status nieustalony
 
+**Płatność z konta**:
+Oznaczenie faktury jako zapłaconej z wybranego rachunku: saldo rachunku maleje o kwotę faktury, a cofnięcie płatności zwraca ją na ten sam rachunek. Domyślnie płaci pierwszy rachunek bankowy w PLN; „Nie pomniejszaj salda” zostawia rachunki bez zmian (np. gdy saldo wpisano z banku już po przelewie). Saldo wpisane ręcznie na pulpicie pozostaje korektą ostateczną.
+_Avoid_: księgowanie przelewu, wyciąg
+
 **Faktura ignorowana**:
-Faktura, która trafiła do KSeF, ale nie dotyczy działalności firmy. Zostaje na liście wyszarzona, poza klasyfikacją i kosztami, i można ją przywrócić. Nadal liczy się do niezapłaconych dokumentów, dopóki nie jest oznaczona jako zapłacona.
+Faktura, która trafiła do KSeF, ale nie dotyczy działalności firmy. Zostaje na liście wyszarzona, poza klasyfikacją i kosztami, i można ją przywrócić. Nie liczy się do niezapłaconych dokumentów, terminów płatności ani zobowiązań.
 _Avoid_: faktura usunięta, faktura ukryta
 
 ### Koszty bez faktury

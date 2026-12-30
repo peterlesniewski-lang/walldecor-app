@@ -111,11 +111,15 @@ export const KsefInvoicePaymentSchema = z.object({
   paymentStatus: z.enum(VALID_PAYMENT_STATUSES),
   paidAt: z.string().datetime().optional().nullable(),
   dueDate: z.string().datetime().optional().nullable(),
+  /** Cash account the payment comes from; its balance drops by the invoice amount. Absent = balance untouched. */
+  accountId: z.string().trim().min(1).max(128).nullish(),
 })
 
 export const KsefBulkPaymentSchema = z.object({
   invoiceIds: z.array(z.string().trim().min(1).max(128)).min(1).max(200),
   paidDate: z.string().refine(isIsoDate, 'Podaj poprawną datę płatności'),
+  /** Cash account the payments come from; its balance drops by the paid invoices. Absent = balance untouched. */
+  accountId: z.string().trim().min(1).max(128).nullish(),
 })
 
 /** Invoices of one seller that should share a collective identifier (one transfer title). */

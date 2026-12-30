@@ -104,8 +104,9 @@ export async function GET(req: NextRequest) {
       },
     })
   }
+  // Deadline buckets hold only documents still owed, so their list leaves out paid and ignored ones.
   if (parsed.data.paymentDeadline && !parsed.data.paymentStatus) {
-    filters.push({ paymentStatus: { not: 'PAID' } })
+    filters.push({ paymentStatus: { not: 'PAID' }, status: { not: 'IGNORED' } })
   }
 
   if (parsed.data.paymentDeadline) {
@@ -153,6 +154,7 @@ export async function GET(req: NextRequest) {
         grossAmount: true,
         reportingGrossAmount: true,
         paymentStatus: true,
+        status: true,
         dueDate: true,
         documentStatus: true,
         invoiceImportDraft: { select: { state: true } },

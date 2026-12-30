@@ -46,12 +46,19 @@ export function summarizeInvoiceMoney(invoices: readonly InvoiceMoneyInput[]): I
 export interface InvoicePaymentInput extends InvoiceMoneyInput {
   paymentStatus: string
   dueDate: Date | null
+  /** Inbox status. An IGNORED document is outside the business and is never owed. */
+  status?: string | null
+}
+
+/** Still owed to the supplier: not marked as paid and not ignored by the owner. */
+export function isOwedInvoice(invoice: Pick<InvoicePaymentInput, 'paymentStatus' | 'status'>) {
+  return invoice.paymentStatus !== 'PAID' && invoice.status !== 'IGNORED'
 }
 
 /** Full document amounts, not a calculated remaining balance. Consumers must
  * disclose uncertainPaymentCount for PARTIAL/UNKNOWN or other unknown states. */
 export function summarizeInvoicePayments(invoices: readonly InvoicePaymentInput[], now = new Date()) {
-  const unpaid = invoices.filter((invoice) => invoice.paymentStatus !== 'PAID')
+  const unpaid = invoices.filter(isOwedInvoice)
   const byBucket = new Map<PaymentAgingBucket, InvoicePaymentInput[]>(
     INVOICE_PAYMENT_AGING_BUCKETS.map((bucket) => [bucket, []]),
   )

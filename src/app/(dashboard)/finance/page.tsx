@@ -101,12 +101,13 @@ export default async function FinancePage({ searchParams }: PageProps) {
       status: { in: ['NEW', 'MAPPED'] }, invoiceImportDraft: { is: null },
     } }),
     prisma.ksefInvoice.findMany({
-      where: { paymentStatus: { not: 'PAID' } },
+      where: { paymentStatus: { not: 'PAID' }, status: { not: 'IGNORED' } },
       select: {
         currency: true,
         grossAmount: true,
         reportingGrossAmount: true,
         paymentStatus: true,
+        status: true,
         dueDate: true,
         documentStatus: true,
         invoiceImportDraft: { select: { state: true } },

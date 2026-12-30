@@ -4,8 +4,23 @@ import { useState } from 'react'
 import { selectedInvoiceTotals, type SelectableKsefInvoice } from '@/lib/finance/ksef-selection'
 import { TRANSFER_TITLE_LIMIT, buildTransferTitle, ksefNumberOf, type TransferTitle } from '@/lib/finance/ksef-transfer-title'
 
+export interface PaymentAccountOption {
+  id: string
+  name: string
+  currency: string
+  type?: string
+  balance: number
+}
+
 interface Props {
   invoices: SelectableKsefInvoice[]
+  /** Accounts a payment can be taken from; an empty list hides the choice. */
+  accounts?: PaymentAccountOption[]
+  /** Chosen account, or null for "do not change any balance". */
+  accountId?: string | null
+  onAccountChange?: (accountId: string | null) => void
+  /** Business date of today (Europe/Warsaw), to flag back-dated payments. */
+  today?: string
   paidDate: string
   busy: boolean
   disabled: boolean
@@ -92,7 +107,9 @@ function TransferTitleNotes({ title, collective }: { title: TransferTitle; colle
   )
 }
 
-export function KsefSelectionBar({ invoices, paidDate, busy, disabled, onDateChange, onClear, onPay }: Props) {
+export function KsefSelectionBar({ invoices, accounts = [], accountId = null, onAccountChange, today, paidDate, busy, disabled, onDateChange, onClear, onPay }: Props) {
+  const account = accounts.find((option) => option.id === accountId) ?? null
+  const backDated = Boolean(account && today && paidDate && paidDate < today)
   const unpaid = invoices.filter((invoice) => invoice.paymentStatus !== 'PAID')
   // An identifier issued by KSeF belongs to the exact selection it was requested for.
   const selectionKey = invoices.map((invoice) => invoice.id).join('|')
@@ -156,6 +173,26 @@ export function KsefSelectionBar({ invoices, paidDate, busy, disabled, onDateCha
         </div>
       )}
       <div className="flex flex-wrap items-end gap-2">
+        {accounts.length > 0 && (
+          <label className="text-xs font-medium">
+            Płatność z konta
+            <select
+              aria-label="Konto, z którego idą płatności"
+              value={accountId ?? ''}
+              onChange={(event) => onAccountChange?.(event.target.value || null)}
+              disabled={disabled}
+              title="Oznaczenie faktury jako zapłaconej pomniejsza saldo tego konta. Dotyczy też przycisku „Zapłacona” w wierszu."
+              className="mt-1 block max-w-[15rem] rounded border border-[var(--wd-border)] bg-white px-2 py-2 text-sm"
+            >
+              {accounts.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name} · {new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(option.balance)} {option.currency}
+                </option>
+              ))}
+              <option value="">Nie pomniejszaj salda</option>
+            </select>
+          </label>
+        )}
         <label className="text-xs font-medium">
           Data płatności
           <input type="date" aria-label="Data płatności grupowej" value={paidDate} onChange={(event) => onDateChange(event.target.value)} disabled={disabled} className="mt-1 block rounded border border-[var(--wd-border)] bg-white px-2 py-2 text-sm" />
@@ -164,6 +201,13 @@ export function KsefSelectionBar({ invoices, paidDate, busy, disabled, onDateCha
           {busy ? 'Zapisywanie płatności…' : `Oznacz jako zapłacone (${unpaid.length})`}
         </button>
         <button type="button" onClick={onClear} disabled={disabled || invoices.length === 0} className="rounded border border-[var(--wd-border)] px-3 py-2 text-sm disabled:opacity-40">Odznacz</button>
+        {account && (
+          <p className={`basis-full text-[11px] leading-snug ${backDated ? 'font-semibold text-amber-700' : 'text-[var(--wd-text-muted)]'}`}>
+            {backDated
+              ? `Płatność z datą wsteczną: jeśli saldo konta ${account.name} wpisano już po tym przelewie, wybierz „Nie pomniejszaj salda”.`
+              : `Oznaczenie płatności pomniejszy saldo konta ${account.name}.`}
+          </p>
+        )}
       </div>
     </section>
   )

@@ -9,10 +9,11 @@ import { InvoicePaymentMoneySummary } from '@/components/shared/invoice-payment-
 import { InvoiceImportWorkspace } from '@/components/invoice-import/invoice-import-workspace'
 import type { InvoiceMoneySummary } from '@/lib/finance/invoice-money'
 import type { KsefPaymentFilter } from '@/lib/validations/ksef-inbox'
-import { CopyButton, KsefSelectionBar } from '@/components/shared/ksef-selection-bar'
+import { CopyButton, KsefSelectionBar, type PaymentAccountOption } from '@/components/shared/ksef-selection-bar'
 import { KsefInvoiceTags } from '@/components/shared/ksef-invoice-tags'
 import { monthIssueDateRange } from '@/lib/finance/ksef-date-filter'
-import { warsawToday, type BulkPaymentResult } from '@/lib/finance/ksef-selection'
+import { warsawToday, type BulkPaymentBalance, type BulkPaymentResult } from '@/lib/finance/ksef-selection'
+import { defaultPaymentAccountId, type BalanceChange, type PaymentDeductionSkip } from '@/lib/finance/invoice-payment-account'
 import { DUE_URGENCY_STYLES, dueUrgency } from '@/lib/finance/ksef-due-urgency'
 import { differenceFromSupplierRule, supplierRuleForNip } from '@/lib/finance/ksef-rule-exception'
 import { ksefNumberOf } from '@/lib/finance/ksef-transfer-title'
@@ -158,6 +159,17 @@ interface KsefInboxViewProps {
   costCenters: CostCenterOption[]
   subCategories: SubCategoryOption[]
   costTagGroups?: CostTagGroupOption[]
+  /** Cash accounts a payment can be taken from; marking an invoice as paid reduces the chosen one. */
+  paymentAccounts?: PaymentAccountOption[]
+}
+
+const BALANCE_SKIP_NOTES: Record<PaymentDeductionSkip, string> = {
+  PARTIAL: 'Faktura była częściowo zapłacona, więc saldo konta zostało bez zmian — popraw je ręcznie o kwotę tego przelewu.',
+  CURRENCY: 'Faktura jest w innej walucie niż konto i nie ma przeliczenia — saldo konta zostało bez zmian.',
+}
+
+function accountMoney(value: number, currency: string) {
+  return `${new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ${currency}`
 }
 
 const STATUS_LABELS: Record<KsefStatus, string> = {
@@ -380,8 +392,16 @@ export function KsefInboxView({
   initialRules,
   costCenters,
   costTagGroups = [],
+  paymentAccounts: initialPaymentAccounts = [],
 }: KsefInboxViewProps) {
   const [invoices, setInvoices] = useState(initialInvoices)
+  const [paymentAccounts, setPaymentAccounts] = useState(initialPaymentAccounts)
+  // Payments come from the first bank account unless the owner picks another one or none.
+  const [paymentAccountId, setPaymentAccountId] = useState<string | null>(() => defaultPaymentAccountId(initialPaymentAccounts))
+  const paymentAccount = paymentAccounts.find((account) => account.id === paymentAccountId) ?? null
+  function applyBalance(accountId: string, newBalance: number) {
+    setPaymentAccounts((current) => current.map((account) => account.id === accountId ? { ...account, balance: newBalance } : account))
+  }
   const [rules, setRules] = useState(initialRules)
   const [tagGroups, setTagGroups] = useState(costTagGroups)
   const [importWorkspace, setImportWorkspace] = useState<{ draftId?: string } | null>(null)
@@ -834,10 +854,21 @@ export function KsefInboxView({
         body: JSON.stringify({
           paymentStatus: nextStatus,
           dueDate: invoice.dueDate ?? null,
+          ...(nextStatus === 'PAID' && paymentAccountId ? { accountId: paymentAccountId } : {}),
         }),
-      }))
+      })) as { invoice: KsefInvoiceRow; balanceChange?: BalanceChange | null; balanceSkipped?: PaymentDeductionSkip | null }
       replaceInvoice(result.invoice)
       await refreshInvoices()
+      const change = result.balanceChange
+      if (change) {
+        applyBalance(change.accountId, change.newBalance)
+        const moved = accountMoney(Math.abs(change.amount), change.currency)
+        setSyncMessage(change.amount >= 0
+          ? `Zapłacono z konta ${change.accountName}: −${moved}. Saldo konta: ${accountMoney(change.newBalance, change.currency)}.`
+          : `${nextStatus === 'PAID' ? 'Korekta zwiększyła saldo' : 'Cofnięto płatność'} — ${moved} wróciło na konto ${change.accountName}. Saldo konta: ${accountMoney(change.newBalance, change.currency)}.`)
+      } else if (result.balanceSkipped) {
+        setSyncMessage(BALANCE_SKIP_NOTES[result.balanceSkipped])
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Nie udało się zmienić statusu płatności')
     } finally {
@@ -856,8 +887,11 @@ export function KsefInboxView({
       const result = await readJson(await fetch('/api/finance/ksef/invoices/bulk-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invoiceIds: submittedInvoices.map((invoice) => invoice.id), paidDate: bulkPaidDate }),
-      })) as { results: BulkPaymentResult[]; paidAt: string }
+        body: JSON.stringify({
+          invoiceIds: submittedInvoices.map((invoice) => invoice.id), paidDate: bulkPaidDate,
+          ...(paymentAccountId ? { accountId: paymentAccountId } : {}),
+        }),
+      })) as { results: BulkPaymentResult[]; paidAt: string; balance?: BulkPaymentBalance | null }
       const paid = result.results.filter((item) => item.outcome === 'paid')
       const skipped = result.results.filter((item) => item.outcome === 'already_paid')
       const failed = result.results.filter((item) => item.outcome === 'failed')
@@ -867,7 +901,17 @@ export function KsefInboxView({
         : invoice))
       setSelectedIds(new Set(failed.map((item) => item.id)))
       const failures = failed.map((item) => `${submittedInvoices.find((invoice) => invoice.id === item.id)?.invoiceNumber ?? item.id}: ${item.error}`).join(' ')
-      setBulkResult(`Oznaczono jako zapłacone: ${paid.length}. Już zapłacone: ${skipped.length}. Błędy: ${failed.length}.${failures ? ` ${failures}` : ''}`)
+      const balance = result.balance
+      let balanceNote = ''
+      if (balance) {
+        if (balance.newBalance != null && balance.currency) {
+          applyBalance(balance.accountId, balance.newBalance)
+          balanceNote += ` Z konta ${balance.accountName} zeszło ${accountMoney(balance.amount, balance.currency)}, saldo: ${accountMoney(balance.newBalance, balance.currency)}.`
+        }
+        const untouched = balance.skipped.PARTIAL + balance.skipped.CURRENCY
+        if (untouched > 0) balanceNote += ` Saldo bez zmian dla ${untouched} (częściowo zapłacone albo inna waluta bez przeliczenia) — popraw je ręcznie.`
+      }
+      setBulkResult(`Oznaczono jako zapłacone: ${paid.length}. Już zapłacone: ${skipped.length}. Błędy: ${failed.length}.${failures ? ` ${failures}` : ''}${balanceNote}`)
       try {
         const refreshed = await refreshInvoices()
         setSelectedIds(new Set(failed.filter((item) => refreshed.some((invoice) => invoice.id === item.id)).map((item) => item.id)))
@@ -1442,7 +1486,7 @@ export function KsefInboxView({
         {(activeFilters.issueDateFrom || activeFilters.issueDateTo) && (
           <p className="border-b border-[var(--wd-border)] px-4 py-2 text-xs text-[var(--wd-text-muted)]">Okres wystawienia: <strong className="num text-[var(--wd-dark)]">{activeFilters.issueDateFrom || 'bez początku'} — {activeFilters.issueDateTo || 'bez końca'}</strong></p>
         )}
-        <KsefSelectionBar invoices={selectedInvoices} paidDate={bulkPaidDate} busy={bulkBusy} disabled={saving !== null} onDateChange={setBulkPaidDate} onClear={() => setSelectedIds(new Set())} onPay={() => void paySelectedInvoices()} />
+        <KsefSelectionBar invoices={selectedInvoices} accounts={paymentAccounts} accountId={paymentAccountId} onAccountChange={setPaymentAccountId} today={today} paidDate={bulkPaidDate} busy={bulkBusy} disabled={saving !== null} onDateChange={setBulkPaidDate} onClear={() => setSelectedIds(new Set())} onPay={() => void paySelectedInvoices()} />
         {bulkResult && <p role="status" className="border-b border-[var(--wd-border)] px-4 py-3 text-sm">{bulkResult}</p>}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1040px] text-left text-sm">
@@ -1479,7 +1523,8 @@ export function KsefInboxView({
                 const reportingAmount = invoice.reportingGrossAmount ?? null
                 const needsCurrencyConversion = invoice.currency !== 'PLN' && reportingAmount == null
                 const needsNet = invoice.currency === 'PLN' && invoice.netAmount == null && invoice.documentStatus !== 'CANCELLED'
-                // An ignored invoice stays on the list, greyed out and without the due-date tint.
+                // An ignored invoice stays on the list, greyed out and without the due-date tint:
+                // it is not owed, so it has no place in the unpaid totals or the deadline buckets.
                 const ignored = invoice.status === 'IGNORED' && !imported
                 const dim = ignored ? 'opacity-50' : ''
                 const urgency = dueUrgency(ignored ? null : invoice.dueDate, today, paymentStatus)
@@ -1507,7 +1552,9 @@ export function KsefInboxView({
                       type="button"
                       disabled={saving === `payment-${invoice.id}`}
                       onClick={() => updatePaymentStatus(invoice, paymentStatus === 'PAID' ? 'UNPAID' : 'PAID')}
-                      title={uncertainPayment ? 'Cała kwota dokumentu jest już zapłacona' : undefined}
+                      title={paymentStatus === 'PAID'
+                        ? 'Cofa płatność; kwota wraca na konto, z którego zeszła'
+                        : `${uncertainPayment ? 'Cała kwota dokumentu jest już zapłacona. ' : ''}${paymentAccount ? `Pomniejszy saldo konta ${paymentAccount.name}` : 'Saldo kont bez zmian'}`}
                       className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs font-semibold disabled:opacity-40"
                     >
                       {paymentStatus === 'PAID' ? 'Cofnij płatność' : 'Zapłacona'}
@@ -1705,7 +1752,7 @@ export function KsefInboxView({
                             Uzupełnij netto
                           </button>
                         )}
-                        <button type="button" disabled={approved || saving === `ignore-${invoice.id}`} onClick={() => ignoreInvoice(invoice.id)} title="Faktura spoza działalności: zostaje na liście wyszarzona, poza klasyfikacją i kosztami" className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs font-semibold disabled:opacity-40">
+                        <button type="button" disabled={approved || saving === `ignore-${invoice.id}`} onClick={() => ignoreInvoice(invoice.id)} title="Faktura spoza działalności: zostaje na liście wyszarzona, poza kosztami, niezapłaconymi i zobowiązaniami" className="rounded border border-[var(--wd-border)] px-2 py-1 text-xs font-semibold disabled:opacity-40">
                           Ignoruj
                         </button>
                         </>}

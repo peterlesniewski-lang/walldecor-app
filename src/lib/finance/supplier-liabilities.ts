@@ -11,8 +11,9 @@ export type SupplierLiabilityInvoice = InvoicePaymentInput & InvoiceMoneyScopeIn
  *
  * Same definition as the inbox "Niezapłacone dokumenty" summary and the `/finance` card:
  * every active document (`isActiveInvoiceMoneyRow`: not CANCELLED, no import draft or an
- * APPROVED one) whose payment status is not PAID, in every inbox status (NEW, MAPPED,
- * APPROVED, IGNORED). The amount is the known PLN amount (`reportingGrossAmount`, or
+ * APPROVED one) whose payment status is not PAID, in the inbox statuses NEW, MAPPED and
+ * APPROVED. An IGNORED document is outside the business and is not owed (owner's decision,
+ * 29.12.2026). The amount is the known PLN amount (`reportingGrossAmount`, or
  * `grossAmount` for PLN documents); foreign documents without a PLN conversion are listed
  * per currency in `unconvertedByCurrency` and never converted here.
  */
@@ -26,12 +27,13 @@ export interface SupplierLiabilities extends InvoiceMoneySummary {
 }
 
 /**
- * Database form of the liability definition: not PAID plus `isActiveInvoiceMoneyRow`
- * (not CANCELLED; no import draft or an APPROVED one). `summarizeSupplierLiabilities`
- * applies the same rules again, so both stay in step.
+ * Database form of the liability definition: `isOwedInvoice` (not PAID, not IGNORED) plus
+ * `isActiveInvoiceMoneyRow` (not CANCELLED; no import draft or an APPROVED one).
+ * `summarizeSupplierLiabilities` applies the same rules again, so both stay in step.
  */
 export const SUPPLIER_LIABILITY_WHERE = {
   paymentStatus: { not: 'PAID' },
+  status: { not: 'IGNORED' },
   documentStatus: { not: 'CANCELLED' },
   OR: [{ invoiceImportDraft: { is: null } }, { invoiceImportDraft: { is: { state: 'APPROVED' } } }],
 } satisfies Prisma.KsefInvoiceWhereInput
@@ -69,6 +71,7 @@ export const SUPPLIER_LIABILITY_SELECT = {
   grossAmount: true,
   reportingGrossAmount: true,
   paymentStatus: true,
+  status: true,
   dueDate: true,
   documentStatus: true,
   invoiceImportDraft: { select: { state: true } },

@@ -69,9 +69,56 @@ interface InlineBalanceInputProps {
   account: CashAccount
   onSave: (accountId: string, newBalance: number) => Promise<void>
   editable: boolean
+  /** Lets an admin give the account its own name (e.g. the bank's); absent = name is read-only. */
+  onRename?: (accountId: string, name: string) => Promise<void>
 }
 
-function InlineBalanceInput({ account, onSave, editable }: InlineBalanceInputProps) {
+/** Account name the admin can change in place: click, type, Enter (Escape cancels). */
+function AccountName({ account, onRename }: Pick<InlineBalanceInputProps, 'account' | 'onRename'>) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  if (!onRename) {
+    return <span className="text-xs truncate max-w-[60%]" style={{ color: 'var(--wd-text-muted)' }}>{account.name}</span>
+  }
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        onClick={() => setDraft(account.name)}
+        title="Kliknij, aby zmienić nazwę konta"
+        aria-label={`Zmień nazwę konta ${account.name}`}
+        className="max-w-[60%] truncate rounded-md px-1 py-0.5 text-left text-xs transition-opacity hover:opacity-70"
+        style={{ color: 'var(--wd-text-muted)' }}
+      >
+        {account.name}
+      </button>
+    )
+  }
+  const finish = async () => {
+    const name = draft.trim()
+    setDraft(null)
+    if (cancelled.current) { cancelled.current = false; return }
+    if (name && name !== account.name) await onRename(account.id, name)
+  }
+  return (
+    <input
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => void finish()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Escape') { cancelled.current = true; event.currentTarget.blur() }
+      }}
+      maxLength={100}
+      aria-label={`Nazwa konta ${account.name}`}
+      className="w-[55%] rounded-lg px-2 py-1 text-xs outline-none"
+      style={{ border: '2px solid var(--wd-sand)', color: 'var(--wd-dark)', background: 'var(--wd-off-white)' }}
+      autoFocus
+    />
+  )
+}
+
+function InlineBalanceInput({ account, onSave, editable, onRename }: InlineBalanceInputProps) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(String(account.balance))
   const [editBaseBalance, setEditBaseBalance] = useState(account.balance)
@@ -104,12 +151,7 @@ function InlineBalanceInput({ account, onSave, editable }: InlineBalanceInputPro
 
   return (
     <div className="flex items-center justify-between py-1.5 group">
-      <span
-        className="text-xs truncate max-w-[60%]"
-        style={{ color: 'var(--wd-text-muted)' }}
-      >
-        {account.name}
-      </span>
+      <AccountName account={account} onRename={onRename} />
       {!editable ? <div className="text-right"><span className="num text-xs font-semibold">{account.balance.toLocaleString('pl-PL')}</span>{account.managedByCashier && <Link href="/cashier" className="mt-1 block text-[10px] underline">Rozlicz w kasie salonu</Link>}</div> : editing ? (
         <div className="max-w-[60%] text-right">
           <input
@@ -193,11 +235,13 @@ function getStatusKey(netCash: number, thresholds: Thresholds): StatusKey {
 function AccountList({
   accounts,
   onSave,
+  onRename,
   isAdmin,
   onAddAccount,
 }: {
   accounts: CashAccount[]
   onSave: (id: string, balance: number) => Promise<void>
+  onRename: (id: string, name: string) => Promise<void>
   isAdmin: boolean
   onAddAccount?: () => void
 }) {
@@ -208,7 +252,7 @@ function AccountList({
       onClick={(e) => e.stopPropagation()}
     >
       {accounts.map((a) => (
-        <InlineBalanceInput key={a.id} account={a} onSave={onSave} editable={isAdmin && !a.managedByCashier} />
+        <InlineBalanceInput key={a.id} account={a} onSave={onSave} editable={isAdmin && !a.managedByCashier} onRename={isAdmin ? onRename : undefined} />
       ))}
       {isAdmin && onAddAccount && (
         <button
@@ -425,6 +469,24 @@ export function CashFlowRow({
     }
   }
 
+  const renameAccount = async (accountId: string, name: string) => {
+    setError(null)
+    try {
+      const res = await fetch(`/api/cash/accounts/${accountId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.error ?? 'Nie udało się zmienić nazwy konta.')
+      }
+      setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, name } : a)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Nie udało się zmienić nazwy konta.')
+    }
+  }
+
   const handleAddAccount = async () => {
     if (!newAccountName.trim()) return
     setSavingAccount(true)
@@ -553,6 +615,7 @@ export function CashFlowRow({
             <AccountList
               accounts={bankAccounts}
               onSave={updateBalance}
+              onRename={renameAccount}
               isAdmin={isAdmin}
               onAddAccount={() => {
                 setNewAccountType('bank')
@@ -601,6 +664,7 @@ export function CashFlowRow({
             <AccountList
               accounts={cashAccounts}
               onSave={updateBalance}
+              onRename={renameAccount}
               isAdmin={isAdmin}
               onAddAccount={() => {
                 setNewAccountType('cash')
@@ -659,6 +723,7 @@ export function CashFlowRow({
             <AccountList
               accounts={eurAccounts}
               onSave={updateBalance}
+              onRename={renameAccount}
               isAdmin={isAdmin}
             />
           )}

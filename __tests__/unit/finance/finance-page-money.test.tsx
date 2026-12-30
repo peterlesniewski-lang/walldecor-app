@@ -58,10 +58,11 @@ describe('Finance page invoice money summaries', () => {
       invoiceImportDraft: { is: null },
     } })
     expect(prismaMock.ksefInvoice.findMany).toHaveBeenNthCalledWith(1, {
-      where: { paymentStatus: { not: 'PAID' } },
+      where: { paymentStatus: { not: 'PAID' }, status: { not: 'IGNORED' } },
       select: expect.objectContaining({
         currency: true,
         paymentStatus: true,
+        status: true,
         dueDate: true,
         documentStatus: true,
         invoiceImportDraft: { select: { state: true } },

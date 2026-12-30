@@ -1247,4 +1247,96 @@ describe('KsefInboxView owner workflow after the 2027 KSeF payment rules', () =>
     renderInbox([{ ...mapped, externalId: 'subiekt:30', source: 'SUBIEKT' }])
     expect(rowOf('FV/1/2026').queryByRole('button', { name: /Kopiuj numer KSeF/ })).toBeNull()
   })
+
+  describe('paying from a cash account', () => {
+    const accounts = [
+      { id: 'till', name: 'Gotówka', currency: 'PLN', type: 'cash', balance: 300 },
+      { id: 'nest', name: 'Nest Bank', currency: 'PLN', type: 'bank', balance: 50000 },
+      { id: 'mbank', name: 'mBank', currency: 'PLN', type: 'bank', balance: 10000 },
+    ]
+    const unpaid = { ...mapped, paymentStatus: 'UNPAID' as const }
+    const paid = { ...mapped, paymentStatus: 'PAID' as const }
+    const accountSelect = () => screen.getByLabelText('Konto, z którego idą płatności') as HTMLSelectElement
+    const paymentFetch = (response: Record<string, unknown>, rows: Row[]) => vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => init?.method === 'PATCH' || init?.method === 'POST'
+      ? new Response(JSON.stringify(response))
+      : new Response(JSON.stringify(listBody(rows))))
+
+    it('should pay from the first bank account by default and show the new balance', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: paid, balanceChange: { accountId: 'nest', accountName: 'Nest Bank', currency: 'PLN', amount: 123, newBalance: 49877 }, balanceSkipped: null }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      expect(accountSelect().value).toBe('nest')
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+
+      expect(patchBodies(fetchMock)[0]).toEqual({ url: '/api/finance/ksef/invoices/invoice-1/payment', body: { paymentStatus: 'PAID', dueDate: null, accountId: 'nest' } })
+      expect(await screen.findByText(/Zapłacono z konta Nest Bank: −123,00 PLN\. Saldo konta: 49.877,00 PLN\./)).toBeTruthy()
+      expect(screen.getByRole('option', { name: /Nest Bank · 49.877,00 PLN/ })).toBeTruthy()
+    })
+
+    it('should pay from the account the owner picked', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: paid, balanceChange: null, balanceSkipped: null }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      await user.selectOptions(accountSelect(), 'mbank')
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+      expect(patchBodies(fetchMock)[0].body.accountId).toBe('mbank')
+    })
+
+    it('should leave balances alone when the owner picks no account', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: paid, balanceChange: null, balanceSkipped: null }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      await user.selectOptions(accountSelect(), 'Nie pomniejszaj salda')
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+      expect(patchBodies(fetchMock)[0].body).toEqual({ paymentStatus: 'PAID', dueDate: null })
+    })
+
+    it('should not name an account when a payment is undone and should report the returned money', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: unpaid, balanceChange: { accountId: 'nest', accountName: 'Nest Bank', currency: 'PLN', amount: -123, newBalance: 50000 }, balanceSkipped: null }, [unpaid])
+      renderInbox([paid], [pulRule], { paymentAccounts: accounts })
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Cofnij płatność' }))
+
+      expect(patchBodies(fetchMock)[0].body).toEqual({ paymentStatus: 'UNPAID', dueDate: null })
+      expect(await screen.findByText(/Cofnięto płatność — 123,00 PLN wróciło na konto Nest Bank/)).toBeTruthy()
+    })
+
+    it('should explain when a payment left the balance unchanged', async () => {
+      const user = userEvent.setup()
+      paymentFetch({ invoice: paid, balanceChange: null, balanceSkipped: 'PARTIAL' }, [paid])
+      renderInbox([{ ...mapped, paymentStatus: 'PARTIAL' as const }], [pulRule], { paymentAccounts: accounts })
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+      expect(await screen.findByText(/Faktura była częściowo zapłacona, więc saldo konta zostało bez zmian/)).toBeTruthy()
+    })
+
+    it('should send the chosen account with a bulk payment and report what left it', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({
+        results: [{ id: 'invoice-1', outcome: 'paid' }], paidAt: '2026-12-29T11:00:00Z',
+        balance: { accountId: 'nest', accountName: 'Nest Bank', currency: 'PLN', amount: 123, newBalance: 49877, skipped: { PARTIAL: 0, CURRENCY: 0 } },
+      }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      await user.click(screen.getByLabelText('Zaznacz fakturę FV/1/2026'))
+      await user.click(screen.getByRole('button', { name: 'Oznacz jako zapłacone (1)' }))
+
+      const bulkCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/bulk-payment'))!
+      expect(JSON.parse(String(bulkCall[1]!.body))).toMatchObject({ invoiceIds: ['invoice-1'], accountId: 'nest' })
+      expect(await screen.findByText(/Z konta Nest Bank zeszło 123,00 PLN, saldo: 49.877,00 PLN\./)).toBeTruthy()
+    })
+
+    it('should warn about a back-dated payment that may already be in the balance', async () => {
+      const user = userEvent.setup()
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      expect(screen.getByText('Oznaczenie płatności pomniejszy saldo konta Nest Bank.')).toBeTruthy()
+      const date = screen.getByLabelText('Data płatności grupowej')
+      await user.clear(date)
+      await user.type(date, '2020-01-15')
+      expect(screen.getByText(/Płatność z datą wsteczną: jeśli saldo konta Nest Bank wpisano już po tym przelewie/)).toBeTruthy()
+    })
+
+    it('should not show the account choice when there is no account to pay from', () => {
+      renderInbox([unpaid])
+      expect(screen.queryByLabelText('Konto, z którego idą płatności')).toBeNull()
+    })
+  })
 })

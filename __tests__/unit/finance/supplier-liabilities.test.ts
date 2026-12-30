@@ -112,8 +112,17 @@ describe('summarizeSupplierLiabilities', () => {
   })
 
   it('should count unpaid invoices regardless of their cost classification status', () => {
-    const rows = ['NEW', 'MAPPED', 'APPROVED', 'IGNORED'].map((status) => invoice({ grossAmount: 25, status }))
-    expect(summarizeSupplierLiabilities(rows, NOW)).toMatchObject({ plnAmount: 100, count: 4 })
+    const rows = ['NEW', 'MAPPED', 'APPROVED'].map((status) => invoice({ grossAmount: 25, status }))
+    expect(summarizeSupplierLiabilities(rows, NOW)).toMatchObject({ plnAmount: 75, count: 3 })
+  })
+
+  it('should not count an ignored invoice as owed, even when it is unpaid and overdue', () => {
+    const rows = [
+      invoice({ grossAmount: 25, status: 'MAPPED' }),
+      invoice({ grossAmount: 3200, status: 'IGNORED', dueDate: new Date('2026-11-01T00:00:00Z') }),
+      invoice({ grossAmount: 40, status: 'IGNORED', paymentStatus: 'UNKNOWN' }),
+    ]
+    expect(summarizeSupplierLiabilities(rows, NOW)).toMatchObject({ plnAmount: 25, count: 1, uncertainCount: 0, overdue: { count: 0, plnAmount: 0 } })
   })
 
   it('should sum amounts in whole grosze without floating point drift', () => {

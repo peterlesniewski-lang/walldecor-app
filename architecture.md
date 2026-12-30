@@ -61,6 +61,22 @@ Relacje mają FK RESTRICT. Nie ma kaskadowego usuwania historii. Odczyt AI może
 
 `KsefInvoice.source` przyjmuje dodatkowo wartość `"SUBIEKT"`; `externalId` = `subiekt:<dok_Id>` (unikalny jak numer KSeF). Importowane są wyłącznie faktury zagraniczne (FZ/KFZ bez numeru KSeF i bez polskiego NIP); kwoty w PLN z Subiekta (`currency = "PLN"`, kurs w `currencyConversionNote`). KFZ → `documentStatus = "CORRECTION"` z `correctsInvoiceId`, bez automatycznej klasyfikacji. Stan importu w `AppSetting`: `subiekt_purchases.last_import_at`, `.last_import_message`, `.backfill_done`. Uzgodnienie płatności jest liczone na żądanie i niczego nie zapisuje.
 
+### Płatność faktury z konta (2026-12-29, migracja `20261229120000_invoice_payment_account`)
+
+```prisma
+model KsefInvoice {
+  paidFromAccountId String?  // konto, z którego zeszła płatność
+  paidFromAmount    Float?   // kwota w walucie konta, do zwrotu przy cofnięciu płatności
+  // ruleMatchStatus: NO_RULE | MATCHED | CONFLICT | EXCEPTION (ręczna klasyfikacja wbrew regule dostawcy)
+}
+model CashBalanceHistory {
+  reason    String?  // null = saldo wpisane ręcznie; INVOICE_PAYMENT | INVOICE_PAYMENT_REVERSAL
+  invoiceId String?  // faktura, której płatność zmieniła saldo
+}
+```
+
+Ręczne oznaczenie faktury jako zapłaconej (`PATCH …/invoices/[id]/payment`, `POST …/invoices/bulk-payment`) z wybranym kontem pomniejsza `CashAccount.balance` o kwotę faktury i dopisuje wpis historii w tej samej transakcji; cofnięcie płatności zwraca zapisaną kwotę na to samo konto. Konta dozwolone: aktywne, bez `SalonCashSettings` (`PAYMENT_ACCOUNT_WHERE`). Saldo zostaje bez zmian dla faktury częściowo zapłaconej i dla faktury w walucie innej niż konto bez przeliczenia na PLN. Statusy nadawane automatycznie (XML z KSeF, brak terminu, szkic importu) nie zmieniają sald. Logika: `src/lib/finance/invoice-payment-account.ts`. Pola nie mają relacji w bazie (konta nie są usuwane, tylko wyłączane).
+
 ## Późniejsze powiązanie KSeF — 12.09.2026 (lokalnie)
 
 Addytywna migracja `20260911190000_invoice_ksef_reconciliation` dodaje `InvoiceKsefReconciliation`: niezmienne powiązanie numeru KSeF ze szkicem, wersję, ograniczony snapshot/hash i zachowany prywatny XML. Relacje RESTRICT i triggery chronią tożsamość oraz audyt; tabela `WITHOUT ROWID` blokuje także obchodzenie ochrony przez alternatywne aliasy SQLite. Testy obejmują rzeczywisty klient Prisma.

@@ -24,6 +24,18 @@ export function warsawToday() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
 }
 
+/** What a bulk payment did to the chosen account; null when no account was chosen. */
+export interface BulkPaymentBalance {
+  accountId: string
+  accountName: string | null
+  currency: string | null
+  /** Total taken from the account by this batch. */
+  amount: number
+  newBalance: number | null
+  /** Paid invoices that left the balance untouched, by reason. */
+  skipped: { PARTIAL: number; CURRENCY: number }
+}
+
 export interface BulkPaymentResult {
   id: string
   outcome: 'paid' | 'already_paid' | 'failed'

@@ -12,13 +12,18 @@ Od 1 stycznia 2027 r. (art. 108g ustawy o VAT; split payment: art. 108a ust. 3) 
 [x] „Ignoruj”: faktura zostaje na liście wyszarzona, bez podświetlenia terminu, z akcją „Przywróć” (wraca jako „Zmapowana”, gdy miała klasyfikację, inaczej „Nowa”)
 [x] Reguła dostawcy: zapis klasyfikacji jednej faktury NIE zmienia istniejącej reguły (wyjątek, `ruleMatchStatus = 'EXCEPTION'`); regułę zmienia tylko przycisk „Zmień regułę dostawcy” (`updateSupplierRule: true`). Dostawca bez reguły nadal dostaje ją przy pierwszej klasyfikacji
 [x] Płatności „częściowo zapłacona” / „nieustalona”: nowy filtr „Do wyjaśnienia” (`?paymentStatus=UNCERTAIN`), jaśniejszy opis na pulpicie, w /finance i w skrzynce z linkiem do listy, w wierszu przyciski „Zapłacona” i „Niezapłacona”
+[x] Faktura „Ignorowana” nie liczy się do niezapłaconych, terminów płatności ani zobowiązań na pulpicie (decyzja właściciela 29.12.2026, zmienia decyzję z 30.11.2026); reguła `isOwedInvoice` + `SUPPLIER_LIABILITY_WHERE`
+[x] Płatność z konta: wybór „Płatność z konta” w skrzynce (domyślnie pierwszy rachunek bankowy PLN, albo „Nie pomniejszaj salda”); „Zapłacona” i „Oznacz jako zapłacone” pomniejszają saldo rachunku, „Cofnij płatność” zwraca kwotę na ten sam rachunek; historia salda zapisuje powód i fakturę (`src/lib/finance/invoice-payment-account.ts`, migracja `20261229120000_invoice_payment_account`)
+[x] Pulpit: nazwę rachunku zmienia się kliknięciem w nazwę (Enter zapisuje, Escape anuluje)
 ```
+
+Saldo zostaje bez zmian (z komunikatem) dla faktury częściowo zapłaconej i dla faktury w walucie innej niż rachunek bez przeliczenia na PLN. Statusy płatności nadawane automatycznie nie ruszają sald. Dokument dodany z pliku nie przechodzi przez te przyciski, więc jego płatność nie zmienia salda.
 
 Testy: jednostkowe skrzynki KSeF i finansów PASS (nowe: tytuł przelewu 20, wyjątek od reguły 9, trasa identyfikatora zbiorczego 15, PATCH faktury +11, widok skrzynki +11, pasek zaznaczenia +6). Pełna bramka: 5146 PASS, 9 FAIL — wszystkie w `document-processor.test.ts` i `integration/display/files.test.ts`, bo na Macu nie ma Popplera (`pdfinfo`, `pdftoppm`); nie dotyczą tej zmiany. Sprawdzone w przeglądarce na próbnej bazie: tytuł z numerami KSeF, ostrzeżenia, wyszarzenie i przywrócenie, wyjątek od reguły i jawna zmiana reguły, filtr „Do wyjaśnienia”.
 
 Nie sprawdzono: wywołania `POST /collective-identifiers` na prawdziwym KSeF (zbudowane według specyfikacji API 2.11.1, testy na atrapie). Pierwsze użycie na produkcji trzeba obejrzeć; gdy KSeF odmówi, aplikacja pokazuje powód i zostawia w tytule numery KSeF. Nie uruchomiono `next build`.
 
-Otwarte (decyzje właściciela): czy faktura „Ignorowana” ma dalej liczyć się do niezapłaconych i zobowiązań (dziś się liczy — decyzja z 30.11.2026); dokument dodany z pliku nadal zmienia status płatności tylko przez szkic (cofnij zatwierdzenie → popraw → zatwierdź); automatyczne pomniejszanie salda konta przy oznaczeniu płatności (propozycja, wymaga migracji).
+Otwarte: dokument dodany z pliku nadal zmienia status płatności tylko przez szkic (cofnij zatwierdzenie → popraw → zatwierdź) i nie zmienia salda rachunku; historia salda (`GET /api/cash/accounts/[id]/history`) nie ma jeszcze ekranu.
 
 ## HR: „Moje godziny” dla umowy zlecenie (etap 2 z 4) — 09.12.2026 (PR #78, commit `2964cf3`, wdrożone na produkcję 11.12.2026 18:15)
 

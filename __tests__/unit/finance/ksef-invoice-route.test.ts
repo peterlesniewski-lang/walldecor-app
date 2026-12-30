@@ -149,7 +149,7 @@ describe('GET /api/finance/ksef/invoices', () => {
     }))
   })
 
-  it('includes every non-paid status in deadline filters', async () => {
+  it('includes every owed document in deadline filters and leaves out ignored ones', async () => {
     prismaMock.ksefInvoice.findMany.mockReset()
     prismaMock.ksefInvoice.findMany
       .mockResolvedValueOnce([{ id: 'unknown-1', dueDate: null }])
@@ -160,7 +160,7 @@ describe('GET /api/finance/ksef/invoices', () => {
 
     expect(response.status).toBe(200)
     expect(prismaMock.ksefInvoice.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      where: { AND: [{ paymentStatus: { not: 'PAID' } }] },
+      where: { AND: [{ paymentStatus: { not: 'PAID' }, status: { not: 'IGNORED' } }] },
     }))
   })
 })

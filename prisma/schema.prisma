@@ -427,6 +427,10 @@ model CashBalanceHistory {
   newBalance      Float
   changedBy       String
   createdAt       DateTime    @default(now())
+  // null = balance typed in by hand; INVOICE_PAYMENT / INVOICE_PAYMENT_REVERSAL = changed by
+  // marking the invoice `invoiceId` as paid or undoing that payment.
+  reason          String?
+  invoiceId       String?
 }
 
 model ReceivableEntry {
@@ -506,6 +510,11 @@ model KsefInvoice {
   parts     KsefInvoicePart[]
   auditLogs CostAuditLog[]
   invoiceImportDraft InvoiceImportDraft?
+
+  // Set when marking the invoice as paid reduced a cash account balance, so undoing the
+  // payment returns exactly that amount (in the account's currency) to the same account.
+  paidFromAccountId String?
+  paidFromAmount    Float?
 
   @@index([status])
   @@index([paymentStatus])
