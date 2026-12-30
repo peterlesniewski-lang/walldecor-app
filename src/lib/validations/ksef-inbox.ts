@@ -107,6 +107,13 @@ export function parseKsefPaymentFilter(value: string | string[] | undefined): Ks
   return typeof value === 'string' ? KsefPaymentFilterSchema.safeParse(value).data : undefined
 }
 
+/** Inbox search text read from the page URL; anything unusable means no search, never an error. */
+export function parseKsefSearch(value: string | string[] | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const search = value.trim()
+  return search.length > 0 && search.length <= 100 ? search : undefined
+}
+
 export const KsefInvoicePaymentSchema = z.object({
   paymentStatus: z.enum(VALID_PAYMENT_STATUSES),
   paidAt: z.string().datetime().optional().nullable(),

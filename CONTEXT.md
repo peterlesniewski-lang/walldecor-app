@@ -92,6 +92,14 @@ _Avoid_: niepewny status, status nieustalony
 Oznaczenie faktury jako zapłaconej z wybranego rachunku: saldo rachunku maleje o kwotę faktury, a cofnięcie płatności zwraca ją na ten sam rachunek. Domyślnie płaci pierwszy rachunek bankowy w PLN; „Nie pomniejszaj salda” zostawia rachunki bez zmian (np. gdy saldo wpisano z banku już po przelewie). Saldo wpisane ręcznie na pulpicie pozostaje korektą ostateczną.
 _Avoid_: księgowanie przelewu, wyciąg
 
+**Karta dostawcy**:
+Widok jednego dostawcy: jego dokumenty ze skrzynki KSeF, kwota do zapłaty, zaległości i historia płatności. Dostawcę wyznacza NIP (także unijny), a przy jego braku nazwa. Na razie tylko podgląd: kwoty to pełne kwoty dokumentów, bez rozliczeń częściowych.
+_Avoid_: kartoteka kontrahenta, konto rozrachunkowe
+
+**Saldo z banku**:
+Saldo rachunku bankowego wpisane ręcznie na pulpicie na podstawie banku; punkt odniesienia dla wszystkiego, co aplikacja policzy później. Od tej chwili **Płatności z konta** je pomniejszają, a wpływów aplikacja nie zna, więc do następnego wpisu saldo pokazuje mniej pieniędzy, niż jest, nigdy więcej. Pulpit pokazuje datę wpisu i sumę faktur zapłaconych od tego czasu, a po ponad trzech dniach prosi o aktualne saldo.
+_Avoid_: saldo księgowe, stan konta na żywo
+
 **Faktura ignorowana**:
 Faktura, która trafiła do KSeF, ale nie dotyczy działalności firmy. Zostaje na liście wyszarzona, poza klasyfikacją i kosztami, i można ją przywrócić. Nie liczy się do niezapłaconych dokumentów, terminów płatności ani zobowiązań.
 _Avoid_: faktura usunięta, faktura ukryta

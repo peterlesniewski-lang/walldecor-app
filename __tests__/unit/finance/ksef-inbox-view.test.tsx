@@ -1077,6 +1077,36 @@ describe('KsefInboxView payment filter from the URL', () => {
     await waitFor(() => expect(window.location.search).toBe(''))
   })
 
+  it('should start with the search text the page read from the URL and keep it in list requests', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => listResponse())
+    window.history.replaceState(null, '', '/finance/ksef?paymentStatus=OUTSTANDING&search=5250007133')
+    render(<KsefInboxView initialInvoices={invoices} initialTotal={1} initialPaymentStatus="OUTSTANDING" initialSearch="5250007133"
+      initialPage={1} initialPageSize={50} initialTotalPages={1} initialGrossAmountTotal={123}
+      initialCounts={{ NEW: 1, MAPPED: 0, APPROVED: 0, IGNORED: 0 }} initialRules={[]}
+      costCenters={costCenters} subCategories={subCategories} costTagGroups={costTagGroups} />)
+    expect(window.location.search).toBe('?paymentStatus=OUTSTANDING&search=5250007133')
+    await user.click(screen.getByRole('button', { name: 'Filtruj' }))
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('search=5250007133')
+  })
+
+  it('should drop the search text from the URL when filters are cleared', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => listResponse())
+    window.history.replaceState(null, '', '/finance/ksef?search=5250007133')
+    render(<KsefInboxView initialInvoices={invoices} initialTotal={1} initialSearch="5250007133"
+      initialPage={1} initialPageSize={50} initialTotalPages={1} initialGrossAmountTotal={123}
+      initialCounts={{ NEW: 1, MAPPED: 0, APPROVED: 0, IGNORED: 0 }} initialRules={[]}
+      costCenters={costCenters} subCategories={subCategories} costTagGroups={costTagGroups} />)
+    await user.click(screen.getByRole('button', { name: 'Wyczyść' }))
+    await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  it('should link the supplier in a row to the supplier card', () => {
+    renderInbox()
+    expect(screen.getByRole('link', { name: invoices[0].supplierName }).getAttribute('href')).toMatch(/^\/finance\/suppliers\/(nip|name)-/)
+  })
+
   it('should write a newly applied payment filter into the URL', async () => {
     const user = userEvent.setup()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => listResponse())

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { ArrowUpDown, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, CloudDownload, Eye, FilePlus2, RefreshCcw, Save, Search, Settings2, Undo2, X } from 'lucide-react'
 import { parseKsefInvoiceXmlPreview, type KsefInvoiceXmlPreview } from '@/lib/finance/ksef-invoice-preview'
 import { TagChips } from '@/components/shared/tag-chips'
@@ -17,6 +18,7 @@ import { defaultPaymentAccountId, type BalanceChange, type PaymentDeductionSkip 
 import { DUE_URGENCY_STYLES, dueUrgency } from '@/lib/finance/ksef-due-urgency'
 import { differenceFromSupplierRule, supplierRuleForNip } from '@/lib/finance/ksef-rule-exception'
 import { ksefNumberOf } from '@/lib/finance/ksef-transfer-title'
+import { supplierCardHref, supplierKeyOf } from '@/lib/finance/supplier-ledger'
 
 export type KsefStatus = 'NEW' | 'MAPPED' | 'APPROVED' | 'IGNORED'
 export type KsefPaymentStatus = 'UNPAID' | 'PAID' | 'PARTIAL' | 'UNKNOWN'
@@ -144,6 +146,8 @@ interface KsefInboxViewProps {
   initialTotal: number
   /** Payment filter the first page was loaded with (from the URL). */
   initialPaymentStatus?: KsefInvoiceFilters['paymentStatus']
+  /** Search text the page read from the URL (e.g. a supplier's tax id from the supplier card). */
+  initialSearch?: string
   initialGrossAmountTotal: number
   initialGrossAmountSummary?: InvoiceMoneySummary
   initialUnpaidAmountTotal?: number
@@ -378,6 +382,7 @@ export function KsefInboxView({
   initialInvoices,
   initialTotal,
   initialPaymentStatus = 'ALL',
+  initialSearch = '',
   initialGrossAmountTotal,
   initialGrossAmountSummary,
   initialUnpaidAmountTotal = 0,
@@ -416,17 +421,19 @@ export function KsefInboxView({
   const [paymentAging, setPaymentAging] = useState(normalizePaymentAging(initialPaymentAging))
   const [totalPages, setTotalPages] = useState(initialTotalPages)
   const [counts, setCounts] = useState<KsefInvoiceCounts>(initialCounts)
-  const [filterForm, setFilterForm] = useState<KsefInvoiceFilters>({ ...EMPTY_INVOICE_FILTERS, paymentStatus: initialPaymentStatus })
-  const [activeFilters, setActiveFilters] = useState<KsefInvoiceFilters>({ ...EMPTY_INVOICE_FILTERS, paymentStatus: initialPaymentStatus })
-  // Keep ?paymentStatus= in step with the applied filter so a reload or shared link shows the same list.
+  const [filterForm, setFilterForm] = useState<KsefInvoiceFilters>({ ...EMPTY_INVOICE_FILTERS, paymentStatus: initialPaymentStatus, search: initialSearch })
+  const [activeFilters, setActiveFilters] = useState<KsefInvoiceFilters>({ ...EMPTY_INVOICE_FILTERS, paymentStatus: initialPaymentStatus, search: initialSearch })
+  // Keep ?paymentStatus= and ?search= in step with the applied filters so a reload or shared link shows the same list.
   useEffect(() => {
     const url = new URL(window.location.href)
-    const next = activeFilters.paymentStatus === 'ALL' ? null : activeFilters.paymentStatus
-    if (url.searchParams.get('paymentStatus') === next) return
-    if (next) url.searchParams.set('paymentStatus', next)
-    else url.searchParams.delete('paymentStatus')
+    const next = { paymentStatus: activeFilters.paymentStatus === 'ALL' ? null : activeFilters.paymentStatus, search: activeFilters.search || null }
+    if (url.searchParams.get('paymentStatus') === next.paymentStatus && url.searchParams.get('search') === next.search) return
+    for (const [name, value] of Object.entries(next)) {
+      if (value) url.searchParams.set(name, value)
+      else url.searchParams.delete(name)
+    }
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
-  }, [activeFilters.paymentStatus])
+  }, [activeFilters.paymentStatus, activeFilters.search])
   const [issueMonth, setIssueMonth] = useState('')
   const [editingTagsId, setEditingTagsId] = useState<string | null>(null)
   const [sortBy, setSortBy] = useState<KsefSortBy>(DEFAULT_SORT_BY)
@@ -1627,7 +1634,7 @@ export function KsefInboxView({
                       )}
                     </td>
                     <td className={`px-4 py-3 ${dim}`}>
-                      <p className="font-medium">{invoice.supplierName}</p>
+                      <Link href={supplierCardHref(supplierKeyOf(invoice))} className="font-medium underline-offset-2 hover:underline" title="Karta dostawcy: dokumenty, saldo i historia płatności">{invoice.supplierName}</Link>
                       <p className="text-xs" style={{ color: 'var(--wd-text-muted)' }}>{invoice.supplierNip || 'brak NIP'}</p>
                       {invoice.bankAccount && (
                         <p className="mt-1 text-xs num" style={{ color: 'var(--wd-text-muted)' }}>
