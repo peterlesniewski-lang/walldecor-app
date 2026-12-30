@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ClientInstallationForm } from '@/components/installations/client-form/client-installation-form'
@@ -381,7 +381,8 @@ describe('client installation form', () => {
     await user.click(screen.getByRole('button', { name: 'Potwierdź informację o opłacie' }))
 
     expect(await screen.findByText('Nowa treść przy tej samej kwocie i wersji.')).not.toBeNull()
-    expect((screen.getByRole('checkbox', { name: /akceptuję informację o opłacie/i }) as HTMLInputElement).checked).toBe(false)
+    // The form clears the acceptance right after it shows the new clause, so wait for it.
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: /akceptuję informację o opłacie/i }) as HTMLInputElement).checked).toBe(false))
     expect((screen.getByRole('button', { name: 'Potwierdź informację o opłacie' }) as HTMLButtonElement).disabled).toBe(true)
   })
 

@@ -2,11 +2,14 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowUpRight } from 'lucide-react'
 import { InvoiceMoneyUnconverted, invoiceDocumentLabel } from './invoice-payment-money-summary'
 import { formatLedgerDate, formatLedgerMoney } from '@/lib/finance/ledger-format'
+import { SupplierOpenDocuments } from './supplier-open-documents'
+import { SupplierSettlementHistory } from './supplier-settlement-history'
+import type { PaymentAccountOption } from './ksef-selection-bar'
 import type { LedgerDocument, LedgerDocumentState, LedgerPayment, SupplierLedger } from '@/lib/finance/supplier-ledger'
 
 type Dated<T, K extends keyof T> = Omit<T, K> & { [P in K]: string | null }
 export type SupplierCardDocument = Dated<LedgerDocument, 'issueDate' | 'dueDate' | 'paidAt'>
-export type SupplierCardPayment = Dated<LedgerPayment, 'paidAt'>
+export type SupplierCardPayment = Dated<LedgerPayment, 'paidAt' | 'dueDate'>
 
 /** `SupplierLedger` as the card shows it: dates as ISO strings. */
 export interface SupplierCardProps {
@@ -22,6 +25,8 @@ export interface SupplierCardProps {
   open: SupplierCardDocument[]
   payments: SupplierCardPayment[]
   documents: SupplierCardDocument[]
+  /** Accounts a payment can be taken from, in dashboard order. */
+  accounts: PaymentAccountOption[]
 }
 
 const STATE: Record<LedgerDocumentState, { label: string; className: string }> = {
@@ -49,6 +54,9 @@ function Amount({ document }: { document: SupplierCardDocument }) {
   return (
     <>
       <p className="num font-semibold">{formatLedgerMoney(document.grossAmount, document.currency)}</p>
+      {document.openAmount !== 0 && document.openAmount !== document.grossAmount && (
+        <p className="num text-[11px] text-amber-700">pozostało {formatLedgerMoney(document.openAmount, document.currency)}</p>
+      )}
       {document.currency.trim().toUpperCase() !== 'PLN' && (
         <p className="num text-[11px]" style={{ color: 'var(--wd-text-muted)' }}>
           {document.plnAmount === null ? 'bez przeliczenia na PLN' : formatLedgerMoney(document.plnAmount)}
@@ -69,7 +77,6 @@ function DocumentNumber({ document }: { document: SupplierCardDocument }) {
 
 const SECTION = 'overflow-x-auto rounded-lg border border-[var(--wd-border)] bg-white'
 const HEAD = 'bg-gray-50 text-xs uppercase tracking-wide'
-const EMPTY = 'px-4 py-6 text-sm'
 
 export function SupplierCardView(props: SupplierCardProps) {
   const muted = { color: 'var(--wd-text-muted)' }
@@ -116,58 +123,21 @@ export function SupplierCardView(props: SupplierCardProps) {
         <div className="rounded-lg border border-[var(--wd-border)] bg-white p-4">
           <p className="data-label">Zapłacono w {props.year}</p>
           <p className="num mt-1 text-xl font-semibold" style={{ color: 'var(--wd-dark)' }}>{formatLedgerMoney(props.paidThisYear.plnAmount)}</p>
-          <p className="text-[11px]" style={muted}>{props.paidThisYear.count} {invoiceDocumentLabel(props.paidThisYear.count)} z datą płatności w tym roku</p>
+          <p className="text-[11px]" style={muted}>płatności z datą w tym roku: {props.paidThisYear.count}</p>
           <InvoiceMoneyUnconverted summary={props.paidThisYear} formatMoney={formatLedgerMoney} />
         </div>
       </section>
 
       <div>
         <h2 className="mb-2 text-sm font-semibold" style={{ color: 'var(--wd-dark)' }}>Do zapłaty</h2>
-        <section className={SECTION} aria-label="Dokumenty do zapłaty">
-          {props.open.length === 0 ? <p className={EMPTY} style={muted}>Wszystko zapłacone.</p> : (
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className={HEAD} style={muted}>
-                <tr><th className="px-4 py-3">Dokument</th><th className="px-4 py-3">Wystawiono</th><th className="px-4 py-3">Termin</th><th className="px-4 py-3">Stan</th><th className="px-4 py-3 text-right">Kwota</th></tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--wd-border)]">
-                {props.open.map((document) => (
-                  <tr key={document.id}>
-                    <td className="px-4 py-3"><DocumentNumber document={document} /></td>
-                    <td className="num px-4 py-3">{formatLedgerDate(document.issueDate)}</td>
-                    <td className={`num px-4 py-3 ${document.state === 'OVERDUE' ? 'font-semibold text-red-700' : ''}`}>{document.dueDate ? formatLedgerDate(document.dueDate) : 'brak terminu'}</td>
-                    <td className="px-4 py-3"><StateBadge document={document} /></td>
-                    <td className="px-4 py-3 text-right"><Amount document={document} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
+        <SupplierOpenDocuments documents={props.open} supplierName={props.name} supplierNip={props.taxId} accounts={props.accounts} />
       </div>
 
       <div>
-        <h2 className="mb-2 text-sm font-semibold" style={{ color: 'var(--wd-dark)' }}>Historia płatności</h2>
-        <section className={SECTION} aria-label="Historia płatności">
-          {props.payments.length === 0 ? <p className={EMPTY} style={muted}>Brak zapłaconych dokumentów.</p> : (
-            <table className="w-full min-w-[620px] text-left text-sm">
-              <thead className={HEAD} style={muted}>
-                <tr><th className="px-4 py-3">Data płatności</th><th className="px-4 py-3">Dokument</th><th className="px-4 py-3">Z konta</th><th className="px-4 py-3 text-right">Kwota</th></tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--wd-border)]">
-                {props.payments.map((payment) => (
-                  <tr key={payment.invoiceId}>
-                    <td className="num px-4 py-3">{payment.paidAt ? formatLedgerDate(payment.paidAt) : 'data nieznana'}</td>
-                    <td className="px-4 py-3 font-medium">{payment.invoiceNumber}</td>
-                    <td className="px-4 py-3" style={payment.accountName ? undefined : muted}>{payment.accountName ?? 'nie zapisano'}</td>
-                    <td className="num px-4 py-3 text-right font-semibold">{formatLedgerMoney(payment.amount, payment.currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
+        <h2 className="mb-2 text-sm font-semibold" style={{ color: 'var(--wd-dark)' }}>Historia rozliczeń</h2>
+        <SupplierSettlementHistory payments={props.payments} />
         <p className="mt-1 text-[11px]" style={muted}>
-          Konto jest zapisywane od 30.12.2026. Płatności częściowe i rozliczenie korekty na poczet faktury nie są jeszcze prowadzone z kwotami.
+          Płatności i korekty rozliczone w aplikacji można cofać pojedynczo. „Zapłacona bez zapisanego rozliczenia” to dokument oznaczony wcześniej albo automatycznie (KSeF, Subiekt, import z pliku).
         </p>
       </div>
 

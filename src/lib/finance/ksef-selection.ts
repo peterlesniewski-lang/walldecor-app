@@ -8,6 +8,8 @@ export interface SelectableKsefInvoice {
   externalId?: string | null
   supplierNip?: string | null
   supplierName?: string | null
+  /** Sum of recorded settlements; what a transfer still has to cover is the rest. */
+  settledAmount?: number
 }
 
 export function selectedInvoiceTotals(invoices: SelectableKsefInvoice[]) {
@@ -18,6 +20,19 @@ export function selectedInvoiceTotals(invoices: SelectableKsefInvoice[]) {
   }
   return [...amounts.entries()].sort(([a], [b]) => a.localeCompare(b))
     .map(([currency, cents]) => ({ currency, amount: cents / 100 }))
+}
+
+/** What the transfer still has to cover: unpaid documents at what is left after settlements. */
+export function selectedOpenTotals(invoices: SelectableKsefInvoice[]) {
+  return selectedInvoiceTotals(invoices.filter((invoice) => invoice.paymentStatus !== 'PAID').map((invoice) => ({
+    ...invoice,
+    grossAmount: (Math.round(invoice.grossAmount * 100) - Math.round((invoice.settledAmount ?? 0) * 100)) / 100,
+  })))
+}
+
+/** True when a selected unpaid document has a recorded settlement, so open ≠ gross. */
+export function hasPartlySettled(invoices: SelectableKsefInvoice[]) {
+  return invoices.some((invoice) => invoice.paymentStatus !== 'PAID' && Math.round((invoice.settledAmount ?? 0) * 100) !== 0)
 }
 
 export function warsawToday() {

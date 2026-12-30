@@ -1247,6 +1247,21 @@ describe('KsefInboxView owner workflow after the 2027 KSeF payment rules', () =>
     expect(rowOf('FV/1/2026').queryByRole('button', { name: 'Niezapłacona' })).toBeNull()
   })
 
+  it('should show what is left on a partly paid invoice with a recorded amount, without the unpaid shortcut', () => {
+    renderInbox([{ ...mapped, paymentStatus: 'PARTIAL' as const, grossAmount: 1000, settledAmount: 400 }])
+    const row = rowOf('FV/1/2026')
+    expect(row.getByText('Pozostało 600 PLN')).toBeTruthy()
+    expect(row.queryByRole('button', { name: 'Niezapłacona' })).toBeNull()
+    expect(row.getByRole('button', { name: 'Zapłacona' })).toBeTruthy()
+  })
+
+  it('should give the transfer what is left when a partly paid invoice is ticked', async () => {
+    const user = userEvent.setup()
+    renderInbox([{ ...mapped, paymentStatus: 'PARTIAL' as const, grossAmount: 1000, settledAmount: 400 }])
+    await user.click(screen.getByLabelText('Zaznacz fakturę FV/1/2026'))
+    expect(screen.getByRole('button', { name: 'Kopiuj kwotę pozostałą do przelewu' }).textContent).toMatch(/600,00 PLN/)
+  })
+
   it('should not offer the unpaid shortcut for an ordinary unpaid invoice', () => {
     renderInbox([{ ...mapped, paymentStatus: 'UNPAID' as const }])
     expect(rowOf('FV/1/2026').queryByRole('button', { name: 'Niezapłacona' })).toBeNull()

@@ -40,11 +40,13 @@ export const SUPPLIER_LIABILITY_WHERE = {
 
 /**
  * Liabilities whose paid part is unknown: PARTIAL or UNKNOWN (any status other than PAID and
- * UNPAID), the documents `uncertainCount` counts. Same activity scope as the liabilities.
+ * UNPAID) without a recorded settlement, the documents `uncertainCount` counts
+ * (`hasUnknownPaidPart`). Same activity scope as the liabilities.
  */
 export const UNCERTAIN_PAYMENT_WHERE = {
   ...SUPPLIER_LIABILITY_WHERE,
   paymentStatus: { notIn: ['PAID', 'UNPAID'] },
+  settledAmount: 0,
 } satisfies Prisma.KsefInvoiceWhereInput
 
 /** The inbox payment filter whose list is exactly the supplier liabilities. */
@@ -85,6 +87,7 @@ export const SUPPLIER_LIABILITY_SELECT = {
   grossAmount: true,
   reportingGrossAmount: true,
   paymentStatus: true,
+  settledAmount: true,
   status: true,
   dueDate: true,
   documentStatus: true,

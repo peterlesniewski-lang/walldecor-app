@@ -511,10 +511,18 @@ model KsefInvoice {
   auditLogs CostAuditLog[]
   invoiceImportDraft InvoiceImportDraft?
 
-  // Set when marking the invoice as paid reduced a cash account balance, so undoing the
-  // payment returns exactly that amount (in the account's currency) to the same account.
+  // Legacy (29–30.12.2026): the account a full payment was taken from. Replaced by
+  // InvoiceSettlement rows; the migration moved the recorded payments there. Not written any more.
   paidFromAccountId String?
   paidFromAmount    Float?
+
+  // Sum of the settlements recorded against this document, in its currency and with its
+  // sign (a correction is settled with negative amounts). Open amount = grossAmount −
+  // settledAmount, except that PAID always means nothing is open (statuses set before
+  // settlements existed, or by KSeF / Subiekt / an import draft, carry no rows).
+  settledAmount     Float @default(0)
+  settlements       InvoiceSettlement[] @relation("InvoiceSettlementTarget")
+  creditSettlements InvoiceSettlement[] @relation("InvoiceSettlementCredit")
 
   @@index([status])
   @@index([paymentStatus])
@@ -526,6 +534,33 @@ model KsefInvoice {
   @@index([issueDate])
   @@index([supplierNip])
   @@unique([supplierNip, invoiceNumber, issueDate])
+}
+
+// One settlement of a supplier document ("rozliczenie"): a payment, also a partial one, or a
+// correction applied against an invoice. Written only by src/lib/finance/invoice-settlements.ts,
+// which keeps KsefInvoice.settledAmount and paymentStatus in step.
+model InvoiceSettlement {
+  id        String      @id @default(cuid())
+  // The document whose open amount this settlement reduces.
+  invoiceId String
+  invoice   KsefInvoice @relation("InvoiceSettlementTarget", fields: [invoiceId], references: [id], onDelete: Restrict)
+  // PAYMENT = money paid (or, with a negative amount on a correction, refunded by the supplier);
+  // OFFSET = the correction `creditInvoiceId` applied against this invoice.
+  kind      String
+  // In the document's currency, with the document's sign.
+  amount    Float
+  settledAt DateTime
+  creditInvoiceId String?
+  creditInvoice   KsefInvoice? @relation("InvoiceSettlementCredit", fields: [creditInvoiceId], references: [id], onDelete: Restrict)
+  // PAYMENT from a cash account: the account and what left it, in the account's currency.
+  // Undoing the settlement returns exactly this amount.
+  accountId     String?
+  accountAmount Float?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([creditInvoiceId])
 }
 
 model KsefSupplierRule {

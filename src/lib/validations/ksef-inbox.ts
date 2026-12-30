@@ -129,6 +129,29 @@ export const KsefBulkPaymentSchema = z.object({
   accountId: z.string().trim().min(1).max(128).nullish(),
 })
 
+const settlementAmount = z.number().finite().refine((value) => Math.round(value * 100) !== 0, 'Podaj kwotę różną od zera')
+
+/**
+ * One settlement of a document: a payment of part (or all) of it, or a correction applied
+ * against it. Amounts are in the document's currency.
+ */
+export const InvoiceSettlementSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('PAYMENT'),
+    amount: settlementAmount,
+    date: z.string().refine(isIsoDate, 'Podaj poprawną datę płatności'),
+    /** Cash account the payment comes from. Absent = balance untouched. */
+    accountId: z.string().trim().min(1).max(128).nullish(),
+  }),
+  z.object({
+    kind: z.literal('OFFSET'),
+    /** The correction applied against the invoice. */
+    creditInvoiceId: z.string().trim().min(1).max(128),
+    amount: settlementAmount.refine((value) => value > 0, 'Podaj kwotę większą od zera'),
+    date: z.string().refine(isIsoDate, 'Podaj poprawną datę rozliczenia'),
+  }),
+])
+
 /** Invoices of one seller that should share a collective identifier (one transfer title). */
 export const KsefCollectiveIdentifierSchema = z.object({
   invoiceIds: z.array(z.string().trim().min(1).max(128)).min(2).max(200),

@@ -148,6 +148,7 @@ export async function GET(req: NextRequest) {
         grossAmount: true,
         reportingGrossAmount: true,
         paymentStatus: true,
+        settledAmount: true,
         status: true,
         dueDate: true,
         documentStatus: true,

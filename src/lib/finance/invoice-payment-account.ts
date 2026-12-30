@@ -1,13 +1,15 @@
 import type { Prisma } from '@/generated/prisma'
+import { proportionalAmount } from './invoice-open-amount'
 
 /**
  * Paying a supplier invoice from the app reduces the balance of the cash account it was paid
  * from, so "środki po zobowiązaniach" stays true the moment an invoice is marked as paid
  * (owner's decision, 29.12.2026). Undoing the payment returns exactly the recorded amount.
  *
- * Only payments the owner marks by hand go through here. Automatic statuses (KSeF XML,
- * documents without a due date, imported drafts) never touch a balance. A balance typed in
- * by hand on the dashboard stays the correction of last resort.
+ * Only payments the owner records by hand go through here, each as a settlement
+ * (`invoice-settlements.ts`), which is the only caller of `chargeAccount` / `refundAccount`.
+ * Automatic statuses (KSeF XML, documents without a due date, imported drafts) never touch a
+ * balance. A balance typed in by hand on the dashboard stays the correction of last resort.
  */
 
 export const INVOICE_PAYMENT_REASON = 'INVOICE_PAYMENT'
@@ -24,7 +26,6 @@ export interface PayableInvoice {
   currency: string
   grossAmount: number
   reportingGrossAmount?: number | null
-  paymentStatus: string
 }
 
 /**
@@ -41,16 +42,18 @@ function roundCents(value: number) {
 }
 
 /**
- * Amount leaving the account when the invoice is paid from it, in the account's currency.
- * A correction (negative amount) increases the balance, which nets it against the invoices
- * paid in the same transfer.
+ * What leaves the account when `amount` of the invoice (in the invoice's currency; by default
+ * the whole document) is paid from it, in the account's currency. A correction (negative
+ * amount) increases the balance, which nets it against the invoices paid in the same transfer.
+ * A foreign invoice paid from a PLN account takes the matching part of its PLN conversion.
  */
-export function paymentDeduction(invoice: PayableInvoice, account: Pick<PaymentAccount, 'currency'>): PaymentDeduction {
-  if (invoice.paymentStatus === 'PARTIAL') return { skipped: 'PARTIAL' }
+export function paymentDeduction(invoice: PayableInvoice, account: Pick<PaymentAccount, 'currency'>, amount = invoice.grossAmount): PaymentDeduction {
   const invoiceCurrency = invoice.currency.trim().toUpperCase()
   const accountCurrency = account.currency.trim().toUpperCase()
-  if (invoiceCurrency === accountCurrency) return { amount: roundCents(invoice.grossAmount) }
-  if (accountCurrency === 'PLN' && invoice.reportingGrossAmount != null) return { amount: roundCents(invoice.reportingGrossAmount) }
+  if (invoiceCurrency === accountCurrency) return { amount: roundCents(amount) }
+  if (accountCurrency === 'PLN' && invoice.reportingGrossAmount != null) {
+    return { amount: proportionalAmount(invoice.reportingGrossAmount, amount, invoice.grossAmount) ?? 0 }
+  }
   return { skipped: 'CURRENCY' }
 }
 
@@ -104,34 +107,36 @@ export async function requirePaymentAccount(db: BalanceDb, accountId: string): P
 }
 
 /**
- * Reduces the account balance by the invoice amount. Returns the invoice fields to store and
- * the balance change, or the reason the balance stayed as it was.
+ * Takes `amount` of the invoice from the account. Returns the balance change and what left
+ * the account (to be stored on the settlement), or the reason the balance stayed as it was.
  */
-export async function chargeInvoicePayment(
+export async function chargeAccount(
   db: BalanceDb,
   invoice: PayableInvoice & { id: string },
   accountId: string,
+  amount: number,
   changedBy: string,
-): Promise<{ change: BalanceChange; invoiceData: { paidFromAccountId: string; paidFromAmount: number } } | { skipped: PaymentDeductionSkip }> {
+): Promise<{ change: BalanceChange; accountAmount: number } | { skipped: PaymentDeductionSkip }> {
   const account = await requirePaymentAccount(db, accountId)
-  const deduction = paymentDeduction(invoice, account)
+  const deduction = paymentDeduction(invoice, account, amount)
   if ('skipped' in deduction) return deduction
   const change = await moveBalance(db, account, deduction.amount, { changedBy, reason: INVOICE_PAYMENT_REASON, invoiceId: invoice.id })
-  return { change, invoiceData: { paidFromAccountId: account.id, paidFromAmount: deduction.amount } }
+  return { change, accountAmount: deduction.amount }
 }
 
-/** Returns what the payment took from its account. Null when the payment never changed a balance. */
-export async function refundInvoicePayment(
+/** Returns to the account what a settlement took from it. Null when the account is gone. */
+export async function refundAccount(
   db: BalanceDb,
-  invoice: { id: string; paidFromAccountId: string | null; paidFromAmount: number | null },
+  invoiceId: string,
+  accountId: string,
+  accountAmount: number,
   changedBy: string,
 ): Promise<BalanceChange | null> {
-  if (!invoice.paidFromAccountId || invoice.paidFromAmount == null) return null
   // The money goes back even to an account switched off since the payment.
   const account = await db.cashAccount.findUnique({
-    where: { id: invoice.paidFromAccountId },
+    where: { id: accountId },
     select: { id: true, name: true, currency: true, balance: true },
   })
   if (!account) return null
-  return moveBalance(db, account, -invoice.paidFromAmount, { changedBy, reason: INVOICE_PAYMENT_REVERSAL_REASON, invoiceId: invoice.id })
+  return moveBalance(db, account, -accountAmount, { changedBy, reason: INVOICE_PAYMENT_REVERSAL_REASON, invoiceId })
 }

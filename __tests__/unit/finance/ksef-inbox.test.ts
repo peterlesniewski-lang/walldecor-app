@@ -372,10 +372,11 @@ describe('ksefPaymentFilterWhere', () => {
     expect(ksefPaymentFilterWhere('OUTSTANDING')).toBe(SUPPLIER_LIABILITY_WHERE)
   })
 
-  it('should map UNCERTAIN to active liabilities that are neither paid nor plainly unpaid', () => {
+  it('should map UNCERTAIN to active liabilities that are neither paid nor plainly unpaid and have no recorded settlement', () => {
     expect(ksefPaymentFilterWhere('UNCERTAIN')).toEqual({
       ...SUPPLIER_LIABILITY_WHERE,
       paymentStatus: { notIn: ['PAID', 'UNPAID'] },
+      settledAmount: 0,
     })
   })
 

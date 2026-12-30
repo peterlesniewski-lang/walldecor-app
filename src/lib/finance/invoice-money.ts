@@ -1,4 +1,5 @@
 import { calculatePaymentAgingBucket, type PaymentAgingBucket } from './cost-control'
+import { hasUnknownPaidPart, openAmount, proportionalAmount } from './invoice-open-amount'
 
 export interface InvoiceMoneyInput {
   currency: string
@@ -45,6 +46,8 @@ export function summarizeInvoiceMoney(invoices: readonly InvoiceMoneyInput[]): I
 
 export interface InvoicePaymentInput extends InvoiceMoneyInput {
   paymentStatus: string
+  /** Sum of recorded settlements (`KsefInvoice.settledAmount`); the owed amount is what is left. */
+  settledAmount: number
   dueDate: Date | null
   /** Inbox status. An IGNORED document is outside the business and is never owed. */
   status?: string | null
@@ -55,8 +58,19 @@ export function isOwedInvoice(invoice: Pick<InvoicePaymentInput, 'paymentStatus'
   return invoice.paymentStatus !== 'PAID' && invoice.status !== 'IGNORED'
 }
 
-/** Full document amounts, not a calculated remaining balance. Consumers must
- * disclose uncertainPaymentCount for PARTIAL/UNKNOWN or other unknown states. */
+/** The open part of a document as a money row: what is left after recorded settlements. */
+export function openInvoiceMoney(invoice: InvoiceMoneyInput & Pick<InvoicePaymentInput, 'paymentStatus' | 'settledAmount'>): InvoiceMoneyInput {
+  const open = openAmount(invoice)
+  return {
+    currency: invoice.currency,
+    grossAmount: open,
+    reportingGrossAmount: proportionalAmount(invoice.reportingGrossAmount, open, invoice.grossAmount),
+  }
+}
+
+/** Owed amounts are what is left after recorded settlements. A document whose paid part is
+ * not recorded (PARTIAL/UNKNOWN without a settlement) is counted in full; consumers must
+ * disclose uncertainPaymentCount. */
 export function summarizeInvoicePayments(invoices: readonly InvoicePaymentInput[], now = new Date()) {
   const unpaid = invoices.filter(isOwedInvoice)
   const byBucket = new Map<PaymentAgingBucket, InvoicePaymentInput[]>(
@@ -65,13 +79,13 @@ export function summarizeInvoicePayments(invoices: readonly InvoicePaymentInput[
   for (const invoice of unpaid) byBucket.get(calculatePaymentAgingBucket(invoice.dueDate, now))!.push(invoice)
   const paymentAging = Object.fromEntries(INVOICE_PAYMENT_AGING_BUCKETS.map((bucket) => {
     const rows = byBucket.get(bucket)!
-    return [bucket, { count: rows.length, ...summarizeInvoiceMoney(rows) }]
+    return [bucket, { count: rows.length, ...summarizeInvoiceMoney(rows.map(openInvoiceMoney)) }]
   })) as Record<PaymentAgingBucket, InvoiceMoneySummary & { count: number }>
   return {
     gross: summarizeInvoiceMoney(invoices),
-    unpaid: summarizeInvoiceMoney(unpaid),
+    unpaid: summarizeInvoiceMoney(unpaid.map(openInvoiceMoney)),
     unpaidCount: unpaid.length,
-    uncertainPaymentCount: unpaid.filter((invoice) => invoice.paymentStatus !== 'UNPAID').length,
+    uncertainPaymentCount: unpaid.filter(hasUnknownPaidPart).length,
     paymentAging,
   }
 }

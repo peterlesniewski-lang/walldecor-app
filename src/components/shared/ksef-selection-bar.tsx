@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { selectedInvoiceTotals, type SelectableKsefInvoice } from '@/lib/finance/ksef-selection'
+import { hasPartlySettled, selectedInvoiceTotals, selectedOpenTotals, type SelectableKsefInvoice } from '@/lib/finance/ksef-selection'
 import { TRANSFER_TITLE_LIMIT, buildTransferTitle, ksefNumberOf, type TransferTitle } from '@/lib/finance/ksef-transfer-title'
 
 export interface PaymentAccountOption {
@@ -27,20 +27,27 @@ interface Props {
   onDateChange: (value: string) => void
   onClear: () => void
   onPay: () => void
+  /** What the selection covers; the inbox selects within the current page. */
+  scopeLabel?: string
 }
 
-function formatTotals(invoices: SelectableKsefInvoice[]) {
-  return selectedInvoiceTotals(invoices).map(({ currency, amount }) =>
+type Totals = ReturnType<typeof selectedInvoiceTotals>
+
+function formatTotalList(totals: Totals) {
+  return totals.map(({ currency, amount }) =>
     `${new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ${currency}`
   ).join(' · ') || '—'
 }
 
+const formatTotals = (invoices: SelectableKsefInvoice[]) => formatTotalList(selectedInvoiceTotals(invoices))
+
 // Plain "4523,69" for a single currency (ready to paste into a bank form); full text when mixed.
-function copyableTotal(invoices: SelectableKsefInvoice[]) {
-  const totals = selectedInvoiceTotals(invoices)
+function copyableTotalList(totals: Totals) {
   if (totals.length === 1) return totals[0].amount.toFixed(2).replace('.', ',')
-  return formatTotals(invoices)
+  return formatTotalList(totals)
 }
+
+const copyableTotal = (invoices: SelectableKsefInvoice[]) => copyableTotalList(selectedInvoiceTotals(invoices))
 
 export function CopyButton({ text, label, children, className }: { text: string; label: string; children: React.ReactNode; className?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle')
@@ -107,10 +114,13 @@ function TransferTitleNotes({ title, collective }: { title: TransferTitle; colle
   )
 }
 
-export function KsefSelectionBar({ invoices, accounts = [], accountId = null, onAccountChange, today, paidDate, busy, disabled, onDateChange, onClear, onPay }: Props) {
+export function KsefSelectionBar({ invoices, accounts = [], accountId = null, onAccountChange, today, paidDate, busy, disabled, onDateChange, onClear, onPay, scopeLabel = 'bieżąca strona' }: Props) {
   const account = accounts.find((option) => option.id === accountId) ?? null
   const backDated = Boolean(account && today && paidDate && paidDate < today)
   const unpaid = invoices.filter((invoice) => invoice.paymentStatus !== 'PAID')
+  // After a partial payment the transfer covers what is left, not the invoice total.
+  const openTotals = selectedOpenTotals(invoices)
+  const partlySettled = hasPartlySettled(invoices)
   // An identifier issued by KSeF belongs to the exact selection it was requested for.
   const selectionKey = invoices.map((invoice) => invoice.id).join('|')
   const [collective, setCollective] = useState<{ selectionKey: string; number: string } | null>(null)
@@ -144,14 +154,21 @@ export function KsefSelectionBar({ invoices, accounts = [], accountId = null, on
   return (
     <section aria-label="Zaznaczone faktury" className="sticky top-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-[var(--wd-border)] bg-[var(--wd-surface,#faf9f6)] px-4 py-3 shadow-sm">
       <div aria-live="polite" className="text-sm">
-        <p className="font-semibold">Zaznaczono: {invoices.length} <span className="font-normal text-[var(--wd-text-muted)]">· bieżąca strona</span></p>
+        <p className="font-semibold">Zaznaczono: {invoices.length} <span className="font-normal text-[var(--wd-text-muted)]">· {scopeLabel}</span></p>
         <p>Suma brutto:{' '}
           <CopyButton text={invoices.length ? copyableTotal(invoices) : ''} label="Kopiuj sumę brutto" className="num cursor-pointer rounded font-bold underline decoration-dotted underline-offset-2 hover:bg-black/5 disabled:cursor-default disabled:no-underline">
             {formatTotals(invoices)}
           </CopyButton>
         </p>
+        {partlySettled && (
+          <p>Pozostało do przelewu:{' '}
+            <CopyButton text={copyableTotalList(openTotals)} label="Kopiuj kwotę pozostałą do przelewu" className="num cursor-pointer rounded font-bold underline decoration-dotted underline-offset-2 hover:bg-black/5">
+              {formatTotalList(openTotals)}
+            </CopyButton>
+          </p>
+        )}
         {invoices.length > 0 && (
-          <p className="text-xs text-[var(--wd-text-muted)]">Do oznaczenia: {unpaid.length} · {formatTotals(unpaid)}{unpaid.length < invoices.length ? ` · już zapłacone: ${invoices.length - unpaid.length}` : ''}</p>
+          <p className="text-xs text-[var(--wd-text-muted)]">Do oznaczenia: {unpaid.length} · {formatTotalList(openTotals)}{unpaid.length < invoices.length ? ` · już zapłacone: ${invoices.length - unpaid.length}` : ''}</p>
         )}
       </div>
       {invoices.length > 0 && (

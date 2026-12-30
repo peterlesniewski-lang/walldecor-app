@@ -26,8 +26,16 @@ describe('paymentDeduction', () => {
     expect(paymentDeduction(invoice(), eur)).toEqual({ skipped: 'CURRENCY' })
   })
 
-  it('should leave the balance alone for a partially paid invoice, whose paid part is unknown', () => {
-    expect(paymentDeduction(invoice({ paymentStatus: 'PARTIAL' }), pln)).toEqual({ skipped: 'PARTIAL' })
+  it('should take only the paid part when part of the invoice is paid', () => {
+    expect(paymentDeduction(invoice({ grossAmount: 1000 }), pln, 250.5)).toEqual({ amount: 250.5 })
+  })
+
+  it('should take the matching part of the PLN conversion for a partly paid foreign invoice', () => {
+    expect(paymentDeduction(invoice({ currency: 'EUR', grossAmount: 100, reportingGrossAmount: 430 }), pln, 25)).toEqual({ amount: 107.5 })
+  })
+
+  it('should add the paid part of a correction to the balance', () => {
+    expect(paymentDeduction(invoice({ grossAmount: -150 }), pln, -50)).toEqual({ amount: -50 })
   })
 
   it('should deduct the full amount of an invoice with an unknown payment status', () => {

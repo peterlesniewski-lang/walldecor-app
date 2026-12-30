@@ -92,8 +92,16 @@ _Avoid_: niepewny status, status nieustalony
 Oznaczenie faktury jako zapłaconej z wybranego rachunku: saldo rachunku maleje o kwotę faktury, a cofnięcie płatności zwraca ją na ten sam rachunek. Domyślnie płaci pierwszy rachunek bankowy w PLN; „Nie pomniejszaj salda” zostawia rachunki bez zmian (np. gdy saldo wpisano z banku już po przelewie). Saldo wpisane ręcznie na pulpicie pozostaje korektą ostateczną.
 _Avoid_: księgowanie przelewu, wyciąg
 
+**Rozliczenie**:
+Jeden zapis tego, jak ubyło kwoty na dokumencie dostawcy: płatność (także częściowa, z kontem lub bez) albo korekta zaliczona na poczet faktury. Rozliczenia sumują się do kwoty rozliczonej; reszta to **kwota pozostała**. Każde rozliczenie można cofnąć osobno, a płatność wraca wtedy na swoje konto.
+_Avoid_: rozrachunek, kompensata, zapłata
+
+**Kwota pozostała**:
+Kwota dokumentu pomniejszona o rozliczenia; to ona liczy się do zobowiązań, terminów i kwoty przelewu. Dokument oznaczony jako zapłacony nie ma kwoty pozostałej. Korekta ma kwotę pozostałą ujemną, dopóki nie zostanie zaliczona na poczet faktury albo zwrócona przez dostawcę.
+_Avoid_: saldo faktury, niedopłata
+
 **Karta dostawcy**:
-Widok jednego dostawcy: jego dokumenty ze skrzynki KSeF, kwota do zapłaty, zaległości i historia płatności. Dostawcę wyznacza NIP (także unijny), a przy jego braku nazwa. Na razie tylko podgląd: kwoty to pełne kwoty dokumentów, bez rozliczeń częściowych.
+Widok jednego dostawcy: jego dokumenty ze skrzynki KSeF, kwota do zapłaty, zaległości i historia płatności. Dostawcę wyznacza NIP (także unijny), a przy jego braku nazwa. Z karty można zaznaczyć faktury do przelewu, zapisać płatność częściową, zaliczyć korektę na poczet faktury i cofnąć rozliczenie.
 _Avoid_: kartoteka kontrahenta, konto rozrachunkowe
 
 **Saldo z banku**:
