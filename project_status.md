@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## Skrzynka KSeF: numer KSeF w tytule przelewu (wymóg od 1.01.2027) i porządki w płatnościach — 29.12.2026 (gałąź `musimy-zmodyfikowac-app-o-1ef5ad98`, niescalone, niewdrożone)
+## Skrzynka KSeF: numer KSeF w tytule przelewu (wymóg od 1.01.2027) i porządki w płatnościach — 29.12.2026 (PR #80, commit `5fdaed8`, wdrożone na produkcję 30.12.2026 12:38)
 
 Od 1 stycznia 2027 r. (art. 108g ustawy o VAT; split payment: art. 108a ust. 3) w tytule przelewu za fakturę z KSeF trzeba podać numer KSeF faktury albo identyfikator zbiorczy nadany przez KSeF. Liczy się data płatności, nie data faktury. Reguły tytułu w jednym miejscu: `src/lib/finance/ksef-transfer-title.ts`.
 
