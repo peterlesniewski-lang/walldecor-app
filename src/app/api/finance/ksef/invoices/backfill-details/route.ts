@@ -12,7 +12,7 @@ import {
   wait,
   XML_DETAILS_THROTTLE_MS,
 } from '@/lib/finance/ksef-detail-fetch'
-import { closesWithoutDueDate } from '@/lib/finance/invoice-open-amount'
+import { resolveUnknownKsefPayment } from '@/lib/finance/ksef-payment-status'
 
 // Re-download full invoice XML for KSeF invoices that are not cached locally yet.
 // The regular sync fetches details inline, but KSeF caps full XML downloads
@@ -61,9 +61,6 @@ export async function POST(req: NextRequest) {
       dueDate: true,
       bankAccount: true,
       paymentStatus: true,
-      paidAt: true,
-      grossAmount: true,
-      settledAmount: true,
     },
     orderBy: { issueDate: 'desc' },
     take: limit,
@@ -73,7 +70,7 @@ export async function POST(req: NextRequest) {
     const remaining = await prisma.ksefInvoice.count({
       where: { source: 'KSEF', externalId: { not: null }, xmlContent: null },
     })
-    return NextResponse.json({ ok: true, scanned: 0, updated: 0, markedPaid: 0, cachedXml: 0, failed: 0, rateLimited: false, done: true, nextBefore: null, remaining })
+    return NextResponse.json({ ok: true, scanned: 0, updated: 0, cachedXml: 0, failed: 0, rateLimited: false, done: true, nextBefore: null, remaining })
   }
 
   try {
@@ -81,7 +78,6 @@ export async function POST(req: NextRequest) {
     const authTokens = await client.authenticateWithToken({ companyNip, token })
 
     let updated = 0
-    let markedPaid = 0
     let cachedXml = 0
     let failed = 0
     let rateLimited = false
@@ -99,7 +95,6 @@ export async function POST(req: NextRequest) {
         })
 
         const fetchedAt = new Date()
-        const shouldMarkPaid = !details.dueDate && !invoice.dueDate && closesWithoutDueDate(invoice)
         const shouldCountDueDateUpdate = Boolean(details.dueDate && !invoice.dueDate)
 
         await prisma.ksefInvoice.update({
@@ -110,16 +105,12 @@ export async function POST(req: NextRequest) {
             paymentDetailsFetchedAt: fetchedAt,
             xmlContent: details.xml,
             xmlFetchedAt: fetchedAt,
-            ...(shouldMarkPaid ? { paymentStatus: 'PAID', paidAt: invoice.paidAt ?? invoice.issueDate } : {}),
+            ...resolveUnknownKsefPayment(invoice, details.xml, details.dueDate ?? invoice.dueDate),
           },
         })
         cachedXml += 1
 
-        if (details.dueDate) {
-          if (shouldCountDueDateUpdate) updated += 1
-        } else if (shouldMarkPaid) {
-          markedPaid += 1
-        }
+        if (shouldCountDueDateUpdate) updated += 1
       } catch (err) {
         failed += 1
         if (err instanceof KsefApiError && err.status === 429) {
@@ -139,7 +130,6 @@ export async function POST(req: NextRequest) {
       ok: true,
       scanned: invoices.length,
       updated,
-      markedPaid,
       cachedXml,
       failed,
       rateLimited,

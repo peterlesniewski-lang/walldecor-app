@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '@/app/api/finance/ksef/sync/route'
 import { KsefApiError } from '@/lib/finance/ksef-client'
 import { applySupplierRulesToNewInvoices } from '@/lib/finance/ksef-rule-application'
@@ -68,7 +68,12 @@ vi.mock('@/lib/finance/ksef-client', async (importOriginal) => {
 })
 
 describe('POST /api/finance/ksef/sync', () => {
+  // The sync splits the time since `ksef_sync_from` into 90-day ranges: with a real clock the
+  // same invoice is returned once per range and every call count drifts with the calendar.
+  afterEach(() => { vi.useRealTimers() })
+
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-15T10:00:00.000Z') })
     vi.clearAllMocks()
     writerState.depth = 0
     writerState.retryFirstWrite = false
@@ -564,6 +569,37 @@ describe('POST /api/finance/ksef/sync', () => {
     const written = prismaMock.ksefInvoice.update.mock.calls.at(-1)![0].data
     expect(written).not.toHaveProperty('paymentStatus')
     expect(written).not.toHaveProperty('paidAt')
+  })
+
+  const TERM = '<TerminPlatnosci><Termin>2026-07-21</Termin></TerminPlatnosci>'
+  const metadataWithTerm = { hasMore: false, isTruncated: false, invoices: [{
+    ksefNumber: 'KSEF-TERM', invoiceNumber: 'TERM/2026', issueDate: '2026-07-05',
+    seller: { nip: '5250007133', name: 'Dostawca Testowy' }, grossAmount: 123, netAmount: 100, vatAmount: 23, currency: 'PLN',
+  }] }
+
+  it('imports an invoice with a due date and no payment marker as UNPAID', async () => {
+    ksefClientMock.queryPurchaseInvoiceMetadata.mockResolvedValue(metadataWithTerm)
+    ksefClientMock.downloadInvoiceXml.mockResolvedValue(`<Faktura><Fa><Platnosc>${TERM}</Platnosc></Fa></Faktura>`)
+    expect((await POST()).status).toBe(200)
+    expect(prismaMock.ksefInvoice.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ paymentStatus: 'UNPAID', paidAt: null, dueDate: new Date('2026-07-21T00:00:00.000Z') }),
+    })
+  })
+
+  it.each([
+    ['UNKNOWN', { paymentStatus: 'UNPAID', paidAt: null }],
+    ['UNPAID', {}], ['PARTIAL', {}], ['PAID', {}],
+  ])('re-reads a stored %s invoice with a due date from its cached XML', async (paymentStatus, expected) => {
+    prismaMock.ksefInvoice.findUnique.mockResolvedValue({
+      id: 'stored', externalId: 'KSEF-TERM', dueDate: new Date('2026-07-21T00:00:00.000Z'), bankAccount: null,
+      paymentDetailsFetchedAt: new Date('2026-07-06T00:00:00.000Z'), status: 'APPROVED', paymentStatus, paidAt: null,
+      xmlContent: `<Faktura><Fa><Platnosc>${TERM}</Platnosc></Fa></Faktura>`,
+    })
+    ksefClientMock.queryPurchaseInvoiceMetadata.mockResolvedValue(metadataWithTerm)
+    expect((await POST()).status).toBe(200)
+    const written = prismaMock.ksefInvoice.update.mock.calls.at(-1)![0].data
+    expect(Object.fromEntries(Object.entries(written).filter(([key]) => key === 'paymentStatus' || key === 'paidAt'))).toEqual(expected)
+    expect(ksefClientMock.downloadInvoiceXml).not.toHaveBeenCalled()
   })
 
   it('updates an existing invoice matched by supplier, number, and issue date instead of creating a duplicate', async () => {

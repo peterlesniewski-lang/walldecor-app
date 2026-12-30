@@ -11,6 +11,7 @@ import {
 } from '@/lib/finance/ksef-client'
 import { isCurrentAdmin } from '@/lib/finance/current-admin'
 import { resolveSupplierRuleMatch } from '@/lib/finance/ksef-inbox'
+import { ksefPaymentState, resolveUnknownKsefPayment } from '@/lib/finance/ksef-payment-status'
 import { applySupplierRulesToNewInvoices } from '@/lib/finance/ksef-rule-application'
 import { buildKsefSyncDateRanges } from '@/lib/finance/ksef-sync-ranges'
 import {
@@ -276,6 +277,7 @@ export async function runKsefSync(db: PrismaClient, actorId: string): Promise<Ks
                 paymentDetailsFetchedAt: paymentDetailsFetchedAt ?? existing.paymentDetailsFetchedAt,
                 xmlContent: xmlContent ?? existing.xmlContent,
                 xmlFetchedAt: paymentDetailsFetchedAt ?? existing.xmlFetchedAt,
+                ...resolveUnknownKsefPayment(existing, xmlContent, invoiceData.dueDate ?? existing.dueDate),
                 documentStatus,
                 correctsInvoiceId: documentStatus === 'CORRECTION' ? correctsInvoiceId : null,
                 ...(shouldBlockClassification && existing.status !== 'APPROVED'
@@ -308,8 +310,7 @@ export async function runKsefSync(db: PrismaClient, actorId: string): Promise<Ks
               xmlContent,
               xmlFetchedAt: paymentDetailsFetchedAt,
               correctsInvoiceId: documentStatus === 'CORRECTION' ? correctsInvoiceId : null,
-              paymentStatus: snapshot.data.paymentStatus,
-              paidAt: snapshot.data.paidAt ? new Date(`${snapshot.data.paidAt}T00:00:00.000Z`) : null,
+              ...ksefPaymentState(xmlContent, invoiceData.dueDate),
               status: match ? 'MAPPED' : 'NEW',
               ruleMatchStatus: ruleDecision.status === 'CONFLICT' ? 'CONFLICT' : match ? 'MATCHED' : 'NO_RULE',
               costCenterId: match?.costCenterId ?? null,

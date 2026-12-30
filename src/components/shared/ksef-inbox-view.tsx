@@ -1102,7 +1102,6 @@ export function KsefInboxView({
     try {
       let before: string | null = null
       let totalUpdated = 0
-      let totalPaid = 0
       let totalCachedXml = 0
       let totalScanned = 0
       let totalFailed = 0
@@ -1120,13 +1119,12 @@ export function KsefInboxView({
           })
         )
         totalUpdated += result.updated ?? 0
-        totalPaid += result.markedPaid ?? 0
         totalCachedXml += result.cachedXml ?? 0
         totalScanned += result.scanned ?? 0
         totalFailed += result.failed ?? 0
         rateLimited ||= Boolean(result.rateLimited)
         setSyncMessage(
-          `Uzupełnianie cache XML… sprawdzono ${totalScanned}, XML ${totalCachedXml}, terminy ${totalUpdated}, opłacone ${totalPaid}${totalFailed ? `, błędy ${totalFailed}` : ''}.`
+          `Uzupełnianie cache XML… sprawdzono ${totalScanned}, XML ${totalCachedXml}, terminy ${totalUpdated}${totalFailed ? `, błędy ${totalFailed}` : ''}.`
         )
         if (result.done || result.rateLimited || !result.nextBefore) break
         before = result.nextBefore
@@ -1134,7 +1132,7 @@ export function KsefInboxView({
 
       await refreshInvoices({ page: 1 })
       setSyncMessage(
-        `${rateLimited ? 'KSeF zatrzymał pobieranie po limicie 64 XML/h. ' : 'Gotowe. '}Zapisano XML w cache dla ${totalCachedXml} faktur, uzupełniono terminy dla ${totalUpdated}, ${totalPaid} bez terminu oznaczono jako opłacone (sprawdzono ${totalScanned}${totalFailed ? `, nie udało się ${totalFailed}` : ''}).`
+        `${rateLimited ? 'KSeF zatrzymał pobieranie po limicie 64 XML/h. ' : 'Gotowe. '}Zapisano XML w cache dla ${totalCachedXml} faktur, uzupełniono terminy dla ${totalUpdated} (sprawdzono ${totalScanned}${totalFailed ? `, nie udało się ${totalFailed}` : ''}).`
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Nie udało się uzupełnić cache XML faktur')
@@ -1154,6 +1152,8 @@ export function KsefInboxView({
         ...invoice,
         dueDate: result.invoice?.dueDate ?? invoice.dueDate,
         bankAccount: result.invoice?.bankAccount ?? invoice.bankAccount,
+        paymentStatus: result.invoice?.paymentStatus ?? invoice.paymentStatus,
+        paidAt: result.invoice?.paidAt ?? invoice.paidAt,
       }
       replaceInvoice(updatedInvoice)
       setContentPreview({

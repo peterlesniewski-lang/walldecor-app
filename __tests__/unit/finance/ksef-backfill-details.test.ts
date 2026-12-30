@@ -132,33 +132,23 @@ describe('POST /api/finance/ksef/invoices/backfill-details', () => {
 
     const body = await (await POST(makeRequest({}))).json()
 
-    expect(body).toMatchObject({ scanned: 1, markedPaid: 0, failed: 0 })
+    expect(body).toMatchObject({ scanned: 1, failed: 0 })
     expect(prismaMock.ksefInvoice.update.mock.calls[0][0].data).not.toHaveProperty('paymentStatus')
   })
 
-  it('marks an invoice paid when KSeF confirms it has no payment term', async () => {
+  it.each(['UNKNOWN', 'UNPAID'])('should not close a stored %s invoice only because its XML has no payment term', async (paymentStatus) => {
     prismaMock.ksefInvoice.findMany.mockResolvedValue([
-      { id: 'inv-2', externalId: 'KSEF-2', issueDate: new Date('2026-06-10T00:00:00.000Z'), bankAccount: null, grossAmount: 80, paymentStatus: 'UNPAID' },
+      { id: 'inv-2', externalId: 'KSEF-2', issueDate: new Date('2026-06-10T00:00:00.000Z'), dueDate: null, bankAccount: null, paymentStatus },
     ])
-    // XML with no <TerminPlatnosci> at all.
     ksefClientMock.downloadInvoiceXml.mockResolvedValue(
       '<?xml version="1.0"?><Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/"><Fa></Fa></Faktura>'
     )
 
-    const response = await POST(makeRequest({}))
-    const body = await response.json()
+    await POST(makeRequest({}))
 
-    expect(response.status).toBe(200)
-    expect(body).toMatchObject({ scanned: 1, updated: 0, markedPaid: 1, failed: 0 })
-    expect(prismaMock.ksefInvoice.update).toHaveBeenCalledWith({
-      where: { id: 'inv-2' },
-      data: expect.objectContaining({
-        paymentStatus: 'PAID',
-        paidAt: new Date('2026-06-10T00:00:00.000Z'),
-        xmlContent: expect.stringContaining('<Faktura'),
-        xmlFetchedAt: expect.any(Date),
-      }),
-    })
+    const written = prismaMock.ksefInvoice.update.mock.calls[0][0].data
+    expect(written.xmlContent).toContain('<Faktura')
+    expect(written).not.toHaveProperty('paymentStatus')
   })
 
   it('reports done=false and a nextBefore cursor when a full batch is returned', async () => {
@@ -186,5 +176,20 @@ describe('POST /api/finance/ksef/invoices/backfill-details', () => {
     expect(response.status).toBe(200)
     expect(body).toMatchObject({ scanned: 1, updated: 0, failed: 1 })
     expect(prismaMock.ksefInvoice.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['UNKNOWN', 'UNPAID'],
+    ['PAID', undefined],
+  ])('should turn a stored %s status into %s when the XML brings a due date', async (paymentStatus, expected) => {
+    prismaMock.ksefInvoice.findMany.mockResolvedValue([{
+      id: 'inv-1', externalId: 'KSEF-1', issueDate: new Date('2026-07-01T00:00:00.000Z'), dueDate: null,
+      bankAccount: null, paymentStatus, paidAt: null, grossAmount: 100, settledAmount: 0,
+    }])
+    ksefClientMock.downloadInvoiceXml.mockResolvedValue(XML_WITH_TERM)
+
+    await POST(makeRequest({}))
+
+    expect(prismaMock.ksefInvoice.update.mock.calls[0][0].data.paymentStatus).toBe(expected)
   })
 })

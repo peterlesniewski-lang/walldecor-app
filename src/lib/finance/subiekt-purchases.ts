@@ -139,9 +139,8 @@ export function toInvoiceAmounts(document: PurchaseDocument) {
  *
  * KFZ with no liability: also PAID. Unpaid totals and aging (summarizeInvoicePayments) count every
  * non-PAID row whose documentStatus is not CANCELLED, corrections included, so an UNPAID KFZ would put
- * a negative amount into "do zapłaty" and the MISSING_DUE_DATE bucket. KSeF corrections avoid this the
- * same way: an invoice without a due date gets PAID when its XML is read (content route), and a
- * correction carries no separate payment of its own. A KFZ with a real liability (is_paid true/false)
+ * a negative amount into "do zapłaty" and the MISSING_DUE_DATE bucket, although GT has nothing left
+ * to settle for it. A KFZ with a real liability (is_paid true/false)
  * keeps the status GT reports.
  */
 export function importedPaymentStatus(document: Pick<PurchaseDocument, 'type' | 'is_paid'>): 'PAID' | 'UNPAID' {

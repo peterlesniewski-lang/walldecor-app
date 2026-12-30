@@ -1,5 +1,16 @@
 # Project Status — WallDecor App
 
+## Finanse: „Płatność nieustalona” mimo terminu płatności — 30.12.2026 (niewdrożone)
+
+KSeF ma tylko znaczniki „zapłacono”, nie ma znacznika „niezapłacona”. Synchronizacja zapisywała więc `UNKNOWN` każdej fakturze bez znacznika, także z terminem płatności.
+
+[x] `src/lib/finance/ksef-payment-status.ts` — `ksefPaymentState` (znacznik z XML → termin = `UNPAID` → w pozostałych przypadkach `UNKNOWN`) i `resolveUnknownKsefPayment` (zmienia tylko zapisane `UNKNOWN`). Używają go synchronizacja, `GET …/invoices/[id]/content` i `POST …/backfill-details`.
+[x] Faktury już zapisane jako `UNKNOWN` poprawia pierwsza synchronizacja po wdrożeniu, z XML zapisanego w bazie; bez migracji. Dotyczy dokumentów od daty `ksef_sync_from`, poza prowadzonymi w szkicu importu.
+[x] Uzgadnianie szkiców importu bez zmian: brak znacznika w KSeF nie tworzy konfliktu ze szkicem oznaczonym jako zapłacony.
+[x] `ksef-sync.test.ts`: stały zegar; 11 błędów zależnych od daty zniknęło, wyjątek w `build-image.yml` można usunąć.
+
+[x] Decyzja właściciela (30.12.2026): faktura bez terminu i bez znacznika zostaje „nieustalona” także po doczytaniu XML (podgląd, uzupełnianie cache). Usunięte zamykanie jako zapłacona (`closesWithoutDueDate`, licznik `markedPaid`); płatności kartą i gotówką bez znacznika potwierdza się ręcznie. Faktury zamknięte tak wcześniej zostają bez zmian.
+
 ## Finanse: rozliczenia dostawców, etap 2 — 30.12.2026 (PR #83, commit `5492388`, wdrożone na produkcję 30.12.2026 21:12)
 
 Etap 2 kart dostawców: rozliczenia z kwotami, jak w Subiekcie GT. Właściciel rozlicza głównie w aplikacji, Subiekt uzupełnia na koniec okresu.
