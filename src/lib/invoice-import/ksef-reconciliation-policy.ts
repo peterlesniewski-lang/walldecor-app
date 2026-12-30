@@ -259,6 +259,17 @@ function paymentFromXml(values: XmlValues): {
   return { paymentStatus: 'UNKNOWN', paidAt: null }
 }
 
+/**
+ * What the seller declared about payment in the XML; null when the XML says nothing.
+ * UNKNOWN means the markers are there but contradictory or unreadable. The reconciliation
+ * snapshot keeps UNKNOWN in both cases: silence in KSeF must not contradict a draft.
+ */
+export function readKsefPaymentMarker(xml: string): ReturnType<typeof paymentFromXml> | null {
+  const values = knownXmlValues(xml)
+  const declared = values.Zaplacono.length + values.ZnacznikZaplatyCzesciowej.length + values.DataZaplaty.length
+  return declared === 0 ? null : paymentFromXml(values)
+}
+
 function amountInCents(value: number): bigint {
   const [coefficient, exponentText] = Math.abs(value).toString().toLowerCase().split('e')
   const exponent = exponentText == null ? 0 : Number(exponentText)

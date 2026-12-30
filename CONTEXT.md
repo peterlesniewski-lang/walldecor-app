@@ -85,7 +85,7 @@ Faktura sklasyfikowana ręcznie inaczej niż reguła jej dostawcy (np. dostawa n
 _Avoid_: nadpisanie reguły, korekta reguły
 
 **Płatność do wyjaśnienia**:
-Dokument oznaczony „częściowo zapłacona” albo „płatność nieustalona”. Aplikacja nie zna kwoty już zapłaconej, więc liczy go pełną kwotą w niezapłaconych i w zobowiązaniach; właściciel rozstrzyga go na „Zapłacona” albo „Niezapłacona”.
+Dokument oznaczony „częściowo zapłacona” albo „płatność nieustalona”. Aplikacja nie zna kwoty już zapłaconej, więc liczy go pełną kwotą w niezapłaconych i w zobowiązaniach; właściciel rozstrzyga go na „Zapłacona” albo „Niezapłacona”. Faktura z KSeF z terminem płatności i bez znacznika zapłaty nie jest do wyjaśnienia — jest do zapłaty.
 _Avoid_: niepewny status, status nieustalony
 
 **Płatność z konta**:

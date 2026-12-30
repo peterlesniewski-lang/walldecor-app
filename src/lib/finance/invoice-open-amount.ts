@@ -47,12 +47,3 @@ export function proportionalAmount(whole: number | null | undefined, part: numbe
   if (toCents(grossAmount) === 0) return whole
   return Math.round((whole * toCents(part)) / toCents(grossAmount) * 100) / 100
 }
-
-/**
- * A KSeF document without a payment due date was paid on the spot (card, cash), so reading
- * its XML closes it. Not a correction: a negative document stays open until the owner
- * applies it against an invoice or records the refund. Nor a document with settlements.
- */
-export function closesWithoutDueDate(invoice: OpenAmountInput): boolean {
-  return invoice.paymentStatus !== 'PAID' && toCents(invoice.grossAmount) >= 0 && settledCents(invoice) === 0
-}

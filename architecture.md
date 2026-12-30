@@ -98,7 +98,7 @@ model CashBalanceHistory {
 }
 ```
 
-Ręczne oznaczenie faktury jako zapłaconej (`PATCH …/invoices/[id]/payment`, `POST …/invoices/bulk-payment`) z wybranym kontem pomniejsza `CashAccount.balance` o kwotę faktury i dopisuje wpis historii w tej samej transakcji; cofnięcie płatności zwraca zapisaną kwotę na to samo konto. Konta dozwolone: aktywne, bez `SalonCashSettings` (`PAYMENT_ACCOUNT_WHERE`). Saldo zostaje bez zmian dla faktury częściowo zapłaconej i dla faktury w walucie innej niż konto bez przeliczenia na PLN. Statusy nadawane automatycznie (XML z KSeF, brak terminu, szkic importu) nie zmieniają sald. Logika: `src/lib/finance/invoice-payment-account.ts`. Pola nie mają relacji w bazie (konta nie są usuwane, tylko wyłączane).
+Ręczne oznaczenie faktury jako zapłaconej (`PATCH …/invoices/[id]/payment`, `POST …/invoices/bulk-payment`) z wybranym kontem pomniejsza `CashAccount.balance` o kwotę faktury i dopisuje wpis historii w tej samej transakcji; cofnięcie płatności zwraca zapisaną kwotę na to samo konto. Konta dozwolone: aktywne, bez `SalonCashSettings` (`PAYMENT_ACCOUNT_WHERE`). Saldo zostaje bez zmian dla faktury częściowo zapłaconej i dla faktury w walucie innej niż konto bez przeliczenia na PLN. Statusy nadawane automatycznie (XML z KSeF, Subiekt, szkic importu) nie zmieniają sald. Logika: `src/lib/finance/invoice-payment-account.ts`. Pola nie mają relacji w bazie (konta nie są usuwane, tylko wyłączane).
 
 ## Późniejsze powiązanie KSeF — 12.09.2026 (lokalnie)
 

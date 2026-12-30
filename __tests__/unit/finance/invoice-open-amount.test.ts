@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closesWithoutDueDate, hasUnknownPaidPart, openAmount, proportionalAmount, settledPaymentStatus } from '@/lib/finance/invoice-open-amount'
+import { hasUnknownPaidPart, openAmount, proportionalAmount, settledPaymentStatus } from '@/lib/finance/invoice-open-amount'
 import { openInvoiceMoney, summarizeInvoicePayments, type InvoicePaymentInput } from '@/lib/finance/invoice-money'
 
 const NOW = new Date('2026-12-30T11:00:00Z')
@@ -77,28 +77,6 @@ describe('proportionalAmount', () => {
 
   it('should give the whole conversion for the whole document', () => {
     expect(proportionalAmount(2201.6, 512, 512)).toBe(2201.6)
-  })
-})
-
-describe('closesWithoutDueDate', () => {
-  it('should close an unpaid invoice that has no payment term', () => {
-    expect(closesWithoutDueDate({ grossAmount: 80, settledAmount: 0, paymentStatus: 'UNPAID' })).toBe(true)
-  })
-
-  it('should close a zero-value document', () => {
-    expect(closesWithoutDueDate({ grossAmount: 0, settledAmount: 0, paymentStatus: 'UNPAID' })).toBe(true)
-  })
-
-  it('should leave a correction open', () => {
-    expect(closesWithoutDueDate({ grossAmount: -80, settledAmount: 0, paymentStatus: 'UNPAID' })).toBe(false)
-  })
-
-  it('should leave a document with recorded settlements as it is', () => {
-    expect(closesWithoutDueDate({ grossAmount: 80, settledAmount: 30, paymentStatus: 'PARTIAL' })).toBe(false)
-  })
-
-  it('should not touch a paid document', () => {
-    expect(closesWithoutDueDate({ grossAmount: 80, settledAmount: 0, paymentStatus: 'PAID' })).toBe(false)
   })
 })
 
