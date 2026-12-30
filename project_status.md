@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## Finanse: karty dostawców, etap 1 (podgląd) — 30.12.2026 (gałąź `saldo-z-banku-punkt-odniesienia`, niescalone, niewdrożone)
+## Finanse: karty dostawców, etap 1 (podgląd) — 30.12.2026 (PR #82, commit `86f835e`, wdrożone na produkcję 30.12.2026 19:09)
 
 Właściciel chce rozrachunków po kontrahencie jak w Subiekcie GT: dokumenty jednego dostawcy, historia rozliczeń, rozliczenie korekty na poczet faktury w całości lub części. Ustalenia (30.12.2026): rozlicza głównie w aplikacji, Subiekt uzupełnia na koniec miesiąca lub kwartału; dostawcy z UE mają unijny NIP, więc grupowanie po NIP wystarcza. Etap 1 to sam podgląd, bez zmiany liczenia pieniędzy i bez zmiany schematu.
 
@@ -13,7 +13,7 @@ Testy: `supplier-ledger.test.ts` (35), `supplier-views.test.tsx` (21), `ksef-inb
 
 Etap 2 (niezaczęty, do decyzji): zapisy rozliczeń z kwotami — płatność częściowa, korekta na poczet faktury, kwota pozostała przy dokumencie; wymaga nowej tabeli i przejścia wszystkich sum „do zapłaty” z pełnej kwoty na pozostałą.
 
-## Pulpit: saldo z banku jako punkt odniesienia — 30.12.2026 (gałąź `saldo-z-banku-punkt-odniesienia`, niescalone, niewdrożone)
+## Pulpit: saldo z banku jako punkt odniesienia — 30.12.2026 (PR #82, commit `86f835e`, wdrożone na produkcję 30.12.2026 19:09)
 
 Aplikacja nie zna wpływów na rachunki: saldo to liczba wpisywana ręcznie z banku. Decyzja właściciela (30.12.2026): ta liczba jest punktem odniesienia, a aplikacja pokazuje, z kiedy jest i ile od niej odjęła. Import wyciągów i połączenie z bankiem odłożone („wystarczy”).
 
