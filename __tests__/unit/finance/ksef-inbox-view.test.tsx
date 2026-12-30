@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KsefInboxView } from '@/components/shared/ksef-inbox-view'
@@ -1072,8 +1072,9 @@ describe('KsefInboxView payment filter from the URL', () => {
     renderInbox('OUTSTANDING')
     await user.click(screen.getByRole('button', { name: 'Wyczyść' }))
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).not.toContain('paymentStatus')
-    expect(paymentSelect().value).toBe('ALL')
-    expect(window.location.search).toBe('')
+    // The cleared filter and the URL follow the list response, so wait for them.
+    await waitFor(() => expect(paymentSelect().value).toBe('ALL'))
+    await waitFor(() => expect(window.location.search).toBe(''))
   })
 
   it('should write a newly applied payment filter into the URL', async () => {
@@ -1084,7 +1085,7 @@ describe('KsefInboxView payment filter from the URL', () => {
     expect(paymentSelect().value).toBe('ALL')
     await user.selectOptions(paymentSelect(), 'PAID')
     await user.click(screen.getByRole('button', { name: 'Filtruj' }))
-    expect(window.location.search).toBe('?paymentStatus=PAID')
+    await waitFor(() => expect(window.location.search).toBe('?paymentStatus=PAID'))
   })
 })
 
