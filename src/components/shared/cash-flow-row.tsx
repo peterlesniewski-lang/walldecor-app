@@ -4,6 +4,8 @@ import { useState, useRef } from 'react'
 import Link from 'next/link'
 import styles from './dashboard-theme.module.css'
 import { InvoiceMoneyUnconverted, invoiceDocumentLabel } from './invoice-payment-money-summary'
+import { BankReferenceNote, CardReferenceNote } from './bank-reference-note'
+import { freshBankBalanceReference, type BankBalanceReference } from '@/lib/cash/bank-balance-reference'
 import { SUPPLIER_LIABILITIES_INBOX_HREF, UNCERTAIN_PAYMENTS_INBOX_HREF, cashAfterSupplierLiabilities, type SupplierLiabilities } from '@/lib/finance/supplier-liabilities'
 import {
   Landmark,
@@ -27,6 +29,8 @@ interface CashAccount {
   balance: number
   order: number
   managedByCashier?: boolean
+  /** When the balance was typed in from the bank and what the app took off it since; bank accounts only. */
+  bankReference?: BankBalanceReference | null
 }
 
 interface ReceivableEntry {
@@ -123,6 +127,8 @@ function InlineBalanceInput({ account, onSave, editable, onRename }: InlineBalan
   const [value, setValue] = useState(String(account.balance))
   const [editBaseBalance, setEditBaseBalance] = useState(account.balance)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Enter confirms the figure from the bank even when it equals the balance shown.
+  const confirmRequested = useRef(false)
   const balanceChanged = editing && account.balance !== editBaseBalance
 
   const handleClick = () => {
@@ -135,14 +141,19 @@ function InlineBalanceInput({ account, onSave, editable, onRename }: InlineBalan
   const handleBlur = async () => {
     if (balanceChanged || !editable) return
     setEditing(false)
+    const confirmed = confirmRequested.current
+    confirmRequested.current = false
     const parsed = parseFloat(value.replace(',', '.'))
-    if (!isNaN(parsed) && parsed !== account.balance) {
+    if (!isNaN(parsed) && (confirmed || parsed !== account.balance)) {
       await onSave(account.id, parsed)
     }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') inputRef.current?.blur()
+    if (e.key === 'Enter') {
+      confirmRequested.current = true
+      inputRef.current?.blur()
+    }
     if (e.key === 'Escape') {
       setValue(String(account.balance))
       setEditing(false)
@@ -252,7 +263,10 @@ function AccountList({
       onClick={(e) => e.stopPropagation()}
     >
       {accounts.map((a) => (
-        <InlineBalanceInput key={a.id} account={a} onSave={onSave} editable={isAdmin && !a.managedByCashier} onRename={isAdmin ? onRename : undefined} />
+        <div key={a.id}>
+          <InlineBalanceInput account={a} onSave={onSave} editable={isAdmin && !a.managedByCashier} onRename={isAdmin ? onRename : undefined} />
+          <BankReferenceNote account={a} />
+        </div>
       ))}
       {isAdmin && onAddAccount && (
         <button
@@ -463,7 +477,8 @@ export function CashFlowRow({
         const body = await res.json().catch(() => ({}))
         throw new Error(body.error ?? 'Nie udało się zapisać salda rachunku.')
       }
-      setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, balance: newBalance } : a)))
+      // The typed figure is the new reference point: nothing has been taken off it yet.
+      setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, balance: newBalance, bankReference: freshBankBalanceReference() } : a)))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Nie udało się zapisać salda rachunku.')
     }
@@ -611,6 +626,7 @@ export function CashFlowRow({
               PLN
             </span>
           </p>
+          {!openBank && <CardReferenceNote accounts={bankAccounts} currency="PLN" />}
           {openBank && (
             <AccountList
               accounts={bankAccounts}
@@ -660,6 +676,7 @@ export function CashFlowRow({
               PLN
             </span>
           </p>
+          {!openCash && <CardReferenceNote accounts={cashAccounts} currency="PLN" />}
           {openCash && (
             <AccountList
               accounts={cashAccounts}
@@ -719,6 +736,7 @@ export function CashFlowRow({
               kurs: {eurRate!.toFixed(4)} · {eurRateDate}
             </p>
           )}
+          {!openEur && <CardReferenceNote accounts={eurAccounts} currency="EUR" />}
           {openEur && (
             <AccountList
               accounts={eurAccounts}

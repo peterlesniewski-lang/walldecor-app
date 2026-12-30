@@ -75,6 +75,12 @@ describe('legacy cash account guard', () => {
     expect(mocks.history).toHaveBeenCalledWith({ data: { accountId: 'cash-1', previousBalance: 270, newBalance: 300, changedBy: 'Admin' } })
   })
 
+  it('records an unchanged balance too, as a confirmation of the figure from the bank', async () => {
+    mocks.settings.mockResolvedValue(null)
+    expect((await patch({ balance: 270 })).status).toBe(200)
+    expect(mocks.history).toHaveBeenCalledWith({ data: { accountId: 'cash-1', previousBalance: 270, newBalance: 270, changedBy: 'Admin' } })
+  })
+
   it.each(['EMPLOYEE', 'MANAGER'])('does not widen old account API access for %s', async (role) => {
     mocks.session.mockResolvedValue({ user: { id: 'user', role } })
     expect((await patch({ balance: 300 })).status).toBe(403)

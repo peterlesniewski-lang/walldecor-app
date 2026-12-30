@@ -21,7 +21,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const existing = await tx.cashAccount.findUnique({ where: { id } })
       if (!existing) throw new CashierError(404, 'ACCOUNT_NOT_FOUND', 'Nie znaleziono rachunku.')
       if (parsed.data.balance !== undefined) await assertAccountIsNotCashierManaged(tx, id)
-      if (parsed.data.balance !== undefined && parsed.data.balance !== existing.balance) {
+      // A typed balance is the figure from the bank: recorded also when it equals the current
+      // one, because that confirms the balance as of now (see bank-balance-reference.ts).
+      if (parsed.data.balance !== undefined) {
         await tx.cashBalanceHistory.create({
           data: {
             accountId: id,
