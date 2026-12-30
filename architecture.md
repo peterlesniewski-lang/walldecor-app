@@ -61,6 +61,29 @@ Relacje mają FK RESTRICT. Nie ma kaskadowego usuwania historii. Odczyt AI może
 
 `KsefInvoice.source` przyjmuje dodatkowo wartość `"SUBIEKT"`; `externalId` = `subiekt:<dok_Id>` (unikalny jak numer KSeF). Importowane są wyłącznie faktury zagraniczne (FZ/KFZ bez numeru KSeF i bez polskiego NIP); kwoty w PLN z Subiekta (`currency = "PLN"`, kurs w `currencyConversionNote`). KFZ → `documentStatus = "CORRECTION"` z `correctsInvoiceId`, bez automatycznej klasyfikacji. Stan importu w `AppSetting`: `subiekt_purchases.last_import_at`, `.last_import_message`, `.backfill_done`. Uzgodnienie płatności jest liczone na żądanie i niczego nie zapisuje.
 
+### Rozliczenia dokumentów dostawców (2026-12-30, migracja `20261230200000_invoice_settlements`)
+
+```prisma
+model InvoiceSettlement {
+  id              String   @id @default(cuid())
+  invoiceId       String   // dokument, którego kwotę pozostałą zmniejsza rozliczenie
+  kind            String   // PAYMENT (płatność; ujemna na korekcie = zwrot od dostawcy) | OFFSET (korekta na poczet faktury)
+  amount          Float    // w walucie dokumentu, ze znakiem dokumentu
+  settledAt       DateTime
+  creditInvoiceId String?  // OFFSET: zaliczona korekta
+  accountId       String?  // PAYMENT z konta
+  accountAmount   Float?   // ile zeszło z konta, w walucie konta; tyle wraca przy cofnięciu
+  createdBy       String
+  createdAt       DateTime @default(now())
+}
+model KsefInvoice {
+  settledAmount Float @default(0) // suma rozliczeń dokumentu (dla korekty ujemna)
+  // paidFromAccountId, paidFromAmount: nieużywane od tej migracji (przeniesione do InvoiceSettlement)
+}
+```
+
+Kwota pozostała dokumentu = `grossAmount − settledAmount`, z wyjątkiem `paymentStatus = PAID`, który zawsze oznacza zero (statusy sprzed rozliczeń i nadane automatycznie nie mają wierszy). Wyłączny zapis: `src/lib/finance/invoice-settlements.ts`; w jednej transakcji tworzy wiersz, przelicza `settledAmount`, `paymentStatus` (UNPAID → PARTIAL → PAID) i `paidAt`, a przy płatności z konta zmienia saldo i dopisuje `CashBalanceHistory`. Kompensata (`OFFSET`) zmienia oba dokumenty: fakturę o `+amount`, korektę o `−amount`. Cofnięcie usuwa wiersz (ślad zostaje w `CostAuditLog`: `settlement.payment`, `settlement.offset`, `settlement.undo`). Końcówki: `POST /api/finance/ksef/invoices/[id]/settlements`, `DELETE /api/finance/ksef/settlements/[id]`; `PATCH …/payment` i `POST …/bulk-payment` płacą kwotę pozostałą albo cofają wszystkie rozliczenia. Migracja przeniosła płatności zapisane 29–30.12.2026 w `paidFromAccountId` / `paidFromAmount` do `InvoiceSettlement`.
+
 ### Płatność faktury z konta (2026-12-29, migracja `20261229120000_invoice_payment_account`)
 
 ```prisma

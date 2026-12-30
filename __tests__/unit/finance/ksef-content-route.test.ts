@@ -44,7 +44,7 @@ describe('GET /api/finance/ksef/invoices/[id]/content', () => {
       issueDate: new Date('2026-07-01T00:00:00.000Z'),
       dueDate: null,
       bankAccount: null,
-      paymentStatus: 'UNPAID',
+      grossAmount: 100, paymentStatus: 'UNPAID',
       paidAt: null,
     })
     prismaMock.ksefInvoice.update.mockResolvedValue({
@@ -80,7 +80,7 @@ describe('GET /api/finance/ksef/invoices/[id]/content', () => {
   it('should reject a Subiekt GT invoice without contacting KSeF', async () => {
     prismaMock.ksefInvoice.findUnique.mockResolvedValue({
       id: 'invoice-subiekt', source: 'SUBIEKT', externalId: 'subiekt:30', xmlContent: null,
-      issueDate: new Date('2026-10-03T00:00:00.000Z'), dueDate: null, bankAccount: null, paymentStatus: 'UNPAID', paidAt: null,
+      issueDate: new Date('2026-10-03T00:00:00.000Z'), dueDate: null, bankAccount: null, grossAmount: 100, paymentStatus: 'UNPAID', paidAt: null,
     })
 
     const response = await GET(new Request('http://localhost'), { params: Promise.resolve({ id: 'invoice-subiekt' }) })
@@ -100,7 +100,7 @@ describe('GET /api/finance/ksef/invoices/[id]/content', () => {
       issueDate: new Date('2026-07-01T00:00:00.000Z'),
       dueDate: new Date('2026-07-21T00:00:00.000Z'),
       bankAccount: '12345678901234567890123456',
-      paymentStatus: 'UNPAID',
+      grossAmount: 100, paymentStatus: 'UNPAID',
       paidAt: null,
       xmlContent: '<cached-invoice />',
       xmlFetchedAt: new Date('2026-07-02T08:00:00.000Z'),

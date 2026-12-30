@@ -10,6 +10,7 @@ import {
 } from '@/lib/finance/ksef-client'
 import { parseKsefInvoiceXmlDetails } from '@/lib/finance/ksef-xml-details'
 import { SUBIEKT_SOURCE } from '@/lib/finance/subiekt-purchase-matching'
+import { closesWithoutDueDate } from '@/lib/finance/invoice-open-amount'
 
 const KSEF_SETTINGS = [
   'ksef_enabled',
@@ -80,7 +81,7 @@ export async function GET(
         paymentDetailsFetchedAt: fetchedAt,
         xmlContent: xml,
         xmlFetchedAt: fetchedAt,
-        ...(!dueDate && !invoice.dueDate && invoice.paymentStatus !== 'PAID'
+        ...(!dueDate && !invoice.dueDate && closesWithoutDueDate(invoice)
           ? { paymentStatus: 'PAID', paidAt: invoice.paidAt ?? invoice.issueDate }
           : {}),
       },

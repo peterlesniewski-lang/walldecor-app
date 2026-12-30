@@ -64,6 +64,7 @@ export default async function KsefInboxPage({ searchParams }: { searchParams?: P
         grossAmount: true,
         reportingGrossAmount: true,
         paymentStatus: true,
+        settledAmount: true,
         status: true,
         dueDate: true,
         documentStatus: true,

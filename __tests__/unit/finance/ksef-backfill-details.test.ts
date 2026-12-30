@@ -94,7 +94,7 @@ describe('POST /api/finance/ksef/invoices/backfill-details', () => {
         issueDate: new Date('2026-07-01T00:00:00.000Z'),
         dueDate: new Date('2026-07-15T00:00:00.000Z'),
         bankAccount: '11112222333344445555666677',
-        paymentStatus: 'UNPAID',
+        grossAmount: 100, paymentStatus: 'UNPAID',
         paidAt: null,
       },
     ])
@@ -122,9 +122,23 @@ describe('POST /api/finance/ksef/invoices/backfill-details', () => {
     })
   })
 
+  it('leaves a correction without a payment term open, so it can be applied against an invoice', async () => {
+    prismaMock.ksefInvoice.findMany.mockResolvedValue([
+      { id: 'kor-1', externalId: 'KSEF-KOR', issueDate: new Date('2026-06-10T00:00:00.000Z'), bankAccount: null, grossAmount: -80, paymentStatus: 'UNPAID' },
+    ])
+    ksefClientMock.downloadInvoiceXml.mockResolvedValue(
+      '<?xml version="1.0"?><Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/"><Fa></Fa></Faktura>'
+    )
+
+    const body = await (await POST(makeRequest({}))).json()
+
+    expect(body).toMatchObject({ scanned: 1, markedPaid: 0, failed: 0 })
+    expect(prismaMock.ksefInvoice.update.mock.calls[0][0].data).not.toHaveProperty('paymentStatus')
+  })
+
   it('marks an invoice paid when KSeF confirms it has no payment term', async () => {
     prismaMock.ksefInvoice.findMany.mockResolvedValue([
-      { id: 'inv-2', externalId: 'KSEF-2', issueDate: new Date('2026-06-10T00:00:00.000Z'), bankAccount: null },
+      { id: 'inv-2', externalId: 'KSEF-2', issueDate: new Date('2026-06-10T00:00:00.000Z'), bankAccount: null, grossAmount: 80, paymentStatus: 'UNPAID' },
     ])
     // XML with no <TerminPlatnosci> at all.
     ksefClientMock.downloadInvoiceXml.mockResolvedValue(

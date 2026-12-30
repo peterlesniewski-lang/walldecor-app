@@ -12,6 +12,7 @@ import {
   wait,
   XML_DETAILS_THROTTLE_MS,
 } from '@/lib/finance/ksef-detail-fetch'
+import { closesWithoutDueDate } from '@/lib/finance/invoice-open-amount'
 
 // Re-download full invoice XML for KSeF invoices that are not cached locally yet.
 // The regular sync fetches details inline, but KSeF caps full XML downloads
@@ -61,6 +62,8 @@ export async function POST(req: NextRequest) {
       bankAccount: true,
       paymentStatus: true,
       paidAt: true,
+      grossAmount: true,
+      settledAmount: true,
     },
     orderBy: { issueDate: 'desc' },
     take: limit,
@@ -96,7 +99,7 @@ export async function POST(req: NextRequest) {
         })
 
         const fetchedAt = new Date()
-        const shouldMarkPaid = !details.dueDate && !invoice.dueDate && invoice.paymentStatus !== 'PAID'
+        const shouldMarkPaid = !details.dueDate && !invoice.dueDate && closesWithoutDueDate(invoice)
         const shouldCountDueDateUpdate = Boolean(details.dueDate && !invoice.dueDate)
 
         await prisma.ksefInvoice.update({

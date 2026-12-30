@@ -33,6 +33,7 @@ beforeAll(async () => {
     row('UNPAID-OVERDUE', { grossAmount: 1000, status: 'NEW', dueDate: new Date('2026-11-20T00:00:00Z') }),
     row('PAID', { grossAmount: 500, status: 'APPROVED', paymentStatus: 'PAID', paidAt: issueDate }),
     row('PARTIAL', { grossAmount: 300, status: 'MAPPED', paymentStatus: 'PARTIAL', dueDate: new Date('2026-12-10T00:00:00Z') }),
+    row('PARTLY-SETTLED', { grossAmount: 1000, status: 'MAPPED', paymentStatus: 'PARTIAL', settledAmount: 400, dueDate: new Date('2026-12-10T00:00:00Z') }),
     row('CANCELLED', { grossAmount: 999, status: 'NEW', documentStatus: 'CANCELLED' }),
     row('EUR-CONVERTED', { grossAmount: 100, currency: 'EUR', reportingGrossAmount: 430.5, status: 'APPROVED' }),
     row('EUR-UNCONVERTED', { grossAmount: 200, currency: 'EUR', status: 'APPROVED' }),
@@ -64,12 +65,13 @@ afterAll(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-// UNPAID-OVERDUE 1000 + PARTIAL 300 + EUR-CONVERTED 430.50 + CORRECTION −100
-// + SUBIEKT-FOREIGN 250 + IMPORT-APPROVED 900; EUR-UNCONVERTED counted but listed separately.
-// IGNORED 50 is outside the business and is not owed.
+// UNPAID-OVERDUE 1000 + PARTIAL 300 + PARTLY-SETTLED 600 (1000 less the 400 recorded)
+// + EUR-CONVERTED 430.50 + CORRECTION −100 + SUBIEKT-FOREIGN 250 + IMPORT-APPROVED 900;
+// EUR-UNCONVERTED counted but listed separately. IGNORED 50 is outside the business and is
+// not owed. Only PARTIAL has an unknown paid part.
 const EXPECTED = {
-  plnAmount: 2780.5,
-  count: 7,
+  plnAmount: 3380.5,
+  count: 8,
   uncertainCount: 1,
   unconvertedCount: 1,
   unconvertedByCurrency: [{ currency: 'EUR', amount: 200, count: 1 }],
@@ -92,6 +94,13 @@ describe('supplier liabilities on SQLite', () => {
     })
   })
 
+  it('should list behind the uncertain filter only documents without a recorded paid amount', async () => {
+    const response = await invoicesGET(new NextRequest('http://localhost/api/finance/ksef/invoices?paymentStatus=UNCERTAIN'))
+    const body = await response.json() as { total: number; invoices: Array<{ invoiceNumber: string }> }
+    expect(body.invoices.map((invoice) => invoice.invoiceNumber)).toEqual(['PARTIAL'])
+    expect(body.total).toBe(EXPECTED.uncertainCount)
+  })
+
   it('should feed the dashboard instead of the hand-entered liability snapshot', async () => {
     const data = await loadActualDashboardData({ year: 2026, month: 11 }, 'liabilities-admin', NOW)
     expect(data.supplierLiabilities).toEqual(EXPECTED)
@@ -108,7 +117,7 @@ describe('supplier liabilities on SQLite', () => {
     const body = await response.json() as { total: number; invoices: Array<{ invoiceNumber: string }>; unpaidCount: number; unpaidAmountSummary: { plnAmount: number } }
     const liabilities = await loadSupplierLiabilities(state.db, NOW)
     expect(body.invoices.map((invoice) => invoice.invoiceNumber).sort()).toEqual([
-      'CORRECTION', 'EUR-CONVERTED', 'EUR-UNCONVERTED', 'IMPORT-APPROVED', 'PARTIAL', 'SUBIEKT-FOREIGN', 'UNPAID-OVERDUE',
+      'CORRECTION', 'EUR-CONVERTED', 'EUR-UNCONVERTED', 'IMPORT-APPROVED', 'PARTIAL', 'PARTLY-SETTLED', 'SUBIEKT-FOREIGN', 'UNPAID-OVERDUE',
     ])
     expect({ total: body.total, unpaidCount: body.unpaidCount, amount: body.unpaidAmountSummary.plnAmount })
       .toEqual({ total: liabilities.count, unpaidCount: liabilities.count, amount: liabilities.plnAmount })
@@ -128,18 +137,18 @@ describe('supplier liabilities on SQLite', () => {
   it('should render the inbox page already filtered when the URL asks for outstanding invoices', async () => {
     const page = await KsefInboxPage({ searchParams: Promise.resolve({ paymentStatus: 'OUTSTANDING' }) })
     expect(page.props).toMatchObject({
-      initialPaymentStatus: 'OUTSTANDING', initialTotal: 7, initialUnpaidCount: 7,
-      initialUnpaidAmountSummary: { plnAmount: 2780.5, unconvertedByCurrency: [{ currency: 'EUR', amount: 200, count: 1 }] },
+      initialPaymentStatus: 'OUTSTANDING', initialTotal: 8, initialUnpaidCount: 8,
+      initialUnpaidAmountSummary: { plnAmount: 3380.5, unconvertedByCurrency: [{ currency: 'EUR', amount: 200, count: 1 }] },
     })
   })
 
   it.each([['BOGUS'], [['OUTSTANDING', 'PAID']]])('should render the unfiltered inbox for the invalid URL value %j', async (paymentStatus) => {
     const page = await KsefInboxPage({ searchParams: Promise.resolve({ paymentStatus }) })
-    expect(page.props).toMatchObject({ initialPaymentStatus: 'ALL', initialTotal: 12 })
+    expect(page.props).toMatchObject({ initialPaymentStatus: 'ALL', initialTotal: 13 })
   })
 
   it('should drop an invoice from the liabilities once it is marked as paid', async () => {
     await state.db.ksefInvoice.updateMany({ where: { invoiceNumber: 'UNPAID-OVERDUE' }, data: { paymentStatus: 'PAID', paidAt: NOW } })
-    expect(await loadSupplierLiabilities(state.db, NOW)).toMatchObject({ plnAmount: 1780.5, count: 6, overdue: { count: 0 } })
+    expect(await loadSupplierLiabilities(state.db, NOW)).toMatchObject({ plnAmount: 2380.5, count: 7, overdue: { count: 0 } })
   })
 })

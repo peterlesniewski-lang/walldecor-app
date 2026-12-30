@@ -34,6 +34,7 @@ beforeEach(async () => {
   vi.mocked(requireFinanceAdmin).mockResolvedValue({ session: { user: { id: 'test-admin', role: 'ADMIN' } } } as never)
   await state.db.$executeRawUnsafe('DROP TRIGGER IF EXISTS fail_audit')
   await state.db.costAuditLog.deleteMany()
+  await state.db.invoiceSettlement.deleteMany()
   await state.db.ksefInvoice.deleteMany()
   for (const [id, paymentStatus] of [['a', 'UNPAID'], ['b', 'UNPAID'], ['c', 'PAID'], ['d', 'UNPAID']]) {
     await state.db.ksefInvoice.create({ data: {

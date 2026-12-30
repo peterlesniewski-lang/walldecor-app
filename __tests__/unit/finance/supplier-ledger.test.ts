@@ -6,6 +6,7 @@ import {
   supplierInboxSearch,
   supplierKeyOf,
   type LedgerInvoice,
+  type LedgerSettlement,
 } from '@/lib/finance/supplier-ledger'
 
 const NOW = new Date('2026-12-30T11:00:00Z')
@@ -34,6 +35,7 @@ function invoice(overrides: Partial<LedgerInvoice> = {}): LedgerInvoice {
     paidFromAccountId: null,
     paidFromAmount: null,
     invoiceImportDraft: null,
+    settledAmount: 0,
     ...overrides,
   }
 }
@@ -221,6 +223,14 @@ describe('buildSupplierLedger', () => {
     expect(ledger.documents.map((document) => document.correction)).toEqual([true, true, false])
   })
 
+  it('should flag documents added from a file, whose payment is changed in the import draft', () => {
+    const ledger = buildSupplierLedger([
+      invoice({ invoiceNumber: 'PDF', invoiceImportDraft: { state: 'APPROVED' }, issueDate: day('2026-12-02') }),
+      invoice({ invoiceNumber: 'KSEF', issueDate: day('2026-12-01') }),
+    ], accounts, NOW)
+    expect(ledger.documents.map((document) => document.fromFile)).toEqual([true, false])
+  })
+
   it('should give the PLN amount only when it is known', () => {
     const ledger = buildSupplierLedger([
       invoice({ invoiceNumber: 'PLN', grossAmount: 123.45, issueDate: day('2026-12-03') }),
@@ -230,30 +240,75 @@ describe('buildSupplierLedger', () => {
     expect(ledger.documents.map((document) => document.plnAmount)).toEqual([123.45, 430, null])
   })
 
-  it('should list payments newest first with the account they came from', () => {
-    const ledger = buildSupplierLedger([
-      invoice({ invoiceNumber: 'A', paymentStatus: 'PAID', paidAt: day('2026-11-05'), grossAmount: 300 }),
-      invoice({ invoiceNumber: 'B', paymentStatus: 'PAID', paidAt: day('2026-12-29'), grossAmount: 1567.13, paidFromAccountId: 'nest', paidFromAmount: 1567.13 }),
-      invoice({ invoiceNumber: 'OPEN' }),
-    ], accounts, NOW)
-    expect(ledger.payments).toEqual([
-      { invoiceId: expect.any(String), invoiceNumber: 'B', paidAt: day('2026-12-29'), currency: 'PLN', amount: 1567.13, accountName: 'Nest Bank' },
-      { invoiceId: expect.any(String), invoiceNumber: 'A', paidAt: day('2026-11-05'), currency: 'PLN', amount: 300, accountName: null },
+  const settlement = (overrides: Partial<LedgerSettlement> & Pick<LedgerSettlement, 'invoiceId'>): LedgerSettlement => ({
+    id: `set-${overrides.invoiceId}-${overrides.amount ?? 0}`, kind: 'PAYMENT', amount: 100, settledAt: day('2026-12-29'),
+    creditInvoiceId: null, accountId: null, accountAmount: null, ...overrides,
+  })
+
+  it('should list recorded settlements and documents paid without one, newest first', () => {
+    const paidLegacy = invoice({ id: 'legacy', invoiceNumber: 'A', paymentStatus: 'PAID', paidAt: day('2026-11-05'), grossAmount: 300 })
+    const paidRecorded = invoice({ id: 'recorded', invoiceNumber: 'B', paymentStatus: 'PAID', paidAt: day('2026-12-29'), grossAmount: 1567.13, settledAmount: 1567.13 })
+    const ledger = buildSupplierLedger([paidLegacy, paidRecorded, invoice({ invoiceNumber: 'OPEN' })], accounts, NOW, [
+      settlement({ id: 'set-b', invoiceId: 'recorded', amount: 1567.13, accountId: 'nest', accountAmount: 1567.13 }),
+    ])
+    expect(ledger.payments).toMatchObject([
+      { settlementId: 'set-b', kind: 'PAYMENT', invoiceNumber: 'B', paidAt: day('2026-12-29'), currency: 'PLN', amount: 1567.13, accountName: 'Nest Bank', accountAmount: null },
+      { settlementId: null, kind: 'LEGACY', invoiceNumber: 'A', paidAt: day('2026-11-05'), currency: 'PLN', amount: 300, accountName: null },
     ])
   })
 
-  it('should show a payment in the currency of the account it reduced', () => {
-    const ledger = buildSupplierLedger([
-      invoice({ currency: 'EUR', grossAmount: 100, reportingGrossAmount: 430, paymentStatus: 'PAID', paidAt: day('2026-12-29'), paidFromAccountId: 'nest', paidFromAmount: 430 }),
-    ], accounts, NOW)
-    expect(ledger.payments[0]).toMatchObject({ currency: 'PLN', amount: 430, accountName: 'Nest Bank' })
+  it('should list every part of an invoice paid in parts', () => {
+    const partly = invoice({ id: 'big', invoiceNumber: 'BIG', paymentStatus: 'PARTIAL', grossAmount: 1000, settledAmount: 700 })
+    const ledger = buildSupplierLedger([partly], accounts, NOW, [
+      settlement({ id: 'p1', invoiceId: 'big', amount: 400, settledAt: day('2026-12-20') }),
+      settlement({ id: 'p2', invoiceId: 'big', amount: 300, settledAt: day('2026-12-28') }),
+    ])
+    expect(ledger.payments.map((line) => [line.settlementId, line.amount])).toEqual([['p2', 300], ['p1', 400]])
+    expect(ledger.open[0]).toMatchObject({ openAmount: 300, settledAmount: 700 })
+    expect(ledger.summary.owed).toMatchObject({ count: 1, plnAmount: 300 })
   })
 
-  it('should fall back to the document amount when the paying account no longer exists', () => {
-    const ledger = buildSupplierLedger([
-      invoice({ currency: 'EUR', grossAmount: 100, paymentStatus: 'PAID', paidAt: day('2026-12-29'), paidFromAccountId: 'gone', paidFromAmount: 430 }),
-    ], accounts, NOW)
-    expect(ledger.payments[0]).toMatchObject({ currency: 'EUR', amount: 100, accountName: null })
+  it('should name the correction of an offset and keep it out of the money paid', () => {
+    const big = invoice({ id: 'big', invoiceNumber: 'BIG', paymentStatus: 'PARTIAL', grossAmount: 1000, settledAmount: 150 })
+    const credit = invoice({ id: 'kor', invoiceNumber: 'KOR/1', paymentStatus: 'PAID', grossAmount: -150, settledAmount: -150 })
+    const ledger = buildSupplierLedger([big, credit], accounts, NOW, [settlement({ id: 'o1', invoiceId: 'big', kind: 'OFFSET', amount: 150, creditInvoiceId: 'kor' })])
+    expect(ledger.payments).toMatchObject([{ settlementId: 'o1', kind: 'OFFSET', invoiceNumber: 'BIG', creditInvoiceNumber: 'KOR/1', amount: 150, accountName: null }])
+    expect(ledger.paidThisYear).toMatchObject({ count: 0, plnAmount: 0 })
+    expect(ledger.summary.owed).toMatchObject({ count: 1, plnAmount: 850 })
+  })
+
+  it('should keep an unused part of a correction as a negative open amount', () => {
+    const credit = invoice({ id: 'kor', invoiceNumber: 'KOR/1', paymentStatus: 'PARTIAL', grossAmount: -150, settledAmount: -50 })
+    const ledger = buildSupplierLedger([credit, invoice({ grossAmount: 1000 })], accounts, NOW)
+    expect(ledger.open.find((document) => document.invoiceNumber === 'KOR/1')).toMatchObject({ openAmount: -100, correction: true })
+    expect(ledger.summary.owed.plnAmount).toBe(900)
+  })
+
+  it('should show what left a PLN account for a foreign invoice next to the document amount', () => {
+    const foreign = invoice({ id: 'eur', currency: 'EUR', grossAmount: 100, reportingGrossAmount: 430, paymentStatus: 'PAID', paidAt: day('2026-12-29'), settledAmount: 100 })
+    const ledger = buildSupplierLedger([foreign], accounts, NOW, [settlement({ invoiceId: 'eur', amount: 100, accountId: 'nest', accountAmount: 430 })])
+    expect(ledger.payments[0]).toMatchObject({ currency: 'EUR', amount: 100, accountName: 'Nest Bank', accountAmount: { amount: 430, currency: 'PLN' } })
+    expect(ledger.paidThisYear).toMatchObject({ count: 1, plnAmount: 430 })
+  })
+
+  it('should show no account when the paying account no longer exists', () => {
+    const paid = invoice({ id: 'x', paymentStatus: 'PAID', paidAt: day('2026-12-29'), settledAmount: 1000 })
+    const ledger = buildSupplierLedger([paid], accounts, NOW, [settlement({ invoiceId: 'x', amount: 1000, accountId: 'gone', accountAmount: 1000 })])
+    expect(ledger.payments[0]).toMatchObject({ accountName: null, accountAmount: null })
+  })
+
+  it('should add up parts paid this year, not whole invoices', () => {
+    const partly = invoice({ id: 'big', paymentStatus: 'PARTIAL', grossAmount: 1000, settledAmount: 700 })
+    const ledger = buildSupplierLedger([partly], accounts, NOW, [
+      settlement({ id: 'old', invoiceId: 'big', amount: 400, settledAt: day('2025-12-20') }),
+      settlement({ id: 'new', invoiceId: 'big', amount: 300, settledAt: day('2026-03-02') }),
+    ])
+    expect(ledger.paidThisYear).toMatchObject({ count: 1, plnAmount: 300 })
+  })
+
+  it('should say that a line of a document added from a file cannot be changed here', () => {
+    const fromFile = invoice({ paymentStatus: 'PAID', paidAt: day('2026-12-01'), invoiceImportDraft: { state: 'APPROVED' } })
+    expect(buildSupplierLedger([fromFile], accounts, NOW).payments[0]).toMatchObject({ kind: 'LEGACY', canChange: false })
   })
 
   it('should put payments without a date at the end', () => {

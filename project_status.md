@@ -1,5 +1,22 @@
 # Project Status — WallDecor App
 
+## Finanse: rozliczenia dostawców, etap 2 — 30.12.2026 (gałąź `karta-dostawcy-rozliczenia`, niescalone, niewdrożone)
+
+Etap 2 kart dostawców: rozliczenia z kwotami, jak w Subiekcie GT. Właściciel rozlicza głównie w aplikacji, Subiekt uzupełnia na koniec okresu.
+
+[x] Migracja `20261230200000_invoice_settlements`: tabela `InvoiceSettlement`, `KsefInvoice.settledAmount`; płatności zapisane 29–30.12 w `paidFromAccountId` przeniesione do rozliczeń. Sprawdzona na pustej bazie i na bazie z płatnościami zapisanymi po staremu.
+[x] `src/lib/finance/invoice-settlements.ts` — `recordPayment` (część lub całość, bez nadpłaty), `settleInFull` („Zapłacona” płaci kwotę pozostałą), `recordOffset` (korekta na poczet faktury tego samego dostawcy i waluty), `undoSettlement`, `undoAllSettlements`.
+[x] `src/lib/finance/invoice-open-amount.ts` — `openAmount`, `settledPaymentStatus`, `hasUnknownPaidPart`, `proportionalAmount`, `closesWithoutDueDate`.
+[x] Sumy „do zapłaty” (pulpit, skrzynka, `/finance`, karty dostawców) liczą kwotę pozostałą; „do wyjaśnienia” to już tylko dokumenty bez zapisanej kwoty.
+[x] `POST /api/finance/ksef/invoices/[id]/settlements`, `DELETE /api/finance/ksef/settlements/[id]`; `PATCH …/payment` i `POST …/bulk-payment` przez serwis rozliczeń.
+[x] Karta dostawcy: zaznaczanie faktur z paskiem przelewu (tytuł, kwota, „Zaznacz zaległe”), kolumna „Pozostało”, panel „Rozlicz” (płatność częściowa, rozliczenie korektą, zwrot od dostawcy), historia rozliczeń z „Cofnij” i „Otwórz ponownie”.
+[x] Skrzynka KSeF: „Pozostało …” przy fakturze częściowo zapłaconej, pasek pokazuje „Pozostało do przelewu”.
+[x] Korekta (kwota ujemna) bez terminu płatności nie jest już zamykana automatycznie przy odczycie XML — czeka na rozliczenie i od razu pomniejsza saldo dostawcy.
+
+Testy: `ksef-payment-balance.test.ts` 60 (prawdziwy SQLite, 37 nowych), `invoice-open-amount.test.ts` 34, `supplier-ledger.test.ts` 43, `supplier-views.test.tsx` 55, `ksef-inbox-view.test.tsx` +2. Sprawdzone w przeglądarce na próbnej bazie: płatność częściowa, korekta na poczet faktury, cofnięcie, pasek przelewu, pulpit i skrzynka.
+
+Otwarte: dokument dodany z pliku nadal rozlicza się tylko w szkicu importu; nadpłata nie jest obsługiwana; korekty zamknięte automatycznie przed tą zmianą trzeba otworzyć ręcznie („Otwórz ponownie” w historii albo „Cofnij płatność” w skrzynce); uzgodnienie z Subiektem porównuje tylko „zapłacona / niezapłacona”, bez kwot częściowych.
+
 ## Finanse: karty dostawców, etap 1 (podgląd) — 30.12.2026 (PR #82, commit `86f835e`, wdrożone na produkcję 30.12.2026 19:09)
 
 Właściciel chce rozrachunków po kontrahencie jak w Subiekcie GT: dokumenty jednego dostawcy, historia rozliczeń, rozliczenie korekty na poczet faktury w całości lub części. Ustalenia (30.12.2026): rozlicza głównie w aplikacji, Subiekt uzupełnia na koniec miesiąca lub kwartału; dostawcy z UE mają unijny NIP, więc grupowanie po NIP wystarcza. Etap 1 to sam podgląd, bez zmiany liczenia pieniędzy i bez zmiany schematu.

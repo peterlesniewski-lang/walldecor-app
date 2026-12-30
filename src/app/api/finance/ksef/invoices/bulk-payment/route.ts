@@ -7,11 +7,11 @@ import type { BulkPaymentResult } from '@/lib/finance/ksef-selection'
 import { withAiQueueMutation } from '@/lib/ai/queue'
 import {
   PaymentAccountError,
-  chargeInvoicePayment,
   requirePaymentAccount,
   type BalanceChange,
   type PaymentDeductionSkip,
 } from '@/lib/finance/invoice-payment-account'
+import { SettlementError, settleInFull } from '@/lib/finance/invoice-settlements'
 import {
   assertLegacyInvoiceBatchWriteAllowed,
   invoiceImportReviewRequiredResponse,
@@ -64,27 +64,8 @@ export async function POST(req: NextRequest) {
         const savepoint = `bulk_payment_${index}`
         await tx.$executeRawUnsafe(`SAVEPOINT ${savepoint}`)
         try {
-          // Inside the savepoint: a failed invoice also takes its balance change back.
-          const charge = accountId ? await chargeInvoicePayment(tx, invoice, accountId, changedBy) : null
-          const updated = await tx.ksefInvoice.updateMany({
-            where: {
-              id,
-              paymentStatus: { not: 'PAID' },
-              updatedAt: invoice.updatedAt,
-              invoiceImportDraft: { is: null },
-            },
-            data: { paymentStatus: 'PAID', paidAt, ...(charge && 'invoiceData' in charge ? charge.invoiceData : {}) },
-          })
-          if (updated.count !== 1) {
-            await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`)
-            await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${savepoint}`)
-            batchResults.push({
-              id,
-              outcome: 'failed',
-              error: 'Faktura zmieniła się w trakcie operacji. Odśwież listę.',
-            })
-            continue
-          }
+          // Inside the savepoint: a failed invoice also takes its settlement and balance change back.
+          const settled = await settleInFull(tx, { invoiceId: id, settledAt: paidAt, accountId, changedBy })
           await tx.costAuditLog.create({
             data: {
               invoiceId: id,
@@ -93,25 +74,25 @@ export async function POST(req: NextRequest) {
               beforeJson: JSON.stringify({ paymentStatus: invoice.paymentStatus, paidAt: invoice.paidAt }),
               afterJson: JSON.stringify({
                 paymentStatus: 'PAID', paidAt: paidAt.toISOString(),
-                ...(charge && 'change' in charge ? { balanceChange: charge.change } : {}),
+                ...(settled.balanceChange ? { balanceChange: settled.balanceChange } : {}),
               }),
             },
           })
           await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${savepoint}`)
-          if (charge && 'change' in charge) {
-            lastChange = charge.change
-            deducted = Math.round((deducted + charge.change.amount) * 100) / 100
-          } else if (charge) {
-            skipped[charge.skipped] += 1
+          if (settled.balanceChange) {
+            lastChange = settled.balanceChange
+            deducted = Math.round((deducted + settled.balanceChange.amount) * 100) / 100
+          } else if (settled.balanceSkipped) {
+            skipped[settled.balanceSkipped] += 1
           }
-          batchResults.push({ id, outcome: 'paid' })
-        } catch {
+          batchResults.push({ id, outcome: settled.outcome })
+        } catch (error) {
           await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`)
           await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${savepoint}`)
           batchResults.push({
             id,
             outcome: 'failed',
-            error: 'Nie udało się zapisać płatności. Spróbuj ponownie.',
+            error: error instanceof SettlementError ? error.message : 'Nie udało się zapisać płatności. Spróbuj ponownie.',
           })
         }
       }

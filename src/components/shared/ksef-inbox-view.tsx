@@ -80,6 +80,8 @@ interface KsefInvoiceRow {
   convertedAt?: string | null
   status: KsefStatus
   paymentStatus?: KsefPaymentStatus
+  /** Sum of recorded settlements; what is left to pay is the rest. */
+  settledAmount?: number
   paidAt?: string | null
   dueDate?: string | null
   bankAccount?: string | null
@@ -1537,7 +1539,10 @@ export function KsefInboxView({
                 const urgency = dueUrgency(ignored ? null : invoice.dueDate, today, paymentStatus)
                 const urgencyStyle = urgency.level === 0 ? null : DUE_URGENCY_STYLES[urgency.level]
                 const selected = selectedIds.has(invoice.id)
-                const uncertainPayment = paymentStatus === 'PARTIAL' || paymentStatus === 'UNKNOWN'
+                // A partial payment with a recorded amount is not uncertain: the rest is known.
+                const settledCents = Math.round((invoice.settledAmount ?? 0) * 100)
+                const uncertainPayment = (paymentStatus === 'PARTIAL' || paymentStatus === 'UNKNOWN') && settledCents === 0
+                const leftToPay = paymentStatus !== 'PAID' && settledCents !== 0 ? (Math.round(invoice.grossAmount * 100) - settledCents) / 100 : null
                 const ksefNumber = ksefNumberOf(invoice)
                 const savedCostCenterId = invoiceAllocationCostCenterId(invoice) ?? costCenters[0]?.id ?? 'GLOBAL'
                 const classificationDirty = rowClassification.costCenterId !== savedCostCenterId
@@ -1658,6 +1663,9 @@ export function KsefInboxView({
                         <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${paymentStatus === 'PAID' ? 'border-green-100 bg-green-50 text-green-700' : 'border-amber-100 bg-amber-50 text-amber-700'}`}>
                           {PAYMENT_ROW_LABELS[paymentStatus] ?? 'Płatność nieustalona'}
                         </span>
+                        {leftToPay !== null && (
+                          <p className="num text-[11px] font-semibold text-amber-700">Pozostało {money(leftToPay, invoice.currency)}</p>
+                        )}
                         <p className="text-[11px]" style={{ color: 'var(--wd-text-muted)' }}>
                           Termin: {invoice.dueDate ? isoDate(invoice.dueDate) : 'brak'}
                           {urgency.label && urgencyStyle && <span className="font-semibold" style={{ color: urgencyStyle.text }}> · {urgency.label}</span>}

@@ -3,17 +3,20 @@ import { requireFinanceAdmin } from '@/lib/finance/finance-access'
 import { prisma } from '@/lib/prisma'
 import { KsefInvoicePaymentSchema } from '@/lib/validations/ksef-inbox'
 import { withAiQueueMutation } from '@/lib/ai/queue'
-import {
-  PaymentAccountError,
-  chargeInvoicePayment,
-  refundInvoicePayment,
-  type BalanceChange,
-  type PaymentDeductionSkip,
-} from '@/lib/finance/invoice-payment-account'
+import { PaymentAccountError, type BalanceChange, type PaymentDeductionSkip } from '@/lib/finance/invoice-payment-account'
+import { SettlementError, settleInFull, undoAllSettlements } from '@/lib/finance/invoice-settlements'
 import {
   assertLegacyInvoiceWriteAllowed,
   invoiceImportReviewRequiredResponse,
 } from '@/lib/invoice-import/legacy-write-guard'
+
+/** Undoing several payments usually returns money to one account: report it as one change. */
+function mergeBalanceChanges(changes: BalanceChange[]): BalanceChange | null {
+  const last = changes.at(-1)
+  if (!last) return null
+  const sameAccount = changes.filter((change) => change.accountId === last.accountId)
+  return { ...last, amount: Math.round(sameAccount.reduce((sum, change) => sum + change.amount, 0) * 100) / 100 }
+}
 
 export async function PATCH(
   req: NextRequest,
@@ -36,37 +39,36 @@ export async function PATCH(
       const existing = await tx.ksefInvoice.findUnique({ where: { id } })
       if (!existing) return null
 
-      // The balance moves only when the paid state itself changes: PAID → PAID keeps the
-      // original payment, and undoing returns what that payment took.
-      const becomesPaid = data.paymentStatus === 'PAID' && existing.paymentStatus !== 'PAID'
-      const stopsBeingPaid = data.paymentStatus !== 'PAID' && existing.paymentStatus === 'PAID'
+      // Settlements move only when the paid state itself changes: PAID → PAID keeps what was
+      // recorded, PAID pays whatever is still open, and UNPAID takes every settlement back
+      // (each payment returns to its account exactly what it took).
+      const paidAt = data.paidAt ? new Date(data.paidAt) : new Date()
       let balanceChange: BalanceChange | null = null
       let balanceSkipped: PaymentDeductionSkip | null = null
-      let paidFrom: { paidFromAccountId: string | null; paidFromAmount: number | null } | Record<string, never> = {}
-      if (becomesPaid && data.accountId) {
-        const charge = await chargeInvoicePayment(tx, existing, data.accountId, changedBy)
-        if ('skipped' in charge) balanceSkipped = charge.skipped
-        else {
-          balanceChange = charge.change
-          paidFrom = charge.invoiceData
+      let balanceChanges: BalanceChange[] = []
+      if (data.paymentStatus === 'PAID') {
+        if (existing.paymentStatus !== 'PAID') {
+          const settled = await settleInFull(tx, { invoiceId: id, settledAt: paidAt, accountId: data.accountId ?? null, changedBy })
+          balanceChange = settled.balanceChange
+          balanceSkipped = settled.balanceSkipped
+          if (balanceChange) balanceChanges = [balanceChange]
         }
-      } else if (stopsBeingPaid) {
-        balanceChange = await refundInvoicePayment(tx, existing, changedBy)
-        paidFrom = { paidFromAccountId: null, paidFromAmount: null }
+      } else {
+        balanceChanges = await undoAllSettlements(tx, id, changedBy)
+        balanceChange = mergeBalanceChanges(balanceChanges)
       }
 
       const invoice = await tx.ksefInvoice.update({
         where: { id },
         data: {
           paymentStatus: data.paymentStatus,
-          paidAt: data.paymentStatus === 'PAID' ? (data.paidAt ? new Date(data.paidAt) : new Date()) : null,
+          paidAt: data.paymentStatus === 'PAID' ? paidAt : null,
           dueDate: data.dueDate ? new Date(data.dueDate) : null,
-          ...paidFrom,
           auditLogs: {
             create: {
               action: 'payment.update',
               actorId: auth.session.user.id,
-              afterJson: JSON.stringify({ ...data, balanceChange }),
+              afterJson: JSON.stringify({ ...data, balanceChanges }),
             },
           },
         },
@@ -76,13 +78,13 @@ export async function PATCH(
           supplierRule: true,
         },
       })
-      return { invoice, balanceChange, balanceSkipped }
+      return { invoice, balanceChange, balanceSkipped, balanceChanges }
     })
 
     if (!outcome) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
     return NextResponse.json(outcome)
   } catch (error) {
-    if (error instanceof PaymentAccountError) return NextResponse.json({ error: error.message }, { status: 409 })
+    if (error instanceof PaymentAccountError || error instanceof SettlementError) return NextResponse.json({ error: error.message }, { status: 409 })
     const conflict = invoiceImportReviewRequiredResponse(error)
     if (conflict) return conflict
     throw error

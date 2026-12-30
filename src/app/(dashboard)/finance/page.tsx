@@ -107,6 +107,7 @@ export default async function FinancePage({ searchParams }: PageProps) {
         grossAmount: true,
         reportingGrossAmount: true,
         paymentStatus: true,
+        settledAmount: true,
         status: true,
         dueDate: true,
         documentStatus: true,

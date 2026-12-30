@@ -137,6 +137,7 @@ beforeEach(async () => {
   await state.db.ksefInvoicePartTag.deleteMany()
   await state.db.ksefInvoicePartAllocation.deleteMany()
   await state.db.ksefInvoicePart.deleteMany()
+  await state.db.invoiceSettlement.deleteMany()
   await state.db.ksefInvoice.deleteMany()
   await state.db.ksefSupplierRuleTag.deleteMany()
   await state.db.ksefSupplierRule.deleteMany()
