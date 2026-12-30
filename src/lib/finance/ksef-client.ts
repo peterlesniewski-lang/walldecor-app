@@ -407,6 +407,27 @@ export class KsefApiClient {
     })
   }
 
+  /**
+   * Issues a collective identifier ("identyfikator zbiorczy") for at least two invoices of
+   * one seller: a single 35-character value for the transfer title instead of every KSeF
+   * number (art. 108g of the VAT act). KSeF keeps it for good — it cannot be edited or deleted.
+   * Any of the permissions InvoiceRead, InvoiceWrite, CollectiveIdentifierManage is enough.
+   */
+  async generateCollectiveIdentifier({
+    accessToken,
+    ksefNumbers,
+  }: {
+    accessToken: string
+    ksefNumbers: string[]
+  }) {
+    const response = await this.requestJson<{ collectiveIdentifierNumber?: string }>('/collective-identifiers', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ invoices: ksefNumbers.map((ksefNumber) => ({ ksefNumber })) }),
+    })
+    return response.collectiveIdentifierNumber ?? null
+  }
+
   async downloadInvoiceXml({
     accessToken,
     ksefNumber,

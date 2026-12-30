@@ -11,8 +11,9 @@ export type SupplierLiabilityInvoice = InvoicePaymentInput & InvoiceMoneyScopeIn
  *
  * Same definition as the inbox "Niezapłacone dokumenty" summary and the `/finance` card:
  * every active document (`isActiveInvoiceMoneyRow`: not CANCELLED, no import draft or an
- * APPROVED one) whose payment status is not PAID, in every inbox status (NEW, MAPPED,
- * APPROVED, IGNORED). The amount is the known PLN amount (`reportingGrossAmount`, or
+ * APPROVED one) whose payment status is not PAID, in the inbox statuses NEW, MAPPED and
+ * APPROVED. An IGNORED document is outside the business and is not owed (owner's decision,
+ * 29.12.2026). The amount is the known PLN amount (`reportingGrossAmount`, or
  * `grossAmount` for PLN documents); foreign documents without a PLN conversion are listed
  * per currency in `unconvertedByCurrency` and never converted here.
  */
@@ -26,25 +27,43 @@ export interface SupplierLiabilities extends InvoiceMoneySummary {
 }
 
 /**
- * Database form of the liability definition: not PAID plus `isActiveInvoiceMoneyRow`
- * (not CANCELLED; no import draft or an APPROVED one). `summarizeSupplierLiabilities`
- * applies the same rules again, so both stay in step.
+ * Database form of the liability definition: `isOwedInvoice` (not PAID, not IGNORED) plus
+ * `isActiveInvoiceMoneyRow` (not CANCELLED; no import draft or an APPROVED one).
+ * `summarizeSupplierLiabilities` applies the same rules again, so both stay in step.
  */
 export const SUPPLIER_LIABILITY_WHERE = {
   paymentStatus: { not: 'PAID' },
+  status: { not: 'IGNORED' },
   documentStatus: { not: 'CANCELLED' },
   OR: [{ invoiceImportDraft: { is: null } }, { invoiceImportDraft: { is: { state: 'APPROVED' } } }],
+} satisfies Prisma.KsefInvoiceWhereInput
+
+/**
+ * Liabilities whose paid part is unknown: PARTIAL or UNKNOWN (any status other than PAID and
+ * UNPAID), the documents `uncertainCount` counts. Same activity scope as the liabilities.
+ */
+export const UNCERTAIN_PAYMENT_WHERE = {
+  ...SUPPLIER_LIABILITY_WHERE,
+  paymentStatus: { notIn: ['PAID', 'UNPAID'] },
 } satisfies Prisma.KsefInvoiceWhereInput
 
 /** The inbox payment filter whose list is exactly the supplier liabilities. */
 export const SUPPLIER_LIABILITY_PAYMENT_FILTER = 'OUTSTANDING' satisfies KsefPaymentFilter
 
+/** The inbox payment filter listing the documents behind `uncertainCount`. */
+export const UNCERTAIN_PAYMENT_FILTER = 'UNCERTAIN' satisfies KsefPaymentFilter
+
 /** KSeF inbox opened with the supplier liabilities filter switched on. */
 export const SUPPLIER_LIABILITIES_INBOX_HREF = `/finance/ksef?paymentStatus=${SUPPLIER_LIABILITY_PAYMENT_FILTER}`
 
+/** KSeF inbox listing only the partially paid documents and those with an unknown payment status. */
+export const UNCERTAIN_PAYMENTS_INBOX_HREF = `/finance/ksef?paymentStatus=${UNCERTAIN_PAYMENT_FILTER}`
+
 /** Prisma condition for an inbox payment filter (list API and server-rendered first page). */
 export function ksefPaymentFilterWhere(filter: KsefPaymentFilter): Prisma.KsefInvoiceWhereInput {
-  return filter === SUPPLIER_LIABILITY_PAYMENT_FILTER ? SUPPLIER_LIABILITY_WHERE : { paymentStatus: filter }
+  if (filter === SUPPLIER_LIABILITY_PAYMENT_FILTER) return SUPPLIER_LIABILITY_WHERE
+  if (filter === UNCERTAIN_PAYMENT_FILTER) return UNCERTAIN_PAYMENT_WHERE
+  return { paymentStatus: filter }
 }
 
 export const SUPPLIER_LIABILITY_SELECT = {
@@ -52,6 +71,7 @@ export const SUPPLIER_LIABILITY_SELECT = {
   grossAmount: true,
   reportingGrossAmount: true,
   paymentStatus: true,
+  status: true,
   dueDate: true,
   documentStatus: true,
   invoiceImportDraft: { select: { state: true } },

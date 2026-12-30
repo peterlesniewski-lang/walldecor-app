@@ -7,6 +7,7 @@ const prismaMock = vi.hoisted(() => ({
   costCenter: { findMany: vi.fn() },
   subCategory: { findMany: vi.fn() },
   costTagGroup: { findMany: vi.fn() },
+  cashAccount: { findMany: vi.fn(async () => []) },
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }))

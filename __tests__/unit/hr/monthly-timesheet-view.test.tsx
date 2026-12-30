@@ -219,7 +219,8 @@ describe('ManagerTimesheet navigation', () => {
     )
 
     const employeeSelect = await screen.findByRole('combobox', { name: 'Pracownik' })
-    expect(screen.getByRole('option', { name: 'Anna Kowalska' })).toBeTruthy()
+    // The select renders before the roster arrives, so wait for its options.
+    expect(await screen.findByRole('option', { name: 'Anna Kowalska' })).toBeTruthy()
     expect(screen.getByRole('option', { name: 'Piotr Nowak' })).toBeTruthy()
 
     await user.selectOptions(employeeSelect, 'employee-2')

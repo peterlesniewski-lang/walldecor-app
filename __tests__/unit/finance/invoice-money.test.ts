@@ -76,3 +76,25 @@ describe('summarizeInvoicePayments', () => {
     expect(Object.keys(summary.paymentAging)).toHaveLength(6)
   })
 })
+
+describe('ignored invoices in payment summaries', () => {
+  const ignored = { currency: 'PLN', grossAmount: 3200, paymentStatus: 'UNPAID', status: 'IGNORED', dueDate: new Date('2026-01-01T00:00:00Z') }
+  const owed = { currency: 'PLN', grossAmount: 100, paymentStatus: 'UNPAID', status: 'MAPPED', dueDate: null }
+  const summary = summarizeInvoicePayments([ignored, owed], new Date('2026-12-29T12:00:00Z'))
+
+  it('should leave an ignored invoice out of the unpaid total and count', () => {
+    expect({ amount: summary.unpaid.plnAmount, count: summary.unpaidCount }).toEqual({ amount: 100, count: 1 })
+  })
+
+  it('should leave an ignored overdue invoice out of the deadline buckets', () => {
+    expect(summary.paymentAging.OVERDUE.count).toBe(0)
+  })
+
+  it('should keep an ignored invoice in the sum of listed documents', () => {
+    expect(summary.gross.plnAmount).toBe(3300)
+  })
+
+  it('should treat a document without an inbox status as owed', () => {
+    expect(summarizeInvoicePayments([{ currency: 'PLN', grossAmount: 50, paymentStatus: 'UNPAID', dueDate: null }]).unpaidCount).toBe(1)
+  })
+})

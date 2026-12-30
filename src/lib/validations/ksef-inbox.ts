@@ -7,13 +7,16 @@ export const VALID_PAYMENT_STATUSES = ['UNPAID', 'PAID'] as const
 /**
  * Payment filter of the inbox list. UNPAID and PAID match the stored status exactly;
  * OUTSTANDING is every active document not marked PAID (UNPAID, PARTIAL, UNKNOWN) —
- * the dashboard supplier liabilities (`SUPPLIER_LIABILITY_WHERE`).
+ * the dashboard supplier liabilities (`SUPPLIER_LIABILITY_WHERE`). UNCERTAIN is the part
+ * of OUTSTANDING the owner still has to settle: PARTIAL or UNKNOWN, counted at the full
+ * document amount (`UNCERTAIN_PAYMENT_WHERE`).
  */
-export const VALID_PAYMENT_FILTERS = ['OUTSTANDING', 'UNPAID', 'PAID'] as const
+export const VALID_PAYMENT_FILTERS = ['OUTSTANDING', 'UNCERTAIN', 'UNPAID', 'PAID'] as const
 export type KsefPaymentFilter = typeof VALID_PAYMENT_FILTERS[number]
 export const VALID_PAYMENT_DEADLINES = ['OVERDUE', 'DUE_0_7', 'DUE_8_14', 'DUE_15_30', 'LATER', 'MISSING_DUE_DATE'] as const
 export const VALID_DOCUMENT_STATUSES = ['ACTIVE', 'CORRECTED', 'CORRECTION', 'CANCELLED'] as const
-export const VALID_RULE_MATCH_STATUSES = ['NO_RULE', 'MATCHED', 'CONFLICT'] as const
+/** EXCEPTION: classified by hand against the supplier's rule, which stayed unchanged. */
+export const VALID_RULE_MATCH_STATUSES = ['NO_RULE', 'MATCHED', 'CONFLICT', 'EXCEPTION'] as const
 export const VALID_KSEF_SORT_FIELDS = ['issueDate', 'invoiceNumber', 'supplierName', 'grossAmount', 'status', 'paymentStatus', 'dueDate', 'costCenterId'] as const
 export const VALID_KSEF_SORT_DIRECTIONS = ['asc', 'desc'] as const
 export type KsefInvoiceSortBy = typeof VALID_KSEF_SORT_FIELDS[number]
@@ -62,6 +65,11 @@ export const KsefInvoiceUpdateSchema = z.object({
   subCategoryId: z.string().trim().min(1).optional(),
   tagIds: z.array(z.string().trim().min(1)).optional(),
   notes: z.string().trim().optional(),
+  /**
+   * A supplier that already has a rule keeps it when one invoice is classified differently
+   * (a one-off exception). `true` rewrites the rule with this classification instead.
+   */
+  updateSupplierRule: z.boolean().optional(),
 })
 
 export const KsefInvoiceQuerySchema = z.object({
@@ -103,11 +111,20 @@ export const KsefInvoicePaymentSchema = z.object({
   paymentStatus: z.enum(VALID_PAYMENT_STATUSES),
   paidAt: z.string().datetime().optional().nullable(),
   dueDate: z.string().datetime().optional().nullable(),
+  /** Cash account the payment comes from; its balance drops by the invoice amount. Absent = balance untouched. */
+  accountId: z.string().trim().min(1).max(128).nullish(),
 })
 
 export const KsefBulkPaymentSchema = z.object({
   invoiceIds: z.array(z.string().trim().min(1).max(128)).min(1).max(200),
   paidDate: z.string().refine(isIsoDate, 'Podaj poprawną datę płatności'),
+  /** Cash account the payments come from; its balance drops by the paid invoices. Absent = balance untouched. */
+  accountId: z.string().trim().min(1).max(128).nullish(),
+})
+
+/** Invoices of one seller that should share a collective identifier (one transfer title). */
+export const KsefCollectiveIdentifierSchema = z.object({
+  invoiceIds: z.array(z.string().trim().min(1).max(128)).min(2).max(200),
 })
 
 export const KsefInvoiceCurrencyConversionSchema = z.object({

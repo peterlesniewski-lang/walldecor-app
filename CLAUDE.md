@@ -208,6 +208,10 @@ Ecommerce to kanał przychodów przypisany zawsze do `PUL`.
 - Budżet: roczny, podzielony na 12 miesięcy, ustalany przez ADMIN
 - GLOBAL: osobne centrum kosztów, **nie alokowane** do JAG/PUL w MVP
 - Break-even per lokal = suma kosztów bezpośrednich lokalu + proporcja GLOBAL (do decyzji właściciela)
+- Tytuł przelewu za faktury buduje wyłącznie `buildTransferTitle` z `src/lib/finance/ksef-transfer-title.ts` (numer KSeF zamiast numeru faktury, identyfikator zbiorczy); nigdy własne sklejanie numerów faktur.
+- Saldo konta przy płatności faktury zmienia wyłącznie `chargeInvoicePayment` / `refundInvoicePayment` z `src/lib/finance/invoice-payment-account.ts` (wpis w `CashBalanceHistory` z powodem i fakturą, zwrot dokładnie zapisanej kwoty). Statusy płatności nadawane automatycznie nie ruszają sald.
+- Faktura „Ignorowana” nie jest zobowiązaniem: o tym, czy dokument jest do zapłaty, rozstrzyga `isOwedInvoice` z `src/lib/finance/invoice-money.ts` (w zapytaniach `SUPPLIER_LIABILITY_WHERE`); nigdy samo `paymentStatus !== 'PAID'`.
+- Zapis klasyfikacji jednej faktury nie zmienia istniejącej reguły dostawcy — to wyjątek (`ruleMatchStatus = 'EXCEPTION'`). Regułę zmienia tylko `updateSupplierRule: true` w `PATCH /api/finance/ksef/invoices/[id]`; porównanie z regułą przez `src/lib/finance/ksef-rule-exception.ts`.
 
 ---
 

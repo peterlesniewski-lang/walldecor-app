@@ -8,6 +8,7 @@ import { summarizeInvoicePayments } from '@/lib/finance/invoice-money'
 import { isActiveInvoiceMoneyRow } from '@/lib/finance/invoice-money-scope'
 import { ksefPaymentFilterWhere } from '@/lib/finance/supplier-liabilities'
 import { parseKsefPaymentFilter } from '@/lib/validations/ksef-inbox'
+import { PAYMENT_ACCOUNT_WHERE } from '@/lib/finance/invoice-payment-account'
 import { KsefInboxView, type KsefPaymentStatus, type KsefStatus } from '@/components/shared/ksef-inbox-view'
 import { SubiektPurchasesPanel } from '@/components/shared/subiekt-purchases-panel'
 import { readSubiektBridgeConfig } from '@/lib/finance/subiekt-bridge-client'
@@ -32,7 +33,7 @@ export default async function KsefInboxPage({ searchParams }: { searchParams?: P
   const paymentFilter = parseKsefPaymentFilter((await searchParams)?.paymentStatus)
   const where = paymentFilter ? ksefPaymentFilterWhere(paymentFilter) : undefined
 
-  const [invoices, total, amountRows, statusCounts, rules, costCenters, subCategories, costTagGroups] = await Promise.all([
+  const [invoices, total, amountRows, statusCounts, rules, costCenters, subCategories, costTagGroups, paymentAccounts] = await Promise.all([
     prisma.ksefInvoice.findMany({
       where,
       include: {
@@ -59,6 +60,7 @@ export default async function KsefInboxPage({ searchParams }: { searchParams?: P
         grossAmount: true,
         reportingGrossAmount: true,
         paymentStatus: true,
+        status: true,
         dueDate: true,
         documentStatus: true,
         invoiceImportDraft: { select: { state: true } },
@@ -90,6 +92,12 @@ export default async function KsefInboxPage({ searchParams }: { searchParams?: P
           select: { id: true, name: true, slug: true },
         },
       },
+    }),
+    // Accounts a payment can be taken from, in dashboard order (the first bank account is the default).
+    prisma.cashAccount.findMany({
+      where: PAYMENT_ACCOUNT_WHERE,
+      orderBy: { order: 'asc' },
+      select: { id: true, name: true, currency: true, type: true, balance: true },
     }),
   ])
   const subiektConfigured = readSubiektBridgeConfig() !== null
@@ -134,6 +142,7 @@ export default async function KsefInboxPage({ searchParams }: { searchParams?: P
       initialPageSize={INITIAL_PAGE_SIZE}
       initialTotalPages={Math.max(1, Math.ceil(total / INITIAL_PAGE_SIZE))}
       initialCounts={counts}
+      paymentAccounts={paymentAccounts}
       initialRules={rules.map((rule) => ({
         ...rule,
         createdAt: rule.createdAt.toISOString(),

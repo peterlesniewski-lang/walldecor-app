@@ -11,6 +11,8 @@ interface InvoicePaymentMoneySummaryProps {
   unpaid: InvoiceMoneySummary
   unpaidCount: number | null
   uncertainPaymentCount: number
+  /** Lists the documents behind `uncertainPaymentCount`; omit when that list is already shown. */
+  onShowUncertain?: () => void
   paymentAging: Record<string, AgingBucketSummary>
   formatMoney: (value: number, currency?: string) => string
 }
@@ -63,6 +65,7 @@ export function InvoicePaymentMoneySummary({
   unpaid,
   unpaidCount,
   uncertainPaymentCount,
+  onShowUncertain,
   paymentAging,
   formatMoney,
 }: InvoicePaymentMoneySummaryProps) {
@@ -101,9 +104,20 @@ export function InvoicePaymentMoneySummary({
         </div>
       </div>
       {uncertainPaymentCount > 0 && (
-        <p className="text-xs font-semibold text-amber-700">
-          {uncertainPaymentCount} {invoiceDocumentLabel(uncertainPaymentCount)} z niepewnym statusem płatności — pokazujemy pełne kwoty dokumentów, nie wyliczone saldo.
-        </p>
+        <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <p className="font-semibold">
+            Do wyjaśnienia: {uncertainPaymentCount} {invoiceDocumentLabel(uncertainPaymentCount)} — płatność „częściowo zapłacona” albo „nieustalona”.
+          </p>
+          <p className="mt-0.5">
+            Aplikacja nie zna kwoty już zapłaconej, więc liczy pełną kwotę dokumentu. Suma niezapłaconych może być przez to zawyżona.
+            Rozstrzygnij w wierszu: „Zapłacona” albo „Niezapłacona” (dokument dodany z pliku — „Otwórz dokument”).
+          </p>
+          {onShowUncertain && (
+            <button type="button" onClick={onShowUncertain} className="mt-1.5 rounded border border-amber-300 bg-white px-2 py-1 font-semibold hover:bg-amber-100">
+              Pokaż te dokumenty
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

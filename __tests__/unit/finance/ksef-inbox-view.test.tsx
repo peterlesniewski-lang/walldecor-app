@@ -620,13 +620,13 @@ describe('KsefInboxView', () => {
 
     expect(screen.getAllByText('Bez przeliczenia: 1 dokument').length).toBeGreaterThan(0)
     expect(screen.getAllByText('20 EUR · 1 dokument').length).toBeGreaterThan(0)
-    expect(screen.getByText('2 dokumenty z niepewnym statusem płatności — pokazujemy pełne kwoty dokumentów, nie wyliczone saldo.')).toBeTruthy()
+    expect(screen.getByText('Do wyjaśnienia: 2 dokumenty — płatność „częściowo zapłacona” albo „nieustalona”.')).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: /Kwota/i }))
 
     expect(await screen.findAllByText('30 GBP · 1 dokument')).not.toHaveLength(0)
     expect(screen.queryByText('20 EUR · 1 dokument')).toBeNull()
-    expect(screen.getByText('1 dokument z niepewnym statusem płatności — pokazujemy pełne kwoty dokumentów, nie wyliczone saldo.')).toBeTruthy()
+    expect(screen.getByText('Do wyjaśnienia: 1 dokument — płatność „częściowo zapłacona” albo „nieustalona”.')).toBeTruthy()
   })
 
   it('shows a readable empty state when no cost tags exist', () => {
@@ -1085,5 +1085,258 @@ describe('KsefInboxView payment filter from the URL', () => {
     await user.selectOptions(paymentSelect(), 'PAID')
     await user.click(screen.getByRole('button', { name: 'Filtruj' }))
     expect(window.location.search).toBe('?paymentStatus=PAID')
+  })
+})
+
+describe('KsefInboxView owner workflow after the 2027 KSeF payment rules', () => {
+  const KSEF_NUMBER = '5250007133-20261201-0200A1B2C3D4-7F'
+  const centers = [{ id: 'JAG', name: 'Jagiellońska' }, { id: 'PUL', name: 'Puławska' }]
+  const goodsTag = costTagGroups[0].tags[0]
+  const mapped = {
+    ...invoices[0], externalId: KSEF_NUMBER, source: 'KSEF', status: 'MAPPED' as const, costCenterId: 'PUL', costCenter: centers[1],
+    parts: [{ tags: [{ tagId: goodsTag.id, tag: goodsTag }], allocations: [{ costCenterId: 'PUL', percent: 100 }] }],
+  }
+  const pulRule = {
+    id: 'rule-pul', supplierNamePattern: 'Test Supplier', supplierNip: '5250007133', costCenterId: 'PUL', subCategoryId: null,
+    active: true, costCenter: centers[1], subCategory: null, tags: [{ tagId: goodsTag.id, tag: goodsTag }],
+  }
+  type Row = Parameters<typeof KsefInboxView>[0]['initialInvoices'][number]
+  const listBody = (rows: Row[]) => ({
+    invoices: rows, total: rows.length, page: 1, pageSize: 50, totalPages: 1, grossAmountTotal: 123,
+    counts: { NEW: 0, MAPPED: rows.length, APPROVED: 0, IGNORED: 0 },
+  })
+  function renderInbox(rows: Row[], rules = [pulRule], extra: Partial<Parameters<typeof KsefInboxView>[0]> = {}) {
+    render(<KsefInboxView initialInvoices={rows} initialTotal={rows.length} initialPage={1} initialPageSize={50} initialTotalPages={1}
+      initialGrossAmountTotal={123} initialCounts={{ NEW: 0, MAPPED: rows.length, APPROVED: 0, IGNORED: 0 }} initialRules={rules}
+      costCenters={centers} subCategories={subCategories} costTagGroups={costTagGroups} {...extra} />)
+  }
+  const rowOf = (number: string) => within(screen.getByText(number).closest('tr')!)
+  const patchBodies = (fetchMock: { mock: { calls: unknown[][] } }) => fetchMock.mock.calls
+    .filter(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')
+    .map(([url, init]) => ({ url: String(url), body: JSON.parse(String((init as RequestInit).body)) }))
+
+  it('should save a delivery for another showroom as an exception and leave the supplier rule alone', async () => {
+    const user = userEvent.setup()
+    const saved = { ...mapped, ruleMatchStatus: 'EXCEPTION', costCenterId: 'JAG', costCenter: centers[0], parts: [{ ...mapped.parts[0], allocations: [{ costCenterId: 'JAG', percent: 100 }] }] }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => init?.method === 'PATCH'
+      ? new Response(JSON.stringify({ invoice: saved, appliedCount: 0, ruleOutcome: 'KEPT' }))
+      : new Response(JSON.stringify(listBody([saved]))))
+    renderInbox([mapped])
+    const row = rowOf('FV/1/2026')
+    expect(row.queryByText('Wyjątek od reguły dostawcy.')).toBeNull()
+
+    await user.click(row.getByRole('button', { name: 'Jagiellońska' }))
+    expect(row.getByText('Wyjątek od reguły dostawcy.')).toBeTruthy()
+    expect(row.getByText(/Reguła: Puławska\./)).toBeTruthy()
+    await user.click(row.getByTitle('Zapisz klasyfikację'))
+
+    expect(patchBodies(fetchMock)).toEqual([{ url: '/api/finance/ksef/invoices/invoice-1', body: { costCenterId: 'JAG', tagIds: ['tag-goods'] } }])
+    expect(await screen.findByText('Zapisano tylko dla tej faktury. Reguła dostawcy zostaje bez zmian.')).toBeTruthy()
+    expect(rowOf('FV/1/2026').getByText('Wyjątek od reguły dostawcy.')).toBeTruthy()
+    expect(screen.getByText('Puławska → goods')).toBeTruthy()
+  })
+
+  it('should change the supplier rule only through the explicit rule button and reload the rules', async () => {
+    const user = userEvent.setup()
+    const saved = { ...mapped, costCenterId: 'JAG', costCenter: centers[0], parts: [{ ...mapped.parts[0], allocations: [{ costCenterId: 'JAG', percent: 100 }] }] }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (init?.method === 'PATCH') return new Response(JSON.stringify({ invoice: saved, appliedCount: 3, ruleOutcome: 'UPDATED' }))
+      if (String(url) === '/api/finance/ksef/rules') return new Response(JSON.stringify([{ ...pulRule, costCenterId: 'JAG', costCenter: centers[0] }]))
+      return new Response(JSON.stringify(listBody([saved])))
+    })
+    renderInbox([mapped])
+    const row = rowOf('FV/1/2026')
+    await user.click(row.getByRole('button', { name: 'Jagiellońska' }))
+    await user.click(row.getByRole('button', { name: 'Zmień regułę dostawcy' }))
+
+    expect(patchBodies(fetchMock)[0].body).toEqual({ costCenterId: 'JAG', tagIds: ['tag-goods'], updateSupplierRule: true })
+    expect(await screen.findByText(/Zmieniono regułę dostawcy.*Zmapowano też 3 oczekujących faktur/)).toBeTruthy()
+    expect(await screen.findByText('Jagiellońska → goods')).toBeTruthy()
+    expect(rowOf('FV/1/2026').queryByText('Wyjątek od reguły dostawcy.')).toBeNull()
+  })
+
+  it('should not call an invoice mapped by an earlier version of the rule an exception', () => {
+    renderInbox([{ ...mapped, ruleMatchStatus: 'MATCHED' }], [{ ...pulRule, costCenterId: 'JAG', costCenter: centers[0] }])
+    expect(rowOf('FV/1/2026').queryByText('Wyjątek od reguły dostawcy.')).toBeNull()
+  })
+
+  it('should not mention a rule for a supplier that has none', async () => {
+    const user = userEvent.setup()
+    renderInbox([mapped], [])
+    await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Jagiellońska' }))
+    expect(rowOf('FV/1/2026').queryByText('Wyjątek od reguły dostawcy.')).toBeNull()
+  })
+
+  it('should grey out an ignored invoice, drop its due-date tint and offer only restore, preview and payment', () => {
+    const ignored = { ...mapped, status: 'IGNORED' as const, paymentStatus: 'UNPAID' as const, dueDate: '2020-01-01T00:00:00.000Z' }
+    renderInbox([ignored])
+    const tr = screen.getByText('FV/1/2026').closest('tr')!
+    const row = within(tr)
+
+    expect(tr.getAttribute('data-ignored')).toBe('true')
+    expect(tr.getAttribute('data-due-urgency')).toBeNull()
+    expect(screen.getByText('FV/1/2026').className).toContain('line-through')
+    expect(row.getByText('Ignorowana')).toBeTruthy()
+    expect(row.getByRole('button', { name: 'Przywróć' })).toBeTruthy()
+    expect(row.getByRole('button', { name: 'Zapłacona' })).toBeTruthy()
+    expect(row.getByTitle('Podgląd faktury')).toBeTruthy()
+    expect(row.queryByRole('button', { name: 'Ignoruj' })).toBeNull()
+    expect(row.queryByTitle('Zapisz klasyfikację')).toBeNull()
+    expect(row.queryByTitle('Zatwierdź do kosztów')).toBeNull()
+    expect((row.getByRole('button', { name: 'Puławska' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('should restore an ignored invoice through the invoice endpoint', async () => {
+    const user = userEvent.setup()
+    const ignored = { ...mapped, status: 'IGNORED' as const }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => init?.method === 'PATCH'
+      ? new Response(JSON.stringify({ invoice: mapped, appliedCount: 0, ruleOutcome: 'NONE' }))
+      : new Response(JSON.stringify(listBody([mapped]))))
+    renderInbox([ignored])
+    await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Przywróć' }))
+
+    expect(patchBodies(fetchMock)).toEqual([{ url: '/api/finance/ksef/invoices/invoice-1', body: { status: 'NEW' } }])
+    expect(await within(screen.getByRole('table')).findByText('Zmapowana')).toBeTruthy()
+    expect(screen.getByText('FV/1/2026').closest('tr')!.getAttribute('data-ignored')).toBeNull()
+  })
+
+  it('should let the owner settle a partially paid invoice as fully paid or as unpaid', async () => {
+    const user = userEvent.setup()
+    const partial = { ...mapped, paymentStatus: 'PARTIAL' as const }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => init?.method === 'PATCH'
+      ? new Response(JSON.stringify({ invoice: { ...partial, paymentStatus: 'UNPAID' } }))
+      : new Response(JSON.stringify(listBody([{ ...partial, paymentStatus: 'UNPAID' as const }]))))
+    renderInbox([partial])
+    const row = rowOf('FV/1/2026')
+    expect(row.getByRole('button', { name: 'Zapłacona' })).toBeTruthy()
+    await user.click(row.getByRole('button', { name: 'Niezapłacona' }))
+
+    expect(patchBodies(fetchMock)).toEqual([{ url: '/api/finance/ksef/invoices/invoice-1/payment', body: { paymentStatus: 'UNPAID', dueDate: null } }])
+    expect(await within(screen.getByRole('table')).findByText('Do zapłaty')).toBeTruthy()
+    expect(rowOf('FV/1/2026').queryByRole('button', { name: 'Niezapłacona' })).toBeNull()
+  })
+
+  it('should not offer the unpaid shortcut for an ordinary unpaid invoice', () => {
+    renderInbox([{ ...mapped, paymentStatus: 'UNPAID' as const }])
+    expect(rowOf('FV/1/2026').queryByRole('button', { name: 'Niezapłacona' })).toBeNull()
+  })
+
+  it('should list the documents behind the uncertain-payment note on request', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ...listBody([mapped]), uncertainPaymentCount: 1 })))
+    renderInbox([mapped], [pulRule], { initialUncertainPaymentCount: 1 })
+    await user.click(screen.getByRole('button', { name: 'Pokaż te dokumenty' }))
+
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain('paymentStatus=UNCERTAIN')
+    expect(await screen.findByText(/Do wyjaśnienia: 1 dokument/)).toBeTruthy()
+    expect((screen.getByRole('option', { name: 'Do wyjaśnienia (częściowo / nieustalona)' }) as HTMLOptionElement).selected).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Pokaż te dokumenty' })).toBeNull()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('should copy the KSeF number of a KSeF invoice for the transfer title', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderInbox([mapped])
+    await user.click(rowOf('FV/1/2026').getByRole('button', { name: /Kopiuj numer KSeF faktury FV\/1\/2026/ }))
+    expect(writeText).toHaveBeenCalledWith(KSEF_NUMBER)
+  })
+
+  it('should not offer a KSeF number for a document that does not come from KSeF', () => {
+    renderInbox([{ ...mapped, externalId: 'subiekt:30', source: 'SUBIEKT' }])
+    expect(rowOf('FV/1/2026').queryByRole('button', { name: /Kopiuj numer KSeF/ })).toBeNull()
+  })
+
+  describe('paying from a cash account', () => {
+    const accounts = [
+      { id: 'till', name: 'Gotówka', currency: 'PLN', type: 'cash', balance: 300 },
+      { id: 'nest', name: 'Nest Bank', currency: 'PLN', type: 'bank', balance: 50000 },
+      { id: 'mbank', name: 'mBank', currency: 'PLN', type: 'bank', balance: 10000 },
+    ]
+    const unpaid = { ...mapped, paymentStatus: 'UNPAID' as const }
+    const paid = { ...mapped, paymentStatus: 'PAID' as const }
+    const accountSelect = () => screen.getByLabelText('Konto, z którego idą płatności') as HTMLSelectElement
+    const paymentFetch = (response: Record<string, unknown>, rows: Row[]) => vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => init?.method === 'PATCH' || init?.method === 'POST'
+      ? new Response(JSON.stringify(response))
+      : new Response(JSON.stringify(listBody(rows))))
+
+    it('should pay from the first bank account by default and show the new balance', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: paid, balanceChange: { accountId: 'nest', accountName: 'Nest Bank', currency: 'PLN', amount: 123, newBalance: 49877 }, balanceSkipped: null }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      expect(accountSelect().value).toBe('nest')
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+
+      expect(patchBodies(fetchMock)[0]).toEqual({ url: '/api/finance/ksef/invoices/invoice-1/payment', body: { paymentStatus: 'PAID', dueDate: null, accountId: 'nest' } })
+      expect(await screen.findByText(/Zapłacono z konta Nest Bank: −123,00 PLN\. Saldo konta: 49.877,00 PLN\./)).toBeTruthy()
+      expect(screen.getByRole('option', { name: /Nest Bank · 49.877,00 PLN/ })).toBeTruthy()
+    })
+
+    it('should pay from the account the owner picked', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: paid, balanceChange: null, balanceSkipped: null }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      await user.selectOptions(accountSelect(), 'mbank')
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+      expect(patchBodies(fetchMock)[0].body.accountId).toBe('mbank')
+    })
+
+    it('should leave balances alone when the owner picks no account', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: paid, balanceChange: null, balanceSkipped: null }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      await user.selectOptions(accountSelect(), 'Nie pomniejszaj salda')
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+      expect(patchBodies(fetchMock)[0].body).toEqual({ paymentStatus: 'PAID', dueDate: null })
+    })
+
+    it('should not name an account when a payment is undone and should report the returned money', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({ invoice: unpaid, balanceChange: { accountId: 'nest', accountName: 'Nest Bank', currency: 'PLN', amount: -123, newBalance: 50000 }, balanceSkipped: null }, [unpaid])
+      renderInbox([paid], [pulRule], { paymentAccounts: accounts })
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Cofnij płatność' }))
+
+      expect(patchBodies(fetchMock)[0].body).toEqual({ paymentStatus: 'UNPAID', dueDate: null })
+      expect(await screen.findByText(/Cofnięto płatność — 123,00 PLN wróciło na konto Nest Bank/)).toBeTruthy()
+    })
+
+    it('should explain when a payment left the balance unchanged', async () => {
+      const user = userEvent.setup()
+      paymentFetch({ invoice: paid, balanceChange: null, balanceSkipped: 'PARTIAL' }, [paid])
+      renderInbox([{ ...mapped, paymentStatus: 'PARTIAL' as const }], [pulRule], { paymentAccounts: accounts })
+      await user.click(rowOf('FV/1/2026').getByRole('button', { name: 'Zapłacona' }))
+      expect(await screen.findByText(/Faktura była częściowo zapłacona, więc saldo konta zostało bez zmian/)).toBeTruthy()
+    })
+
+    it('should send the chosen account with a bulk payment and report what left it', async () => {
+      const user = userEvent.setup()
+      const fetchMock = paymentFetch({
+        results: [{ id: 'invoice-1', outcome: 'paid' }], paidAt: '2026-12-29T11:00:00Z',
+        balance: { accountId: 'nest', accountName: 'Nest Bank', currency: 'PLN', amount: 123, newBalance: 49877, skipped: { PARTIAL: 0, CURRENCY: 0 } },
+      }, [paid])
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      await user.click(screen.getByLabelText('Zaznacz fakturę FV/1/2026'))
+      await user.click(screen.getByRole('button', { name: 'Oznacz jako zapłacone (1)' }))
+
+      const bulkCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/bulk-payment'))!
+      expect(JSON.parse(String(bulkCall[1]!.body))).toMatchObject({ invoiceIds: ['invoice-1'], accountId: 'nest' })
+      expect(await screen.findByText(/Z konta Nest Bank zeszło 123,00 PLN, saldo: 49.877,00 PLN\./)).toBeTruthy()
+    })
+
+    it('should warn about a back-dated payment that may already be in the balance', async () => {
+      const user = userEvent.setup()
+      renderInbox([unpaid], [pulRule], { paymentAccounts: accounts })
+      expect(screen.getByText('Oznaczenie płatności pomniejszy saldo konta Nest Bank.')).toBeTruthy()
+      const date = screen.getByLabelText('Data płatności grupowej')
+      await user.clear(date)
+      await user.type(date, '2020-01-15')
+      expect(screen.getByText(/Płatność z datą wsteczną: jeśli saldo konta Nest Bank wpisano już po tym przelewie/)).toBeTruthy()
+    })
+
+    it('should not show the account choice when there is no account to pay from', () => {
+      renderInbox([unpaid])
+      expect(screen.queryByLabelText('Konto, z którego idą płatności')).toBeNull()
+    })
   })
 })

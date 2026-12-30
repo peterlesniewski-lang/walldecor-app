@@ -152,15 +152,22 @@ describe('additive, durable KSeF reconciliation schema', () => {
     const db = new PrismaClient({ datasources: { db: { url } } })
     try {
       await seed(db)
-      const invoice = await db.ksefInvoice.create({ data: {
-        source: 'MANUAL', supplierName: 'Migration supplier', invoiceNumber: 'UPGRADE/1', issueDate: new Date('2026-09-11T00:00:00Z'), grossAmount: 123, status: 'APPROVED',
-      } })
+      // The generated client already knows KsefInvoice columns added by later migrations, so
+      // on the prior chain the invoice is written and read with SQL.
+      const invoice = { id: 'upgrade-invoice', issueDate: new Date('2026-09-11T00:00:00Z') }
+      await db.$executeRaw`INSERT INTO "KsefInvoice" ("id", "source", "supplierName", "invoiceNumber", "issueDate", "grossAmount", "status", "updatedAt")
+        VALUES (${invoice.id}, 'MANUAL', 'Migration supplier', 'UPGRADE/1', ${invoice.issueDate}, 123, 'APPROVED', ${invoice.issueDate})`
+      const invoiceRows = () => db.$queryRawUnsafe<Array<Record<string, unknown>>>('SELECT * FROM "KsefInvoice" ORDER BY "id"')
       await db.costEvent.create({ data: { source: 'MANUAL', sourceInvoiceId: invoice.id, eventDate: invoice.issueDate, grossAmount: 123, status: 'APPROVED' } })
       await db.invoiceImportDraft.update({ where: { id: 'a' }, data: { invoiceId: invoice.id, state: 'APPROVED' } })
-      const before = { drafts: await db.invoiceImportDraft.findMany(), attachments: await db.invoiceAttachment.findMany(), invoices: await db.ksefInvoice.findMany(), costs: await db.costEvent.findMany() }
+      const before = { drafts: await db.invoiceImportDraft.findMany(), attachments: await db.invoiceAttachment.findMany(), costs: await db.costEvent.findMany() }
+      const invoicesBefore = await invoiceRows()
+      expect(invoicesBefore).toHaveLength(1)
       await db.$disconnect()
       migrate(url)
-      expect({ drafts: await db.invoiceImportDraft.findMany(), attachments: await db.invoiceAttachment.findMany(), invoices: await db.ksefInvoice.findMany(), costs: await db.costEvent.findMany() }).toEqual(before)
+      expect({ drafts: await db.invoiceImportDraft.findMany(), attachments: await db.invoiceAttachment.findMany(), costs: await db.costEvent.findMany() }).toEqual(before)
+      // Later migrations may add columns; every value that existed before must be unchanged.
+      expect(await invoiceRows()).toMatchObject(invoicesBefore)
       await insert(db, 'upgraded-link', 'a', 'KSEF-UPGRADE')
       expect(await db.$queryRawUnsafe('PRAGMA foreign_key_check')).toEqual([])
       expect(await db.$queryRawUnsafe('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])

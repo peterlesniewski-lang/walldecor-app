@@ -156,7 +156,8 @@ describe('dashboard liabilities from the KSeF inbox', () => {
   it('discloses that partially paid invoices are subtracted at the full document amount', () => {
     const liabilities = summarizeSupplierLiabilities([unpaid({ grossAmount: 300, paymentStatus: 'PARTIAL' })], NOW)
     render(<CashFlowRow {...fixture} initialAccounts={plnOnly} supplierLiabilities={liabilities} />)
-    expect(screen.getByText(/Częściowo zapłacone lub z nieustalonym statusem: 1 dokument — odjęte pełne kwoty dokumentów/)).toBeTruthy()
+    expect(screen.getByText(/Do wyjaśnienia: 1 dokument z płatnością „częściowo zapłacona” albo „nieustalona”\.\s+Nie znamy kwoty już zapłaconej, więc odjęliśmy pełne kwoty/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Pokaż i rozstrzygnij' }).getAttribute('href')).toBe('/finance/ksef?paymentStatus=UNCERTAIN')
   })
 
   it('does not rate the cash position when the account balance cannot be valued', () => {
@@ -164,5 +165,61 @@ describe('dashboard liabilities from the KSeF inbox', () => {
     render(<CashFlowRow {...fixture} supplierLiabilities={liabilities} />)
     expect(screen.getByText('Niepełna wycena środków')).toBeTruthy()
     expect(screen.queryByText(/po fakturach do zapłaty/)).toBeNull()
+  })
+})
+
+describe('naming accounts on the dashboard', () => {
+  const twoBanks: CashFlowRowProps['initialAccounts'] = [
+    { id: 'one', name: 'Konto 1', currency: 'PLN', type: 'bank', balance: 100, order: 0 },
+    { id: 'two', name: 'Konto 2', currency: 'PLN', type: 'bank', balance: 200, order: 1 },
+  ]
+  async function openBankAccounts(user: ReturnType<typeof userEvent.setup>, props: Partial<CashFlowRowProps> = {}) {
+    render(<CashFlowRow {...fixture} initialAccounts={twoBanks} {...props} />)
+    if (!screen.queryByText('Konto 1')) await user.click(screen.getByText(/Konta bankowe|Bank/))
+  }
+
+  it('should let the owner rename an account in place and save it', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ id: 'one', name: 'Nest Bank' })))
+    await openBankAccounts(user)
+    await user.click(screen.getByRole('button', { name: 'Zmień nazwę konta Konto 1' }))
+    const input = screen.getByLabelText('Nazwa konta Konto 1')
+    await user.clear(input)
+    await user.type(input, 'Nest Bank{Enter}')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/cash/accounts/one', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: 'Nest Bank' }) }))
+    expect(await screen.findByRole('button', { name: 'Zmień nazwę konta Nest Bank' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Zmień nazwę konta Konto 2' })).toBeTruthy()
+  })
+
+  it('should keep the old name when the edit is cancelled or left empty', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    await openBankAccounts(user)
+    await user.click(screen.getByRole('button', { name: 'Zmień nazwę konta Konto 1' }))
+    await user.type(screen.getByLabelText('Nazwa konta Konto 1'), 'X{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Zmień nazwę konta Konto 1' }))
+    await user.clear(screen.getByLabelText('Nazwa konta Konto 1'))
+    await user.keyboard('{Enter}')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Zmień nazwę konta Konto 1' })).toBeTruthy()
+  })
+
+  it('should show a rejected rename and keep the old name', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'Nie znaleziono rachunku.' }), { status: 404 }))
+    await openBankAccounts(user)
+    await user.click(screen.getByRole('button', { name: 'Zmień nazwę konta Konto 1' }))
+    await user.type(screen.getByLabelText('Nazwa konta Konto 1'), ' nowe{Enter}')
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Nie znaleziono rachunku.')
+    expect(screen.getByRole('button', { name: 'Zmień nazwę konta Konto 1' })).toBeTruthy()
+  })
+
+  it('should not offer renaming to someone who is not an admin', async () => {
+    const user = userEvent.setup()
+    await openBankAccounts(user, { isAdmin: false })
+    expect(screen.queryByRole('button', { name: /Zmień nazwę konta/ })).toBeNull()
   })
 })
