@@ -21,6 +21,7 @@ import {
   FileSignature,
   GraduationCap,
   Monitor,
+  Building2,
   type LucideIcon,
 } from 'lucide-react'
 import { NavItem } from './nav-item'
@@ -49,6 +50,7 @@ export const NAV_SECTIONS: Array<{ label: string | null; items: NavSectionItem[]
       { href: '/finance', label: 'Wynik teraz', icon: LayoutDashboard, exact: true },
       { href: '/finance/actuals', label: 'Koszty', icon: TrendingUp, roles: ['ADMIN'] },
       { href: '/finance/ksef', label: 'KSeF Inbox', icon: FileCheck2, roles: ['ADMIN'] },
+      { href: '/finance/suppliers', label: 'Dostawcy', icon: Building2, roles: ['ADMIN'] },
       { href: '/finance/cost-events', label: 'Zdarzenia kosztowe', icon: ReceiptText, roles: ['ADMIN'] },
       { href: '/finance/break-even', label: 'Break-even', icon: Target, roles: ['ADMIN'] },
       { href: '/finance/contracts', label: 'Umowy kosztowe', icon: FileSignature, roles: ['ADMIN'] },

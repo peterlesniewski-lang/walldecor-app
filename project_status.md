@@ -1,5 +1,31 @@
 # Project Status — WallDecor App
 
+## Finanse: karty dostawców, etap 1 (podgląd) — 30.12.2026 (gałąź `saldo-z-banku-punkt-odniesienia`, niescalone, niewdrożone)
+
+Właściciel chce rozrachunków po kontrahencie jak w Subiekcie GT: dokumenty jednego dostawcy, historia rozliczeń, rozliczenie korekty na poczet faktury w całości lub części. Ustalenia (30.12.2026): rozlicza głównie w aplikacji, Subiekt uzupełnia na koniec miesiąca lub kwartału; dostawcy z UE mają unijny NIP, więc grupowanie po NIP wystarcza. Etap 1 to sam podgląd, bez zmiany liczenia pieniędzy i bez zmiany schematu.
+
+[x] `src/lib/finance/supplier-ledger.ts` — `supplierKeyOf` (cyfry NIP jak w regułach dostawców; bez NIP nazwa), `summarizeSuppliers`, `buildSupplierLedger`, `supplierCardHref`, `supplierInboxSearch`. Kwoty według `isOwedInvoice` i `isActiveInvoiceMoneyRow`, czyli jak w skrzynce i na pulpicie.
+[x] `/finance/suppliers` — lista dostawców: do zapłaty, po terminie, ostatnia płatność, wyszukiwanie po nazwie lub NIP, „Tylko z saldem do zapłaty”. Pozycja „Dostawcy” w menu (ADMIN).
+[x] `/finance/suppliers/[key]` — karta: do zapłaty, po terminie, zapłacono w roku; dokumenty do zapłaty według terminu; historia płatności z kontem; wszystkie dokumenty (ignorowane, anulowane i w trakcie importu wyszarzone).
+[x] Skrzynka KSeF: nazwa dostawcy w wierszu prowadzi do karty; strona czyta `?search=` z adresu (`parseKsefSearch`, `ksefSearchWhere` wspólne z API listy), więc „Zapłać w skrzynce KSeF” z karty otwiera niezapłacone faktury tego dostawcy.
+
+Testy: `supplier-ledger.test.ts` (35), `supplier-views.test.tsx` (21), `ksef-inbox-search.test.ts` (8), `ksef-inbox-view.test.tsx` (+3), `responsive-navigation.test.tsx` (25 pozycji menu). Finanse, kasa, rachunki i nawigacja: 88 plików, 1174 PASS. Sprawdzone w przeglądarce na próbnej bazie: lista, karta, dostawca z UE zapisany dwoma zapisami NIP jako jeden, przejście do skrzynki z filtrem.
+
+Etap 2 (niezaczęty, do decyzji): zapisy rozliczeń z kwotami — płatność częściowa, korekta na poczet faktury, kwota pozostała przy dokumencie; wymaga nowej tabeli i przejścia wszystkich sum „do zapłaty” z pełnej kwoty na pozostałą.
+
+## Pulpit: saldo z banku jako punkt odniesienia — 30.12.2026 (gałąź `saldo-z-banku-punkt-odniesienia`, niescalone, niewdrożone)
+
+Aplikacja nie zna wpływów na rachunki: saldo to liczba wpisywana ręcznie z banku. Decyzja właściciela (30.12.2026): ta liczba jest punktem odniesienia, a aplikacja pokazuje, z kiedy jest i ile od niej odjęła. Import wyciągów i połączenie z bankiem odłożone („wystarczy”).
+
+[x] `src/lib/cash/bank-balance-reference.ts` — `summarizeBankBalanceReference`, `loadBankBalanceReferences`, `freshBankBalanceReference`, próg `BANK_BALANCE_STALE_AFTER_DAYS = 3` (dni kalendarzowe Europe/Warsaw). Punkt odniesienia = ostatni wpis `CashBalanceHistory` z `reason = null`; „zapłacono od tego czasu” = późniejsze wpisy `INVOICE_PAYMENT` / `INVOICE_PAYMENT_REVERSAL` (cofnięta płatność znosi zapłaconą).
+[x] `PATCH /api/cash/accounts/[id]` zapisuje wpis historii także wtedy, gdy wpisane saldo równa się obecnemu — to potwierdzenie salda z banku na teraz.
+[x] Pulpit (`cash-flow-row.tsx`, `bank-reference-note.tsx`): na złożonej karcie i pod każdym rachunkiem „Saldo z banku: 30.12, 12:40” oraz „Od tego czasu zapłacono 3 faktury: −4 145,90 PLN”; po ponad 3 dniach ostrzeżenie „Saldo z banku sprzed N dni. Wpisz aktualne.”; rachunek bez wpisu: „Saldo nie było jeszcze wpisane z banku.” Enter w polu salda zapisuje je także bez zmiany. Dotyczy tylko rachunków bankowych; rachunki gotówkowe (kasa salonu, depozyty) prowadzi księga kasy i nie mają tej noty.
+[x] Bez zmiany schematu i bez migracji.
+
+Testy: `__tests__/unit/cash/bank-balance-reference.test.ts` (20, w tym loader na prawdziwym SQLite), `dashboard-cash-snapshot.test.tsx` (+12), `legacy-account-guard.test.ts` (+1), `actual-dashboard-data.test.ts` (+2). Finanse, kasa i rachunki: 80 plików, 1084 PASS (przed zawężeniem do rachunków bankowych; po nim powtórzone 10 plików pulpitu i rachunków, 104 PASS). Sprawdzone w przeglądarce na próbnej bazie: nota dla rachunku bez wpisu i sprzed 6 dni, wpisanie salda, potwierdzenie Enterem, płatność faktury i licznik po powrocie na pulpit.
+
+Otwarte: saldo wpisane z banku, zanim bank zaksięguje przelew oznaczony już w aplikacji, zgubi to odjęcie (wpisywać po zaksięgowaniu). Karty dostawców i rozrachunki (rozliczenia częściowe, korekta na poczet faktury) — tylko wycena, bez decyzji.
+
 ## Skrzynka KSeF: numer KSeF w tytule przelewu (wymóg od 1.01.2027) i porządki w płatnościach — 29.12.2026 (PR #80, commit `5fdaed8`, wdrożone na produkcję 30.12.2026 12:38)
 
 Od 1 stycznia 2027 r. (art. 108g ustawy o VAT; split payment: art. 108a ust. 3) w tytule przelewu za fakturę z KSeF trzeba podać numer KSeF faktury albo identyfikator zbiorczy nadany przez KSeF. Liczy się data płatności, nie data faktury. Reguły tytułu w jednym miejscu: `src/lib/finance/ksef-transfer-title.ts`.

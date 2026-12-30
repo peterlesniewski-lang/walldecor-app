@@ -61,6 +61,27 @@ describe('shared dashboard data on SQLite', () => {
     expect(data.eurRate).toBeNull()
   })
 
+  it('reports when a hand-kept balance was typed in and what was paid from it since', async () => {
+    const account = await state.db.cashAccount.findFirstOrThrow({ where: { name: 'Rachunek bieżący' } })
+    const never = await loadActualDashboardData({ year: 2026, month: 8 }, 'test-admin', new Date('2026-09-10T12:00:00Z'))
+    expect(never.cashAccounts[0].bankReference).toEqual({ confirmedAt: null, ageDays: null, stale: true, paidSince: { count: 0, amount: 0 } })
+
+    await state.db.cashBalanceHistory.createMany({ data: [
+      { accountId: account.id, previousBalance: 0, newBalance: 421.45, changedBy: 'Admin', createdAt: new Date('2026-09-09T08:00:00Z') },
+      { accountId: account.id, previousBalance: 421.45, newBalance: 321.45, changedBy: 'Admin', reason: 'INVOICE_PAYMENT', invoiceId: 'invoice', createdAt: new Date('2026-09-09T09:00:00Z') },
+    ] })
+    const data = await loadActualDashboardData({ year: 2026, month: 8 }, 'test-admin', new Date('2026-09-10T12:00:00Z'))
+    expect(data.cashAccounts[0].bankReference).toEqual({ confirmedAt: '2026-09-09T08:00:00.000Z', ageDays: 1, stale: false, paidSince: { count: 1, amount: 100 } })
+    await state.db.cashBalanceHistory.deleteMany()
+  })
+
+  it('keeps cash accounts out of the bank reference, because the salon ledger drives them', async () => {
+    const safe = await state.db.cashAccount.create({ data: { name: 'Sejf', type: 'cash', balance: 50, order: 9 } })
+    const data = await loadActualDashboardData({ year: 2026, month: 8 }, 'test-admin', new Date('2026-09-10T12:00:00Z'))
+    expect(data.cashAccounts.find((account) => account.id === safe.id)?.bankReference).toBeNull()
+    await state.db.cashAccount.delete({ where: { id: safe.id } })
+  })
+
   it('loads explicit closes and pending invoice periods for both years before permitting r/r', async () => {
     const channels = [['JAG', 'SALON'], ['JAG', 'MONTAZ'], ['PUL', 'SALON'], ['PUL', 'MONTAZ'], ['PUL', 'ECOMMERCE']]
     await state.db.revenue.createMany({ data: [2022, 2023].flatMap((year) => channels.map(([costCenterId, channel]) => ({ year, month: 8, amount: 100, costCenterId, channel, asOfDate: `${year}-08-31` }))) })

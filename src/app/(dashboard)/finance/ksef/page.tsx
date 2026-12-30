@@ -6,8 +6,8 @@ import type { PaymentAgingBucket } from '@/lib/finance/cost-control'
 import { sortCostTagGroupsForDisplay } from '@/lib/finance/cost-tags'
 import { summarizeInvoicePayments } from '@/lib/finance/invoice-money'
 import { isActiveInvoiceMoneyRow } from '@/lib/finance/invoice-money-scope'
-import { ksefPaymentFilterWhere } from '@/lib/finance/supplier-liabilities'
-import { parseKsefPaymentFilter } from '@/lib/validations/ksef-inbox'
+import { ksefPaymentFilterWhere, ksefSearchWhere } from '@/lib/finance/supplier-liabilities'
+import { parseKsefPaymentFilter, parseKsefSearch } from '@/lib/validations/ksef-inbox'
 import { PAYMENT_ACCOUNT_WHERE } from '@/lib/finance/invoice-payment-account'
 import { KsefInboxView, type KsefPaymentStatus, type KsefStatus } from '@/components/shared/ksef-inbox-view'
 import { SubiektPurchasesPanel } from '@/components/shared/subiekt-purchases-panel'
@@ -21,6 +21,7 @@ const PAYMENT_AGING_BUCKETS: PaymentAgingBucket[] = ['OVERDUE', 'DUE_0_7', 'DUE_
 
 interface KsefInboxSearchParams {
   paymentStatus?: string | string[]
+  search?: string | string[]
 }
 
 export default async function KsefInboxPage({ searchParams }: { searchParams?: Promise<KsefInboxSearchParams> }) {
@@ -28,10 +29,13 @@ export default async function KsefInboxPage({ searchParams }: { searchParams?: P
   if (!session) redirect('/login')
   if (session.user.role !== 'ADMIN') redirect('/finance')
 
-  // Only the payment filter is read from the URL (e.g. the dashboard liabilities link).
-  // An invalid value means no filter, never an error.
-  const paymentFilter = parseKsefPaymentFilter((await searchParams)?.paymentStatus)
-  const where = paymentFilter ? ksefPaymentFilterWhere(paymentFilter) : undefined
+  // The payment filter and the search text are read from the URL (the dashboard liabilities
+  // link, a supplier card). An invalid value means no filter, never an error.
+  const query = await searchParams
+  const paymentFilter = parseKsefPaymentFilter(query?.paymentStatus)
+  const search = parseKsefSearch(query?.search)
+  const conditions = [...(paymentFilter ? [ksefPaymentFilterWhere(paymentFilter)] : []), ...(search ? [ksefSearchWhere(search)] : [])]
+  const where = conditions.length > 0 ? { AND: conditions } : undefined
 
   const [invoices, total, amountRows, statusCounts, rules, costCenters, subCategories, costTagGroups, paymentAccounts] = await Promise.all([
     prisma.ksefInvoice.findMany({
@@ -131,6 +135,7 @@ export default async function KsefInboxPage({ searchParams }: { searchParams?: P
       }))}
       initialTotal={total}
       initialPaymentStatus={paymentFilter ?? 'ALL'}
+      initialSearch={search ?? ''}
       initialGrossAmountTotal={paymentSummary.gross.plnAmount}
       initialGrossAmountSummary={paymentSummary.gross}
       initialUnpaidAmountTotal={paymentSummary.unpaid.plnAmount}

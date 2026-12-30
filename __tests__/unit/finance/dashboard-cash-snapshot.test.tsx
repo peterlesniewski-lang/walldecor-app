@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CashFlowRow, type CashFlowRowProps } from '@/components/shared/cash-flow-row'
@@ -221,5 +221,101 @@ describe('naming accounts on the dashboard', () => {
     const user = userEvent.setup()
     await openBankAccounts(user, { isAdmin: false })
     expect(screen.queryByRole('button', { name: /Zmień nazwę konta/ })).toBeNull()
+  })
+})
+
+describe('balance from the bank as the reference point', () => {
+  const reference = (overrides: Partial<NonNullable<CashFlowRowProps['initialAccounts'][number]['bankReference']>> = {}) => ({
+    confirmedAt: '2026-12-29T08:05:00.000Z', ageDays: 1, stale: false, paidSince: { count: 0, amount: 0 }, ...overrides,
+  })
+  const bank = (bankReference: CashFlowRowProps['initialAccounts'][number]['bankReference'], id = 'nest', name = 'Nest Bank'): CashFlowRowProps['initialAccounts'][number] => (
+    { id, name, currency: 'PLN', type: 'bank', balance: 1000, order: 0, bankReference }
+  )
+  const renderBank = (accounts: CashFlowRowProps['initialAccounts'], props: Partial<CashFlowRowProps> = {}) => render(<CashFlowRow {...fixture} initialAccounts={accounts} {...props} />)
+  const openBank = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByText('Konta bankowe'))
+
+  it('should show on the folded card when the balance was typed in from the bank', () => {
+    renderBank([bank(reference())])
+    expect(screen.getByText('Saldo z banku: 29.12, 09:05')).toBeTruthy()
+  })
+
+  it('should show on the folded card what was paid since, with a minus', () => {
+    renderBank([bank(reference({ paidSince: { count: 3, amount: 4145.9 } }))])
+    expect(screen.getByText(/^Od tego czasu zapłacono 3 faktury: −4\s?145,90 PLN$/)).toBeTruthy()
+  })
+
+  it('should add up payments from every account on the card', () => {
+    renderBank([bank(reference({ paidSince: { count: 1, amount: 100 } })), bank(reference({ paidSince: { count: 4, amount: 250.5 } }), 'mbank', 'mBank')])
+    expect(screen.getByText('Od tego czasu zapłacono 5 faktur: −350,50 PLN')).toBeTruthy()
+  })
+
+  it('should not mention payments when none were made since', () => {
+    renderBank([bank(reference())])
+    expect(screen.queryByText(/Od tego czasu/)).toBeNull()
+  })
+
+  it('should ask for a new figure when the oldest balance on the card is out of date', () => {
+    renderBank([bank(reference()), bank(reference({ confirmedAt: '2026-12-24T08:05:00.000Z', ageDays: 6, stale: true }), 'mbank', 'mBank')])
+    expect(screen.getByText('Saldo z banku sprzed 6 dni. Wpisz aktualne.')).toBeTruthy()
+  })
+
+  it('should say when a balance was never typed in from the bank', () => {
+    renderBank([bank(reference({ confirmedAt: null, ageDays: null, stale: true }))])
+    expect(screen.getByText('Saldo nie było jeszcze wpisane z banku.')).toBeTruthy()
+  })
+
+  it('should show money added back after an undone payment with a plus', () => {
+    renderBank([bank(reference({ paidSince: { count: 0, amount: -300 } }))])
+    expect(screen.getByText('Od tego czasu cofnięte płatności: +300,00 PLN')).toBeTruthy()
+  })
+
+  it('should show nothing for a card of accounts without a figure from the bank', () => {
+    renderBank([{ id: 'cash', name: 'Kasa JAG', currency: 'PLN', type: 'cash', balance: 500, order: 0, managedByCashier: true, bankReference: null }])
+    expect(screen.queryByText(/Saldo z banku|Saldo wpisane|nie było jeszcze wpisane/)).toBeNull()
+  })
+
+  it('should show the note under each account once the list is opened', async () => {
+    const user = userEvent.setup()
+    renderBank([bank(reference({ paidSince: { count: 1, amount: 100 } })), bank(reference({ confirmedAt: '2026-12-24T08:05:00.000Z', ageDays: 6, stale: true }), 'mbank', 'mBank')])
+    await openBank(user)
+    expect(screen.getByText('Saldo z banku: 29.12, 09:05')).toBeTruthy()
+    expect(screen.getByText('Od tego czasu zapłacono 1 fakturę: −100,00 PLN')).toBeTruthy()
+    expect(screen.getByText('Saldo z banku: 24.12, 09:05 (6 dni temu). Wpisz aktualne.')).toBeTruthy()
+  })
+
+  it('should save an unchanged balance on Enter as a confirmation and reset the note', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ id: 'nest', balance: 1000 })))
+    renderBank([bank(reference({ confirmedAt: '2026-12-20T08:05:00.000Z', ageDays: 10, stale: true, paidSince: { count: 2, amount: 400 } }))])
+    await openBank(user)
+    await user.click(screen.getByTitle('Kliknij, aby edytować saldo'))
+    await user.keyboard('{Enter}')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/cash/accounts/nest', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ balance: 1000 }) }))
+    await waitFor(() => expect(screen.queryByText(/Wpisz aktualne/)).toBeNull())
+    expect(screen.queryByText(/Od tego czasu/)).toBeNull()
+  })
+
+  it('should not save anything when the unchanged balance is left without Enter', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
+    renderBank([bank(reference())])
+    await openBank(user)
+    await user.click(screen.getByTitle('Kliknij, aby edytować saldo'))
+    await user.tab()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('should keep the old note when saving the balance is rejected', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'Brak uprawnień.' }), { status: 403 }))
+    renderBank([bank(reference({ confirmedAt: '2026-12-20T08:05:00.000Z', ageDays: 10, stale: true }))])
+    await openBank(user)
+    await user.click(screen.getByTitle('Kliknij, aby edytować saldo'))
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByText(/Brak uprawnień\./)).toBeTruthy()
+    expect(screen.getByText('Saldo z banku: 20.12, 09:05 (10 dni temu). Wpisz aktualne.')).toBeTruthy()
   })
 })

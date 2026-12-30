@@ -66,6 +66,20 @@ export function ksefPaymentFilterWhere(filter: KsefPaymentFilter): Prisma.KsefIn
   return { paymentStatus: filter }
 }
 
+/**
+ * Prisma condition for the inbox text search: supplier name, or tax id when the text has
+ * digits (list API and server-rendered first page, e.g. the link from a supplier card).
+ */
+export function ksefSearchWhere(search: string): Prisma.KsefInvoiceWhereInput {
+  const digits = search.replace(/\D/g, '')
+  return {
+    OR: [
+      { supplierName: { contains: search } },
+      ...(digits ? [{ supplierNip: { contains: digits } }] : []),
+    ],
+  }
+}
+
 export const SUPPLIER_LIABILITY_SELECT = {
   currency: true,
   grossAmount: true,

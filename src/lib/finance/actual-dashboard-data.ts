@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { dashboardToday, type DashboardPeriod } from '@/lib/finance/actual-dashboard'
 import { loadActualDashboardModel } from '@/lib/finance/actual-dashboard-model-data'
 import { loadSupplierLiabilities } from '@/lib/finance/supplier-liabilities'
+import { loadBankBalanceReferences } from '@/lib/cash/bank-balance-reference'
 import type { AlertNotification, PaymentReminderWithDays } from '@/components/alerts/alerts-widget'
 
 /** Shared server loader for / and /dashboard. Cash and alerts always describe the current state. */
@@ -17,6 +18,9 @@ export async function loadActualDashboardData(period: DashboardPeriod, userId: s
     prisma.notification.findMany({ where: { userId, type: { in: ['budget_warning', 'budget_critical'] }, isRead: false, createdAt: { gte: new Date(now.getTime() - 7 * 86400000) } }, orderBy: { createdAt: 'desc' }, take: 5 }),
     prisma.paymentReminder.findMany({ where: { active: true } }),
   ])
+  // Only bank accounts carry a figure from the bank. Cash accounts follow the salon ledger
+  // (registers, deposits), whose history entries are not hand-typed balances.
+  const bankReferences = await loadBankBalanceReferences(prisma, accounts.filter((account) => account.type === 'bank' && account.salonCashSettings === null).map((account) => account.id), now)
   const today = dashboardToday(now)
   let eurRate: number | null = null
   let eurRateDate: string | null = null
@@ -54,7 +58,7 @@ export async function loadActualDashboardData(period: DashboardPeriod, userId: s
   }
   return {
     model,
-    cashAccounts: accounts.map(({ salonCashSettings, ...account }) => ({ ...account, managedByCashier: salonCashSettings !== null })),
+    cashAccounts: accounts.map(({ salonCashSettings, ...account }) => ({ ...account, managedByCashier: salonCashSettings !== null, bankReference: bankReferences.get(account.id) ?? null })),
     receivables, supplierLiabilities,
     thresholds: { cashThresholdVeryGood: threshold('cashThresholdVeryGood', 300000), cashThresholdGood: threshold('cashThresholdGood', 200000), cashThresholdBad: threshold('cashThresholdBad', 100000) },
     eurRate, eurRateDate, budgetAlerts, paymentAlerts,

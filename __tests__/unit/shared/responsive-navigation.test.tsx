@@ -81,7 +81,7 @@ describe('responsive dashboard navigation', () => {
     await user.click(trigger)
     const dialog = screen.getByRole('dialog', { name: 'WallDecor' })
     const links = within(dialog).getAllByRole('link')
-    expect(links).toHaveLength(24)
+    expect(links).toHaveLength(25)
     for (const link of links) {
       expect(link.className).toContain('min-h-11')
       expect(link.className).toContain('lg:min-h-0')
@@ -90,6 +90,7 @@ describe('responsive dashboard navigation', () => {
     expect(close.className).toContain('h-11')
     expect(close.className).toContain('w-11')
     expect(within(dialog).getByRole('link', { name: 'KSeF Inbox' })).toBeTruthy()
+    expect(within(dialog).getByRole('link', { name: 'Dostawcy' }).getAttribute('href')).toBe('/finance/suppliers')
     expect(within(dialog).getByRole('link', { name: 'Czas pracy' })).toBeTruthy()
     expect(within(dialog).getByRole('link', { name: 'Montaże' })).toBeTruthy()
     expect(within(dialog).getByRole('link', { name: 'Wynagrodzenia' }).getAttribute('href')).toBe('/hr/payroll')
