@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## Finanse: rozliczenia dostawców, etap 2 — 30.12.2026 (gałąź `karta-dostawcy-rozliczenia`, niescalone, niewdrożone)
+## Finanse: rozliczenia dostawców, etap 2 — 30.12.2026 (PR #83, commit `5492388`, wdrożone na produkcję 30.12.2026 21:12)
 
 Etap 2 kart dostawców: rozliczenia z kwotami, jak w Subiekcie GT. Właściciel rozlicza głównie w aplikacji, Subiekt uzupełnia na koniec okresu.
 
