@@ -1,6 +1,6 @@
 # Project Status — WallDecor App
 
-## Finanse: „Płatność nieustalona” mimo terminu płatności — 30.12.2026 (niewdrożone)
+## Finanse: „Płatność nieustalona” mimo terminu płatności — 30.12.2026 (PR #84, commit `3d6698d`, wdrożone na produkcję 30.12.2026 23:58)
 
 KSeF ma tylko znaczniki „zapłacono”, nie ma znacznika „niezapłacona”. Synchronizacja zapisywała więc `UNKNOWN` każdej fakturze bez znacznika, także z terminem płatności.
 
